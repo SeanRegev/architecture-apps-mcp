@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "arch-apps": {
+      "command": "uvx",
+      "args": ["--from", "${CLAUDE_PLUGIN_ROOT}/server", "arch-apps-mcp"]
+    }
+  }
+}

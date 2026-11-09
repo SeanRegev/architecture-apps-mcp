@@ -1,0 +1,220 @@
+# -*- coding: utf-8 -*-
+"""ArchApps bridge for Rhino (Windows and Mac, Rhino 7 and 8).
+
+What it does: lets Claude read and edit the open Rhino document through the
+architecture-apps plugin. It listens only on this computer (127.0.0.1) and
+never deletes anything by itself.
+
+Start it:  type  RunPythonScript  in Rhino, press Enter, choose this file.
+Stop it:   run the same file again (it switches off), or close Rhino.
+"""
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import traceback
+
+import Rhino
+import System
+import rhinoscriptsyntax as rs
+import scriptcontext as sc
+
+try:
+    import Queue as queue  # IronPython 2.7
+except ImportError:
+    import queue
+try:
+    from StringIO import StringIO
+except ImportError:
+    from io import StringIO
+
+PORT = int(os.environ.get("ARCH_APPS_RHINO_PORT", "47820"))
+KEY = "arch_apps_bridge"
+PY2 = sys.version_info[0] == 2
+
+
+def safe(v, depth=0):
+    """Turn any value into something JSON can carry."""
+    if v is None or isinstance(v, (bool, int, float)):
+        return v
+    if PY2 and isinstance(v, (str, unicode, long)):  # noqa: F821
+        return v
+    if isinstance(v, str):
+        return v
+    if depth > 6:
+        return str(v)
+    if isinstance(v, dict):
+        return dict((str(k), safe(x, depth + 1)) for k, x in v.items())
+    if isinstance(v, (list, tuple, set)):
+        return [safe(x, depth + 1) for x in v]
+    return str(v)
+
+
+def op_ping(doc, req):
+    return {"rhino_version": str(Rhino.RhinoApp.Version), "document": doc.Name or "(untitled)"}
+
+
+def op_info(doc, req):
+    return {
+        "name": doc.Name or "(untitled)",
+        "path": doc.Path or "(not saved yet)",
+        "units": str(doc.ModelUnitSystem),
+        "objects": doc.Objects.Count,
+        "layers": len([l for l in doc.Layers if not l.IsDeleted]),
+        "tolerance": doc.ModelAbsoluteTolerance,
+        "rhino_version": str(Rhino.RhinoApp.Version),
+    }
+
+
+def op_layers(doc, req):
+    out = []
+    for l in doc.Layers:
+        if l.IsDeleted:
+            continue
+        objs = doc.Objects.FindByLayer(l)
+        c = l.Color
+        out.append({
+            "name": l.FullPath,
+            "color": "#%02x%02x%02x" % (c.R, c.G, c.B),
+            "visible": bool(l.IsVisible),
+            "locked": bool(l.IsLocked),
+            "objects": len(objs) if objs else 0,
+        })
+    return {"layers": out}
+
+
+def op_python(doc, req):
+    ns = {"Rhino": Rhino, "rs": rs, "sc": sc, "doc": doc, "System": System, "result": None}
+    sc.doc = doc
+    buf = StringIO()
+    old = sys.stdout
+    undo = doc.BeginUndoRecord("Claude")
+    sys.stdout = buf
+    try:
+        exec(compile(req["code"], "<claude>", "exec"), ns)
+    finally:
+        sys.stdout = old
+        if undo:
+            doc.EndUndoRecord(undo)
+        doc.Views.Redraw()
+    return {"result": safe(ns.get("result")), "output": buf.getvalue()[-8000:]}
+
+
+def op_command(doc, req):
+    Rhino.RhinoApp.ClearCommandHistoryWindow()
+    ok = Rhino.RhinoApp.RunScript(req["command"], False)
+    return {"ran": bool(ok), "history": Rhino.RhinoApp.CommandHistoryWindowText[-4000:]}
+
+
+def op_capture(doc, req):
+    view = doc.Views.ActiveView
+    size = System.Drawing.Size(int(req.get("width", 1400)), int(req.get("height", 900)))
+    bmp = view.CaptureToBitmap(size)
+    path = os.path.join(tempfile.gettempdir(), "arch_apps_rhino_view.png")
+    bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png)
+    return {"path": path, "view": view.ActiveViewport.Name}
+
+
+def op_open(doc, req):
+    path = req["path"]
+    if path.lower().endswith(".3dm"):
+        ok = Rhino.RhinoApp.RunScript('_-Open "%s" _Enter' % path, False)
+    else:
+        ok = Rhino.RhinoApp.RunScript('_-Import "%s" _Enter' % path, False)
+    return {"ok": bool(ok), "path": path}
+
+
+OPS = {"ping": op_ping, "info": op_info, "layers": op_layers, "python": op_python,
+       "command": op_command, "capture": op_capture, "open": op_open}
+
+
+class Bridge(object):
+    def __init__(self):
+        self.jobs = queue.Queue()
+        self.alive = True
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", PORT))
+        self.sock.listen(5)
+        self.idle = self.on_idle
+        Rhino.RhinoApp.Idle += self.idle
+        t = threading.Thread(target=self.serve)
+        t.daemon = True
+        t.start()
+
+    def serve(self):
+        while self.alive:
+            try:
+                conn, _ = self.sock.accept()
+            except Exception:
+                break
+            t = threading.Thread(target=self.handle, args=(conn,))
+            t.daemon = True
+            t.start()
+
+    def handle(self, conn):
+        try:
+            data = b""
+            while not data.endswith(b"\n"):
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+            req = json.loads(data.decode("utf-8"))
+            box, done = {}, threading.Event()
+            self.jobs.put((req, box, done))
+            if not done.wait(float(req.get("wait", 600))):
+                box = {"ok": False, "error": "Rhino was busy and did not get to the request."}
+            conn.sendall(json.dumps(box).encode("utf-8") + b"\n")
+        except Exception:
+            try:
+                conn.sendall(json.dumps({"ok": False, "error": traceback.format_exc()}).encode("utf-8") + b"\n")
+            except Exception:
+                pass
+        finally:
+            conn.close()
+
+    def on_idle(self, sender, e):
+        # Runs on Rhino's main thread, which is the only safe place to touch the document.
+        while not self.jobs.empty():
+            req, box, done = self.jobs.get()
+            try:
+                doc = Rhino.RhinoDoc.ActiveDoc
+                box["data"] = OPS[req.get("op")](doc, req)
+                box["ok"] = True
+            except Exception:
+                box["ok"] = False
+                box["error"] = traceback.format_exc()
+            done.set()
+
+    def stop(self):
+        self.alive = False
+        Rhino.RhinoApp.Idle -= self.idle
+        try:  # wake the waiting listener so the port is released straight away
+            socket.create_connection(("127.0.0.1", PORT), 1).close()
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def toggle():
+    old = sc.sticky.get(KEY)
+    if old:
+        old.stop()
+        sc.sticky[KEY] = None
+        print("ArchApps bridge stopped.")
+        return
+    try:
+        sc.sticky[KEY] = Bridge()
+        print("ArchApps bridge is running. Claude can now work with this Rhino (port %d)." % PORT)
+    except Exception as ex:
+        print("ArchApps bridge could not start: %s" % ex)
+
+
+if __name__ == "__main__":
+    toggle()

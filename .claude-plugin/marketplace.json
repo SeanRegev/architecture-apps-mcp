@@ -1,0 +1,11 @@
+{
+  "name": "architecture-apps",
+  "owner": { "name": "Sean Regev" },
+  "plugins": [
+    {
+      "name": "architecture-apps",
+      "source": "./",
+      "description": "Connects Claude to AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop."
+    }
+  ]
+}

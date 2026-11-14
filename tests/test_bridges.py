@@ -496,7 +496,7 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open", "path": str(sup / "acaddoc.lsp")}]
     text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")
     assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
-    assert str(util.HOME / "autocad") + "/" in text and lisp_balanced(text)
+    assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
     assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
     again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
     assert again[0]["status"] == "ready" and (sup / "acaddoc.lsp").read_text(encoding="utf-8") == text

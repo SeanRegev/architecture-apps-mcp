@@ -140,7 +140,14 @@ def run(code: str, timeout: float = 60) -> dict:
     src.write_text(strip_comments(code), encoding="utf-8")
     tmp = d / "pending.tmp"
     tmp.write_text(job + "\n", encoding="utf-8")
-    os.replace(tmp, d / "pending.txt")
+    for attempt in range(20):  # the file can be busy for a moment while AutoCAD reads it
+        try:
+            os.replace(tmp, d / "pending.txt")
+            break
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
     end = time.time() + timeout
     while time.time() < end:
         if result.exists():

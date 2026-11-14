@@ -11,7 +11,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 ![Apps](https://img.shields.io/badge/apps-6-orange)
 ![Tools](https://img.shields.io/badge/MCP%20tools-23-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Status](https://img.shields.io/badge/status-early%20(v0.2)-yellow)
+![Status](https://img.shields.io/badge/status-early%20(v0.3)-yellow)
 
 </div>
 
@@ -65,30 +65,34 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 
 ## 🚀 Install
 
-**1. Download** this repository: green **Code** button → **Download ZIP** → unzip.
+No scripts, no terminal. Two files, both from the [**latest release**](https://github.com/SeanRegev/architecture-apps-mcp/releases/tag/latest):
 
-**2. Run the one-time setup** (double-click):
+| | File | What it is | How to install |
+|---|---|---|---|
+| **1** | `architecture-apps.mcpb` | The connection to your apps | Double-click it. Claude opens and shows **Install**. |
+| **2** | `architecture-apps.plugin` | Claude's know-how for each app | Add it in Claude (drag it into a chat, then **Add plugin**). |
 
-| Windows | Mac |
-|---|---|
-| `install/install-windows.bat` | `install/install-mac.command` <br><sub>If macOS refuses: right-click → Open</sub> |
+Then say:
 
-It installs [uv](https://docs.astral.sh/uv/), the small helper that runs the connection. Nothing is deleted, and it is safe to run again.
+> **"Connect my architecture apps"**
 
-**3. Add the plugin to Claude.** Upload the `architecture-apps.plugin` file, or in Claude Code:
+That's all. The first time it starts, Claude sets itself up (a minute or two, it downloads Python by itself) and puts small add-ons into Rhino and Revit, so they connect by themselves every time you open them.
+
+> [!TIP]
+> If Rhino or Revit was already open during setup, close it and open it again once.
+
+<details>
+<summary><b>Using Claude Code instead?</b></summary>
+
+<br>
 
 ```
 /plugin install architecture-apps --marketplace SeanRegev/architecture-apps-mcp
 ```
 
-**4. Restart** the Claude desktop app completely, then say:
+This version starts the connection with [uv](https://docs.astral.sh/uv/). If you don't have uv, run `install/install-windows.bat` or `install/install-mac.command` once. Don't install the `.mcpb` extension as well, or the connection runs twice.
 
-> **"Connect my architecture apps"**
-
-That's all. When Claude starts, it installs its own small add-ons into Rhino and Revit, so they connect by themselves every time you open them.
-
-> [!TIP]
-> If Rhino or Revit was already open while you set this up, close it and open it again once.
+</details>
 
 ---
 
@@ -246,14 +250,14 @@ flowchart LR
 
 | What happens | What to do |
 |---|---|
-| Claude has no `arch-apps` tools | Run the installer, then quit and reopen the Claude desktop app. |
+| Claude has no `arch-apps` tools | Check Settings → Extensions shows *Architecture Apps* switched on. If not, double-click `architecture-apps.mcpb` again. |
 | An app "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "Busy" or "didn't answer" | A command or dialog is waiting in the app. Press Esc or answer the dialog. |
 | Rhino or Revit not connected | Close the app and open it again. In Rhino you can also type `ArchApps`. |
 | Revit never connects | You may have clicked *Do Not Load*. Reopen Revit and click **Always Load**. |
 | Installed Rhino or Revit later | Ask Claude to "install the add-ons again", then reopen the app. |
 | Mac: "blocked Claude from controlling" | System Settings → Privacy & Security → Automation. |
-| Tools missing on Mac after installing | Run the Mac installer again and restart the app. |
+| Every tool appears twice | Both the extension and the Claude Code plugin with its own connection are installed. Keep one. |
 
 Or just ask Claude: **"Why can't you see my Revit?"**
 
@@ -265,8 +269,9 @@ Or just ask Claude: **"Why can't you see my Revit?"**
 <summary><b>Project layout</b></summary>
 
 ```
+extension/             the one-click Claude extension (.mcpb): manifest, entry point, icon
 .claude-plugin/        plugin manifest + marketplace file (the repo installs directly)
-.mcp.json              starts the server:  uvx --from ./server arch-apps-mcp
+.mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
     server.py          the 23 tools
@@ -281,7 +286,8 @@ server/                the MCP server (Python)
 addons-src/            C# source of the Rhino plugin and Revit add-in
                        (built by GitHub Actions and committed into server/.../addons)
 skills/                instructions for Claude
-install/               one-time setup scripts
+scripts/               build the .mcpb extension and the .plugin file
+install/               uv setup, only for the Claude Code route
 tests/                 tests that run without the apps
 ```
 
@@ -298,7 +304,7 @@ tests/                 tests that run without the apps
 | `ARCH_APPS_READ_ONLY` | off | Set to `1` to switch off all changes |
 | `ARCH_APPS_NO_AUTO_INSTALL` | off | Set to `1` to stop installing the Rhino and Revit add-ons |
 
-Set them in the `env` block of `.mcp.json`.
+Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manifest.json` before building. In the extension, *Look only* is a switch in its settings.
 
 </details>
 
@@ -310,6 +316,18 @@ uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
 34 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing), the real Revit handler against stand-ins for the Revit API, the automatic add-on install on Windows and Mac, the Mac AppleScript path, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+
+</details>
+
+<details>
+<summary><b>Build the install files</b></summary>
+
+```
+./scripts/build-extension.sh   # dist/architecture-apps.mcpb  (needs Node)
+./scripts/build-plugin.sh      # dist/architecture-apps.plugin
+```
+
+GitHub builds both on every change and puts them on the `latest` release. The extension uses the experimental `uv` server type of the extension format: Claude installs Python and the dependencies from `pyproject.toml` itself.
 
 </details>
 
@@ -329,6 +347,7 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ## 🚧 Known limits
 
 - **Partly proven.** Rhino works on a real machine (v0.1). The automatic Rhino plugin, the Revit add-in, AutoCAD and the Adobe apps still need their first run on real machines. Please report what breaks.
+- **The extension format's `uv` type is still marked experimental.** If your Claude version refuses the `.mcpb`, use the Claude Code route for now and tell us.
 - **AutoCAD on Mac** is file-based, and **AutoCAD LT** is not supported.
 - **Revit** exists only on Windows. The add-in is not code-signed yet, so Revit asks once to *Always Load* it.
 - **Grasshopper** definitions are not edited; Claude builds the geometry in Rhino or describes the definition.
@@ -338,5 +357,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.2.0</sub>
+<sub>Built with Claude · v0.3.0</sub>
 </div>

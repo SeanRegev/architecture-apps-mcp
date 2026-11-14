@@ -1,0 +1,38 @@
+name: release
+# Builds the two files users install and publishes them on the "latest" release:
+#   architecture-apps.mcpb   - the connection (double-click to install in Claude)
+#   architecture-apps.plugin - the skills
+on:
+  workflow_run:
+    workflows: ["build add-ons"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: ["extension/**", "skills/**", "server/**", ".claude-plugin/**", "scripts/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./scripts/build-extension.sh
+      - run: ./scripts/build-plugin.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['version'])")
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" \
+            --notes "Download both files. Double-click architecture-apps.mcpb to install the connection, then add architecture-apps.plugin to Claude."
+          gh release edit latest --title "Latest build (v$VERSION)"
+          gh release upload latest dist/architecture-apps.mcpb dist/architecture-apps.plugin --clobber

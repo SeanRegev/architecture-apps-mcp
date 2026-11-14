@@ -402,3 +402,14 @@ def test_install_before_build_is_harmless(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: tmp_path)
     assert all("not built" in r["status"] for r in installer.install_all())
+
+
+def test_extension_manifest_matches_server():
+    import asyncio
+    from arch_apps_mcp.server import mcp
+    m = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    tools = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert {t["name"] for t in m["tools"]} == tools
+    assert m["server"]["type"] == "uv" and m["manifest_version"] == "0.4"
+    from arch_apps_mcp import __version__
+    assert m["version"] == __version__

@@ -1,0 +1,158 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "architecture-apps",
+  "display_name": "Architecture Apps",
+  "version": "0.3.0",
+  "description": "Lets Claude work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
+  "long_description": "One connection from Claude to the architecture apps open on your computer. Claude reads the file you have open, says what it will change, makes the change live and checks the result. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Deleting anything needs your yes, and every change is logged.",
+  "author": {
+    "name": "Sean Regev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SeanRegev/architecture-apps-mcp"
+  },
+  "homepage": "https://github.com/SeanRegev/architecture-apps-mcp",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "run_server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "run_server.py"
+      ],
+      "env": {
+        "ARCH_APPS_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "apps_status",
+      "description": "Check which of the six apps are open and reachable right now. Call this first."
+    },
+    {
+      "name": "install_addons",
+      "description": "Install or repair the Rhino plugin and Revit add-in that let those apps connect by"
+    },
+    {
+      "name": "backup_file",
+      "description": "Copy a saved file next to itself with a timestamp (name_backup-YYYYMMDD-HHMMSS.ext)."
+    },
+    {
+      "name": "autocad_info",
+      "description": "Active AutoCAD drawing: name, path, units, layouts, layer and entity counts. Windows only."
+    },
+    {
+      "name": "autocad_layers",
+      "description": "List every layer in the active AutoCAD drawing with colour (ACI), on/frozen/locked, linetype."
+    },
+    {
+      "name": "autocad_entities",
+      "description": "Count model-space entities by type and by layer (optionally one layer only)."
+    },
+    {
+      "name": "autocad_run_commands",
+      "description": "Type command lines into AutoCAD exactly as a .scr script would, one string per line."
+    },
+    {
+      "name": "autocad_run_lisp",
+      "description": "Run AutoLISP in the active drawing and return the value of the last form."
+    },
+    {
+      "name": "autocad_read_result",
+      "description": "Read the result of an AutoLISP job after the user ran it by hand (Mac)."
+    },
+    {
+      "name": "autocad_open",
+      "description": "Open a DWG or DXF file in AutoCAD."
+    },
+    {
+      "name": "rhino_info",
+      "description": "Active Rhino document: name, path, units, object and layer counts, Rhino version."
+    },
+    {
+      "name": "rhino_layers",
+      "description": "List Rhino layers with full path, colour, visible/locked and object count."
+    },
+    {
+      "name": "rhino_run_python",
+      "description": "Run Python inside Rhino. Available names: Rhino, rs (rhinoscriptsyntax), sc (scriptcontext),"
+    },
+    {
+      "name": "rhino_run_command",
+      "description": "Run a Rhino command line (macro), e.g. \"_-Layer _New Walls _Enter\". Returns the command history text."
+    },
+    {
+      "name": "rhino_capture_view",
+      "description": "Take a picture of Rhino's active viewport so you can look at the model."
+    },
+    {
+      "name": "rhino_open",
+      "description": "Open a file in Rhino (3dm) or import it into the current document (dwg, dxf, and others)."
+    },
+    {
+      "name": "revit_info",
+      "description": "Active Revit project: title, path, Revit version, levels, and element counts for common categories."
+    },
+    {
+      "name": "revit_query",
+      "description": "List elements of one category (e.g. \"Doors\", \"Walls\", \"Rooms\", \"Sheets\", \"Windows\", \"Views\")"
+    },
+    {
+      "name": "revit_set_parameters",
+      "description": "Set parameter values in one undoable transaction."
+    },
+    {
+      "name": "revit_run_python",
+      "description": "Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,"
+    },
+    {
+      "name": "adobe_info",
+      "description": "Active document in Illustrator, InDesign or Photoshop: name, path, size, layers, artboards/pages."
+    },
+    {
+      "name": "adobe_run_script",
+      "description": "Run ExtendScript (ES3 JavaScript) in Illustrator, InDesign or Photoshop."
+    },
+    {
+      "name": "adobe_open",
+      "description": "Open a file (SVG, PDF, AI, PSD, PNG, INDD, IDML ...) in Illustrator, InDesign or Photoshop."
+    }
+  ],
+  "keywords": [
+    "architecture",
+    "autocad",
+    "rhino",
+    "revit",
+    "illustrator",
+    "indesign",
+    "photoshop",
+    "bim",
+    "cad"
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  },
+  "user_config": {
+    "read_only": {
+      "type": "boolean",
+      "title": "Look only",
+      "description": "Claude can read your files but never change them.",
+      "default": false,
+      "required": false
+    }
+  }
+}

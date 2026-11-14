@@ -15,10 +15,11 @@ The one rule to explain: **an app that was already open when the add-on was inst
 
 ## If the `arch-apps` tools are missing entirely
 
-The helper program that runs the connection ("uv") is not installed, or the Claude desktop app was not restarted after adding the plugin.
+The connection is the "Architecture Apps" extension, separate from this plugin.
 
-1. Windows: double-click `install/install-windows.bat` from the plugin's download. Mac: right-click `install/install-mac.command` > Open.
-2. Quit the Claude desktop app completely and open it again.
+1. Ask them to download `architecture-apps.mcpb` from the plugin's GitHub page (Releases > Latest build) and double-click it. Claude opens and shows **Install**.
+2. If it is already installed: Claude Settings > Extensions > make sure *Architecture Apps* is switched on.
+3. The first start takes a minute or two while it sets itself up. Then ask again.
 
 The connection only works from the Claude desktop app on the computer where the apps run, not from the phone or the website alone.
 
@@ -57,4 +58,4 @@ After each step call `apps_status` again and tell them what is now connected.
 
 Everything Claude runs in the apps is written to `ArchApps/logs/activity.log`, and the Revit add-in writes `ArchApps/logs/revit-addin.log`. Mention them if the user or a helper asks what happened.
 
-To switch off all changes and let Claude only look, set `ARCH_APPS_READ_ONLY=1` in the plugin's connection settings. To stop the automatic add-on install, set `ARCH_APPS_NO_AUTO_INSTALL=1`.
+To switch off all changes and let Claude only look: Claude Settings > Extensions > Architecture Apps > switch on *Look only*. To stop the automatic add-on install, set `ARCH_APPS_NO_AUTO_INSTALL=1`.

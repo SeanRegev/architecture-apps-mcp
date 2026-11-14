@@ -1,67 +1,26 @@
-"""Revit bridge client (Windows; Revit doesn't exist on Mac).
+"""Revit client (Windows; Revit doesn't exist on Mac).
 
-Talks over local HTTP to the ArchApps pyRevit extension (bridges/revit), which uses
-pyRevit Routes to run inside the open Revit session.
+Talks to the ArchApps Revit add-in, which installs itself into Revit 2023-2026 and
+starts with Revit. One JSON line in, one out, this computer only.
 """
 from __future__ import annotations
 
-import json
 import os
-import urllib.error
-import urllib.request
 
-from .util import BridgeError
+from .util import BridgeError, socket_call
 
-BASE = os.environ.get("ARCH_APPS_REVIT_URL", "http://127.0.0.1:48884/arch-apps")
+PORT = int(os.environ.get("ARCH_APPS_REVIT_PORT", "47821"))
 
 NOT_RUNNING = (
-    "Revit isn't connected. Revit must be open on this Windows computer with pyRevit "
-    "installed, the ArchApps extension added, and pyRevit Settings > Routes switched on "
-    "(see the connect-apps skill)."
+    "Revit isn't connected. Revit must be open on this Windows computer. The ArchApps add-in "
+    "installs itself, so if Revit was already open when Claude started, ask the user to close "
+    "and reopen Revit once. The first time, Revit asks about the ArchApps add-in: they should "
+    "click 'Always Load'."
 )
 
 
-def call(route: str, payload: dict | None = None, timeout: float = 180) -> dict:
-    url = f"{BASE}/{route.strip('/')}/"
-    data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method="GET" if data is None else "POST",
-        headers={"Content-Type": "application/json"},
-    )
-    # Never send localhost traffic through a proxy.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(req, timeout=timeout) as r:
-            body = r.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")
-        if e.code == 404:
-            raise BridgeError(
-                "pyRevit answered, but the ArchApps extension isn't loaded. Add the "
-                "extension folder in pyRevit Settings > Custom Extension Directories and reload."
-            )
-    except (urllib.error.URLError, OSError) as e:
-        if "timed out" in str(e).lower():
-            raise BridgeError(
-                "Revit didn't answer in time. It may be busy or showing a dialog; ask the user to check Revit."
-            )
-        raise BridgeError(NOT_RUNNING)
-    try:
-        resp = json.loads(body)
-    except ValueError:
-        raise BridgeError(f"Unexpected answer from Revit: {body[:300]}")
-    if isinstance(resp, str):  # some pyRevit versions double-encode
-        try:
-            resp = json.loads(resp)
-        except ValueError:
-            pass
-    if isinstance(resp, dict) and resp.get("ok") is False:
-        raise BridgeError("Revit reported an error:\n" + str(resp.get("error", "unknown")))
-    if isinstance(resp, dict) and "data" in resp and "ok" in resp:
-        return resp["data"]
-    return resp
+def call(op: str, payload: dict | None = None, timeout: float = 180) -> dict:
+    return socket_call(PORT, dict(payload or {}, op=op), timeout, NOT_RUNNING, "Revit")
 
 
 def running() -> dict:

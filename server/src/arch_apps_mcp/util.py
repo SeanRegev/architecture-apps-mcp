@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import datetime as _dt
+import json
 import os
 import re
 import shutil
+import socket
 from pathlib import Path
 
 
@@ -93,3 +95,30 @@ def backup_file(path: str) -> dict:
     dst = src.with_name(f"{src.stem}_backup-{stamp}{src.suffix}")
     shutil.copy2(src, dst)
     return {"backup": str(dst), "size_bytes": dst.stat().st_size}
+
+
+def socket_call(port: int, req: dict, timeout: float, not_running: str, label: str) -> dict:
+    """Send one JSON request line to an app's add-on on this computer and return its data."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=3) as s:
+            s.settimeout(timeout)
+            s.sendall(json.dumps(req).encode("utf-8") + b"\n")
+            buf = b""
+            while not buf.endswith(b"\n"):
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+    except ConnectionRefusedError:
+        raise BridgeError(not_running)
+    except (socket.timeout, TimeoutError, OSError) as e:
+        raise BridgeError(
+            f"{label} didn't answer in time ({e}). It may be busy or showing a dialog; "
+            f"ask the user to press Esc or answer the dialog in {label}, then try again."
+        )
+    if not buf.strip():
+        raise BridgeError(f"{label} closed the connection without answering.")
+    resp = json.loads(buf.decode("utf-8"))
+    if not resp.get("ok"):
+        raise BridgeError(f"{label} reported an error:\n" + str(resp.get("error", "unknown")))
+    return resp.get("data", {})

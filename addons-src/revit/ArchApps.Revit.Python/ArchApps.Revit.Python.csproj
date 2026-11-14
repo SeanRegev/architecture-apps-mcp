@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Hosts IronPython 3.4 for the add-in. Loaded at runtime into an isolated space. -->
+  <PropertyGroup>
+    <AssemblyName>ArchApps.Revit.Python</AssemblyName>
+    <RootNamespace>ArchApps.Revit.Python</RootNamespace>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="IronPython" Version="3.4.2" />
+    <PackageReference Include="IronPython.StdLib" Version="3.4.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ArchApps.Revit\ArchApps.Revit.csproj" />
+  </ItemGroup>
+</Project>

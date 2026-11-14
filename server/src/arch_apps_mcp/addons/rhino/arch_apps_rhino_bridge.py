@@ -5,8 +5,9 @@ What it does: lets Claude read and edit the open Rhino document through the
 architecture-apps plugin. It listens only on this computer (127.0.0.1) and
 never deletes anything by itself.
 
-Start it:  type  RunPythonScript  in Rhino, press Enter, choose this file.
-Stop it:   run the same file again (it switches off), or close Rhino.
+Starts by itself: the ArchApps Rhino plugin runs this file when Rhino opens.
+Switch off/on:    type  ArchApps  in Rhino.
+By hand:          RunPythonScript and choose this file (runs again = off).
 """
 import json
 import os
@@ -14,6 +15,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import traceback
 
 import Rhino
@@ -85,8 +87,22 @@ def op_layers(doc, req):
     return {"layers": out}
 
 
+def make_show(doc):
+    def show(pause=0.25):
+        """Repaint the viewport now, so the user sees each part appear (live drawing)."""
+        doc.Views.Redraw()
+        end = time.time() + max(0.0, float(pause))
+        while True:
+            Rhino.RhinoApp.Wait()
+            if time.time() >= end:
+                break
+            time.sleep(0.02)
+    return show
+
+
 def op_python(doc, req):
-    ns = {"Rhino": Rhino, "rs": rs, "sc": sc, "doc": doc, "System": System, "result": None}
+    ns = {"Rhino": Rhino, "rs": rs, "sc": sc, "doc": doc, "System": System, "result": None,
+          "show": make_show(doc)}
     sc.doc = doc
     buf = StringIO()
     old = sys.stdout
@@ -134,6 +150,7 @@ class Bridge(object):
     def __init__(self):
         self.jobs = queue.Queue()
         self.alive = True
+        self.busy = False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", PORT))
@@ -178,6 +195,16 @@ class Bridge(object):
 
     def on_idle(self, sender, e):
         # Runs on Rhino's main thread, which is the only safe place to touch the document.
+        # show() lets Rhino process events, which can fire Idle again: never run two jobs at once.
+        if self.busy:
+            return
+        self.busy = True
+        try:
+            self._drain()
+        finally:
+            self.busy = False
+
+    def _drain(self):
         while not self.jobs.empty():
             req, box, done = self.jobs.get()
             try:

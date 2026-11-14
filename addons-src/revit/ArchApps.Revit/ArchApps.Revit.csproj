@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The add-in Revit loads. It does not reference IronPython directly, so it can load
+       Python into its own isolated space and never clash with other add-ins (e.g. pyRevit). -->
+  <PropertyGroup>
+    <AssemblyName>ArchApps.Revit</AssemblyName>
+    <RootNamespace>ArchApps.Revit</RootNamespace>
+  </PropertyGroup>
+</Project>

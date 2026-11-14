@@ -1,0 +1,63 @@
+name: build add-ons
+# Builds the Rhino plugin and the Revit add-in and commits the results into
+# server/src/arch_apps_mcp/addons, so the plugin ships them ready to install.
+on:
+  push:
+    branches: [main]
+    paths: ["addons-src/**", ".github/workflows/build-addons.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Rhino plugin
+        run: dotnet build addons-src/rhino/ArchApps.Rhino.csproj -c Release -o out/rhino
+
+      - name: Build Revit add-in
+        run: |
+          dotnet build addons-src/revit/ArchApps.Revit.Python/ArchApps.Revit.Python.csproj -c Release -f net48 -o out/revit/net48
+          dotnet build addons-src/revit/ArchApps.Revit.Python/ArchApps.Revit.Python.csproj -c Release -f net8.0-windows -o out/revit/net8
+
+      - name: Collect files
+        shell: pwsh
+        run: |
+          $dst = "server/src/arch_apps_mcp/addons"
+          Copy-Item out/rhino/ArchApps.rhp "$dst/rhino/ArchApps.rhp" -Force
+
+          # Python standard library for the Revit add-in, shipped once as a zip.
+          $json = Get-ChildItem -Recurse "$env:USERPROFILE/.nuget/packages/ironpython.stdlib" -Filter __init__.py |
+                  Where-Object { $_.Directory.Name -eq "json" } | Select-Object -First 1
+          if (-not $json) { throw "IronPython standard library not found" }
+          $lib = $json.Directory.Parent.FullName
+          Write-Host "stdlib: $lib"
+          if (Test-Path "$dst/revit/pylib.zip") { Remove-Item "$dst/revit/pylib.zip" }
+          Compress-Archive -Path "$lib/*" -DestinationPath "$dst/revit/pylib.zip"
+
+          foreach ($fw in "net48", "net8") {
+            $out = "$dst/revit/$fw"
+            if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+            New-Item -ItemType Directory $out | Out-Null
+            Get-ChildItem "out/revit/$fw" -Exclude lib, Lib, *.pdb, *.xml | Copy-Item -Destination $out -Recurse
+            Get-ChildItem -Recurse $out | Where-Object { $_.Name -like "RevitAPI*" } | Remove-Item -Force
+          }
+          Get-ChildItem -Recurse $dst | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Commit built add-ons
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A server/src/arch_apps_mcp/addons
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Build add-ons (Rhino plugin, Revit add-in)"
+          git pull --rebase origin main
+          git push origin HEAD:main

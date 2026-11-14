@@ -1,0 +1,199 @@
+"""Installs the Rhino plugin and the Revit add-in into the apps' own add-on folders.
+
+Runs by itself every time the connection starts, so users never run a setup step.
+It only writes ArchApps files: it never touches the user's drawings or other add-ons.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import sys
+import threading
+import zipfile
+from pathlib import Path
+
+from . import __version__
+from .util import home
+
+IS_WIN = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+ADDONS = Path(__file__).resolve().parent / "addons"
+
+RHINO_VERSIONS = ("7.0", "8.0")
+REVIT_YEARS = {2023: "net48", 2024: "net48", 2025: "net8", 2026: "net8"}
+REVIT_ADDIN_ID = "6c1f7f0e-3a55-4f7e-9b0e-7d4c2a1b9e21"
+
+LAST: list[dict] = []
+_lock = threading.Lock()
+
+
+def _user_home() -> Path:
+    return Path.home()
+
+
+def _hash(*paths: Path) -> str:
+    h = hashlib.sha256()
+    for p in paths:
+        files = sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else [p]
+        for f in files:
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+def _remove_others(parent: Path, keep: str) -> None:
+    """Remove older ArchApps versions (our own folders only). Locked files are left for next time."""
+    if not parent.is_dir():
+        return
+    for d in parent.iterdir():
+        if d.is_dir() and d.name != keep:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+# ------------------------------------------------------------------ Rhino
+def _rhino_base() -> Path | None:
+    if IS_WIN:
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) / "McNeel" / "Rhinoceros" if appdata else None
+    if IS_MAC:
+        return _user_home() / "Library" / "Application Support" / "McNeel" / "Rhinoceros"
+    return None
+
+
+def _rhino_installed(base: Path, ver: str) -> bool:
+    major = ver.split(".")[0]
+    if (base / ver).exists():
+        return True
+    if IS_WIN:
+        pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        return (pf / f"Rhino {major}").exists()
+    if IS_MAC:
+        return Path(f"/Applications/Rhino {major}.app").exists()
+    return False
+
+
+def install_rhino() -> list[dict]:
+    src = ADDONS / "rhino"
+    rhp, bridge = src / "ArchApps.rhp", src / "arch_apps_rhino_bridge.py"
+    # Always keep a copy of the bridge where the user can find it, for a manual start.
+    if bridge.exists():
+        shutil.copy2(bridge, home("rhino") / bridge.name)
+    base = _rhino_base()
+    if base is None:
+        return []
+    if not rhp.exists():
+        return [{"app": "rhino", "status": "plugin not built yet; start the bridge by hand"}]
+    tag = _hash(rhp, bridge)
+    out = []
+    for ver in RHINO_VERSIONS:
+        if not _rhino_installed(base, ver):
+            continue
+        pkg = base / "packages" / ver / "ArchApps"
+        dest = pkg / __version__
+        marker = dest / ".archapps"
+        if marker.exists() and marker.read_text().strip() == tag:
+            out.append({"app": f"rhino {ver[0]}", "status": "ready", "path": str(dest)})
+            continue
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(rhp, dest / rhp.name)
+            shutil.copy2(bridge, dest / bridge.name)
+            (dest / "manifest.yml").write_text(
+                f"name: ArchApps\nversion: {__version__}\nauthors:\n- Sean Regev\n"
+                "description: Connects Claude to Rhino (architecture-apps plugin).\n",
+                encoding="utf-8",
+            )
+            marker.write_text(tag)
+            _remove_others(pkg, __version__)
+            out.append({"app": f"rhino {ver[0]}", "status": "installed; reopen Rhino if it is open", "path": str(dest)})
+        except OSError as e:
+            out.append({"app": f"rhino {ver[0]}", "status": f"update waiting: close Rhino and restart Claude ({e})"})
+    return out
+
+
+# ------------------------------------------------------------------ Revit
+ADDIN_XML = """<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>ArchApps</Name>
+    <Assembly>{assembly}</Assembly>
+    <AddInId>{addin_id}</AddInId>
+    <FullClassName>ArchApps.Revit.App</FullClassName>
+    <VendorId>ArchApps</VendorId>
+    <VendorDescription>Architecture Apps for Claude</VendorDescription>
+  </AddIn>
+</RevitAddIns>
+"""
+
+
+def _revit_installed(year: int, addins: Path) -> bool:
+    if addins.exists():
+        return True
+    pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    return (pf / "Autodesk" / f"Revit {year}").exists()
+
+
+def install_revit() -> list[dict]:
+    if not IS_WIN:
+        return []
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return []
+    src = ADDONS / "revit"
+    handler, pylib = src / "arch_apps_revit.py", src / "pylib.zip"
+    out = []
+    for year, fw in REVIT_YEARS.items():
+        addins = Path(appdata) / "Autodesk" / "Revit" / "Addins" / str(year)
+        if not _revit_installed(year, addins):
+            continue
+        bins = src / fw
+        if not (bins / "ArchApps.Revit.dll").exists():
+            out.append({"app": f"revit {year}", "status": "add-in not built yet"})
+            continue
+        tag = _hash(bins, handler, pylib) if pylib.exists() else _hash(bins, handler)
+        # A new folder per build, so an update never collides with files Revit has open.
+        folder = home("revit") / str(year)
+        dest = folder / f"{__version__}-{tag}"
+        try:
+            if not (dest / ".archapps").exists():
+                shutil.copytree(bins, dest, dirs_exist_ok=True)
+                shutil.copy2(handler, dest / handler.name)
+                if pylib.exists():
+                    with zipfile.ZipFile(pylib) as z:
+                        z.extractall(dest / "lib")
+                (dest / ".archapps").write_text(tag)
+            addins.mkdir(parents=True, exist_ok=True)
+            manifest = addins / "ArchApps.addin"
+            xml = ADDIN_XML.format(assembly=dest / "ArchApps.Revit.dll", addin_id=REVIT_ADDIN_ID)
+            changed = not manifest.exists() or manifest.read_text(encoding="utf-8") != xml
+            if changed:
+                manifest.write_text(xml, encoding="utf-8")
+            _remove_others(folder, dest.name)
+            out.append({
+                "app": f"revit {year}",
+                "status": "installed; reopen Revit if it is open" if changed else "ready",
+                "path": str(dest),
+            })
+        except OSError as e:
+            out.append({"app": f"revit {year}", "status": f"could not install ({e})"})
+    return out
+
+
+# ------------------------------------------------------------------ entry points
+def install_all() -> list[dict]:
+    with _lock:
+        results = []
+        for fn in (install_rhino, install_revit):
+            try:
+                results += fn()
+            except Exception as e:  # never let setup break the connection itself
+                results.append({"app": fn.__name__.replace("install_", ""), "status": f"setup failed: {e}"})
+        LAST[:] = results
+        return results
+
+
+def install_in_background() -> None:
+    if os.environ.get("ARCH_APPS_NO_AUTO_INSTALL", "").strip().lower() in ("1", "true", "yes"):
+        return
+    threading.Thread(target=install_all, daemon=True, name="archapps-install").start()

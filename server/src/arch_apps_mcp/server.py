@@ -11,7 +11,7 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, revit, rhino
+from . import adobe, autocad, installer, revit, rhino
 from . import util
 from .util import BridgeError, guard, log
 
@@ -50,9 +50,18 @@ def apps_status() -> dict:
     """Check which of the six apps are open and reachable right now. Call this first."""
     status = {"autocad": autocad.running(), "rhino": rhino.running(), "revit": revit.running()}
     status.update(adobe.running())
+    status["addons"] = installer.LAST
     status["read_only_mode"] = util.read_only()
     status["activity_log"] = str(util.home("logs") / "activity.log")
     return status
+
+
+@tool
+def install_addons() -> list[dict]:
+    """Install or repair the Rhino plugin and Revit add-in that let those apps connect by
+    themselves. This already runs automatically when the connection starts; call it after
+    the user installed Rhino or Revit, or when apps_status shows an add-on problem."""
+    return installer.install_all()
 
 
 @tool
@@ -130,8 +139,10 @@ def rhino_layers() -> list[dict]:
 @tool
 def rhino_run_python(code: str, allow_delete: bool = False, timeout_seconds: int = 120) -> dict:
     """Run Python inside Rhino. Available names: Rhino, rs (rhinoscriptsyntax), sc (scriptcontext),
-    doc, System. Assign the answer to a variable named `result`; print output is returned too.
-    Write Python 2.7-compatible code (no f-strings). The whole run is one Undo step."""
+    doc, System, show. Assign the answer to a variable named `result`; print output is returned too.
+    Call show() after each part you build so the user watches the model grow live
+    (show(0.4) also pauses briefly). Write Python 2.7-compatible code (no f-strings).
+    The whole run is one Undo step."""
     guard("rhino", code, allow_delete)
     log("rhino", "run_python", code)
     return rhino.call("python", timeout=timeout_seconds, code=code)
@@ -191,10 +202,9 @@ def revit_set_parameters(changes: list[dict], dry_run: bool = True) -> dict:
 def revit_run_python(
     code: str, transaction_name: str = "", allow_delete: bool = False, timeout_seconds: int = 180
 ) -> dict:
-    """Run Python inside Revit (pyRevit). Available names: doc, uidoc, uiapp, DB (Autodesk.Revit.DB),
-    UI, revit. Assign the answer to `result`. Give transaction_name to wrap the code in one
-    transaction (rolled back on error); leave it empty for read-only code.
-    Write Python 2.7-compatible code (no f-strings)."""
+    """Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,
+    DB (Autodesk.Revit.DB), UI, System. Assign the answer to `result`. Give transaction_name to
+    wrap the code in one transaction (rolled back on error); leave it empty for read-only code."""
     guard("revit", code, allow_delete, writes=bool(transaction_name))
     log("revit", f"run_python [{transaction_name or 'read'}]", code)
     return revit.call(
@@ -229,6 +239,7 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
 
 
 def main() -> None:
+    installer.install_in_background()
     mcp.run()
 
 

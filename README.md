@@ -131,7 +131,14 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Windows:** open AutoCAD with a drawing, and make sure no command is running (press Esc). Open AutoCAD normally, not "as administrator".
 
-**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. When Claude finishes, it ends live mode by itself and AutoCAD is yours again. If Claude forgets, live mode ends by itself about 90 seconds after its last change (change this in the extension settings), or when you press **Esc**. Next time, type `CLAUDE` again.
+**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. When Claude finishes, it ends live mode by itself and AutoCAD is yours again. If Claude forgets, live mode ends by itself about 90 seconds after its last change (change this in the extension settings).
+
+To stop it yourself at any moment:
+- open **Stop Claude in AutoCAD** (installed automatically: press Cmd+Space and type *Stop Claude*, or keep it in the Dock), or
+- press **Esc** (sometimes twice), or
+- tell Claude "stop".
+
+Next time, type `CLAUDE` again.
 
 - If AutoCAD says `CLAUDE` is unknown, close and reopen the drawing (Claude sets the command up the first time it starts). If AutoCAD asks about loading *acaddoc.lsp*, click **Always Load**.
 - Pictures show only the AutoCAD window. The first one asks for macOS Screen Recording permission for Claude.
@@ -386,5 +393,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.7.2</sub>
+<sub>Built with Claude · v0.7.3</sub>
 </div>

@@ -526,17 +526,26 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     sup = t / "home" / "Library" / "Application Support" / "Autodesk" / "roaming" / "AutoCAD 2025" / "R25.0" / "enu" / "Support"
     sup.mkdir(parents=True)
     (sup / "acaddoc.lsp").write_text('(load "my-tools.lsp")\n', encoding="utf-8")
+    made = []
+    def fake_osacompile(cmd, **kw):
+        made.append(cmd); Path(cmd[cmd.index("-o") + 1]).mkdir(parents=True, exist_ok=True)
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    monkeypatch.setattr(installer.subprocess, "run", fake_osacompile)
     res = [r for r in installer.install_all() if r["app"].startswith("autocad")]
-    assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open", "path": str(sup / "acaddoc.lsp")}]
+    stop_app = str(t / "home" / "Applications" / "Stop Claude in AutoCAD.app")
+    assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open",
+                    "path": str(sup / "acaddoc.lsp"), "stop_app": stop_app}]
+    assert made[0][0] == "osacompile" and "stop.txt" in made[0][-1] and "printf stop" in made[0][-1]
     text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")
     assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
-    assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 250\n_.RSCRIPT\n"
+    assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 500\n_.RSCRIPT\n"
     assert "while T" not in text   # never a blocking loop: live mode is a repeating script
     assert (sup / "archapps_stop.scr").read_text() == "(aa-stopped)\n"
     assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
     assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
     again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
     assert again[0]["status"] == "ready" and (sup / "acaddoc.lsp").read_text(encoding="utf-8") == text
+    assert len(made) == 1   # the Stop app is only built again when it changes
 
 
 # ------------------------------------------------------------ MCP server end to end
@@ -779,3 +788,4 @@ def test_autocad_mac_idle_setting(tmp_path, monkeypatch):
     assert autocad_mac.idle_seconds() == 20
     live = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
     assert "idle.txt" in live and "(/ 10.0 1440.0)" not in live and lisp_balanced(live)
+    assert "MILLISECS" in live and "aa-esc-pressed" in live      # Esc detection

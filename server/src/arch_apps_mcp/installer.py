@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import subprocess
 import sys
 import threading
 import zipfile
@@ -264,6 +265,7 @@ def install_autocad_mac() -> list[dict]:
         return []
     from . import autocad_mac
     autocad_mac.write_settings()
+    stop_app = install_stop_app()
     block, out = autocad_block(), []
     for d in dirs:
         version = _autocad_version(d)
@@ -281,10 +283,42 @@ def install_autocad_mac() -> list[dict]:
                 if not backup.exists():
                     backup.write_text(old, encoding="utf-8")
             f.write_text(new, encoding="utf-8")
-            out.append({"app": version.lower(), "status": "installed; reopen drawings that are open", "path": str(f)})
+            out.append({"app": version.lower(), "status": "installed; reopen drawings that are open", "path": str(f),
+                        "stop_app": stop_app})
         except OSError as e:
             out.append({"app": version.lower(), "status": f"could not install ({e})"})
     return out
+
+
+STOP_APP_NAME = "Stop Claude in AutoCAD.app"
+
+
+def install_stop_app() -> str | None:
+    """A tiny Mac app (Spotlight: "Stop Claude") that ends AutoCAD live mode without Esc."""
+    if not IS_MAC:
+        return None
+    from .util import home
+    apps = _user_home() / "Applications"
+    target = apps / STOP_APP_NAME
+    stop_file = str(home("autocad") / "stop.txt").replace('"', '\\"')
+    script = (
+        f'do shell script "printf stop > " & quoted form of "{stop_file}"\n'
+        'display notification "AutoCAD is yours again." with title "Claude live mode stopped"'
+    )
+    marker = target / "Contents" / "Resources" / ".archapps"
+    if marker.exists() and marker.read_text(encoding="utf-8") == script:
+        return str(target)
+    try:
+        apps.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["osacompile", "-o", str(target), "-e", script],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode == 0:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(script, encoding="utf-8")
+            return str(target)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
 
 
 # ------------------------------------------------------------------ entry points

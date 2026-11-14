@@ -87,7 +87,21 @@
   )
 )
 
+;; Esc on Mac cuts the script's DELAY short instead of stopping the script. A wait that
+;; ended much earlier than 500 ms therefore means the user pressed a key: give AutoCAD back.
+(defun aa-ms () (getvar "MILLISECS"))
+
+(defun aa-esc-pressed (/ now)
+  (setq now (aa-ms))
+  (and now *aa-prev-ms* (< (- now *aa-prev-ms*) 350))
+)
+
 (defun aa-tick (/ id)
+  (if (aa-esc-pressed) (progn (setq *aa-prev-ms* nil) (aa-stop-now)) (aa-tick-work))
+  (princ)
+)
+
+(defun aa-tick-work (/ id)
   (aa-write "live.txt" (rtos (getvar "DATE") 2 8))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
   (if (and id (/= id "") (/= id *aa-last*))
@@ -96,6 +110,7 @@
   (if (or (findfile (strcat *aa-dir* "stop.txt"))
           (> (- (getvar "DATE") *aa-last-work*) *aa-idle-days*))
     (aa-stop-now)
+    (setq *aa-prev-ms* (aa-ms))
   )
   (princ)
 )
@@ -106,12 +121,13 @@
 (defun c:CLAUDE (/ scr)
   (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt"))
         *aa-last-work* (getvar "DATE")
-        *aa-idle-days* (aa-idle-days))
+        *aa-idle-days* (aa-idle-days)
+        *aa-prev-ms* nil)
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (if (setq scr (findfile "archapps_live.scr"))
     (progn
       (setvar "CMDECHO" 0)
-      (princ "\nClaude live mode is on: Claude's changes appear here as they happen. It ends by itself when Claude is done.")
+      (princ "\nClaude live mode is on: Claude's changes appear here as they happen. It ends by itself when Claude is done (or press Esc).")
       (command "_.SCRIPT" scr)
     )
     (princ "\nArchApps: archapps_live.scr is missing. Restart Claude to repair the setup.")

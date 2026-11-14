@@ -1,9 +1,10 @@
 """AutoCAD for Mac: live mode.
 
 AutoCAD for Mac can't be controlled by other programs. Instead, the user types CLAUDE
-once per drawing: a small AutoLISP loop (addons/autocad/archapps_live.lsp, added to
-acaddoc.lsp by the installer) then checks a folder several times a second, runs each
-job Claude puts there, redraws, and writes the result back. Esc ends live mode.
+once per drawing. That starts a self-repeating AutoCAD script (archapps_live.scr) which,
+several times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
+the installer): it runs any job Claude put in the folder, redraws and writes the result.
+A script keeps AutoCAD responsive between steps; Esc stops it.
 """
 from __future__ import annotations
 

@@ -486,7 +486,8 @@ def test_autocad_mac_not_live(tmp_path, monkeypatch):
 def test_install_autocad_mac(fake_addons, monkeypatch):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    for n in ("archapps_live.lsp", "archapps_live.scr"):
+        shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
     sup = t / "home" / "Library" / "Application Support" / "Autodesk" / "roaming" / "AutoCAD 2025" / "R25.0" / "enu" / "Support"
@@ -496,6 +497,8 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open", "path": str(sup / "acaddoc.lsp")}]
     text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")
     assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
+    assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 250\n_.RSCRIPT\n"
+    assert "while T" not in text   # never a blocking loop: live mode is a repeating script
     assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
     assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
     again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
@@ -703,7 +706,8 @@ def test_find_apps_mac_picks_the_real_app(tmp_path, monkeypatch):
 def test_autocad_mac_support_folder_found_anywhere(fake_addons, monkeypatch, layout):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    for n in ("archapps_live.lsp", "archapps_live.scr"):
+        shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
     lib = t / "home" / "Library" / "Application Support"
@@ -718,7 +722,8 @@ def test_autocad_mac_support_folder_found_anywhere(fake_addons, monkeypatch, lay
 def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    for n in ("archapps_live.lsp", "archapps_live.scr"):
+        shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
     (t / "home/Library/Application Support/Autodesk/Weird/AutoCAD 2026/stuff").mkdir(parents=True)

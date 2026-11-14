@@ -384,5 +384,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.6.3</sub>
+<sub>Built with Claude · v0.6.4</sub>
 </div>

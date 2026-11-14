@@ -520,14 +520,15 @@ def test_find_apps_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "IS_WIN", True); monkeypatch.setattr(launcher, "IS_MAC", False)
     monkeypatch.setenv("ProgramFiles", str(pf))
     monkeypatch.setattr(launcher, "WIN_PATTERNS", {k: [p.replace("\\", "/") for p in v] for k, v in launcher.WIN_PATTERNS.items()})
-    assert launcher.find("revit")[0].endswith("Revit 2026/Revit.exe")
-    assert launcher.find("revit", "2024")[0].endswith("Revit 2024/Revit.exe")
-    assert launcher.find("rhino")[0].endswith("Rhino 8/System/Rhino.exe")
+    norm = lambda x: x.replace("\\", "/")
+    assert norm(launcher.find("revit")[0]).endswith("Revit 2026/Revit.exe")
+    assert norm(launcher.find("revit", "2024")[0]).endswith("Revit 2024/Revit.exe")
+    assert norm(launcher.find("rhino")[0]).endswith("Rhino 8/System/Rhino.exe")
     assert launcher.find("photoshop") and launcher.find("indesign") == []
     started = []
     monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, **kw: started.append(args))
     launcher.launch("rhino", file=str(tmp_path / "house.3dm"), version="7")
-    assert started[-1][0].endswith("Rhino 7/System/Rhino.exe") and started[-1][1].endswith("house.3dm")
+    assert norm(started[-1][0]).endswith("Rhino 7/System/Rhino.exe") and started[-1][1].endswith("house.3dm")
     with pytest.raises(BridgeError, match="doesn't seem to be installed"):
         launcher.launch("indesign")
 

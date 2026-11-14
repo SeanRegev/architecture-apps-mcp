@@ -62,7 +62,14 @@
   )
 )
 
-(setq *aa-idle-days* (/ 10.0 1440.0))   ; live mode ends by itself after 10 minutes without work
+;; Live mode ends by itself after a short time without work from Claude (default 90 s;
+;; Claude writes the user's setting to idle.txt).
+(defun aa-idle-days (/ v)
+  (setq v (aa-first-line (strcat *aa-dir* "idle.txt")))
+  (setq v (if v (atof v) 0.0))
+  (if (< v 20.0) (setq v 90.0))
+  (/ v 86400.0)
+)
 
 (defun aa-stopped ()
   (vl-file-delete (strcat *aa-dir* "live.txt"))
@@ -84,7 +91,7 @@
   (aa-write "live.txt" (rtos (getvar "DATE") 2 8))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
   (if (and id (/= id "") (/= id *aa-last*))
-    (progn (setq *aa-last* id *aa-last-work* (getvar "DATE")) (aa-run id) (redraw))
+    (progn (setq *aa-last* id) (aa-run id) (setq *aa-last-work* (getvar "DATE")) (redraw))
   )
   (if (or (findfile (strcat *aa-dir* "stop.txt"))
           (> (- (getvar "DATE") *aa-last-work*) *aa-idle-days*))
@@ -95,9 +102,11 @@
 
 ;; Live mode runs as an AutoCAD script that repeats itself (archapps_live.scr):
 ;; AutoCAD stays responsive and redraws between steps. It ends when Claude finishes,
-;; after 10 idle minutes, or with Esc.
+;; after a short idle time (idle.txt, default 90 s), or with Esc.
 (defun c:CLAUDE (/ scr)
-  (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt")) *aa-last-work* (getvar "DATE"))
+  (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt"))
+        *aa-last-work* (getvar "DATE")
+        *aa-idle-days* (aa-idle-days))
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (if (setq scr (findfile "archapps_live.scr"))
     (progn

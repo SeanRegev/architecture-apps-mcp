@@ -85,6 +85,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
+| **AutoCAD for Mac: end live mode after** | Seconds without work before AutoCAD is given back to you automatically (default 90). |
 
 <details>
 <summary><b>Optional: the plugin</b></summary>
@@ -130,7 +131,7 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Windows:** open AutoCAD with a drawing, and make sure no command is running (press Esc). Open AutoCAD normally, not "as administrator".
 
-**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. When Claude finishes, it ends live mode by itself and AutoCAD is yours again. Live mode also ends after 10 minutes without work, or when you press **Esc**. Next time, type `CLAUDE` again.
+**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. When Claude finishes, it ends live mode by itself and AutoCAD is yours again. If Claude forgets, live mode ends by itself about 90 seconds after its last change (change this in the extension settings), or when you press **Esc**. Next time, type `CLAUDE` again.
 
 - If AutoCAD says `CLAUDE` is unknown, close and reopen the drawing (Claude sets the command up the first time it starts). If AutoCAD asks about loading *acaddoc.lsp*, click **Always Load**.
 - Pictures show only the AutoCAD window. The first one asks for macOS Screen Recording permission for Claude.
@@ -343,7 +344,7 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-53 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+54 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
 
 </details>
 
@@ -385,5 +386,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.7.1</sub>
+<sub>Built with Claude · v0.7.2</sub>
 </div>

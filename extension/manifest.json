@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
   "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
   "author": {
@@ -28,7 +28,8 @@
       ],
       "env": {
         "ARCH_APPS_READ_ONLY": "${user_config.read_only}",
-        "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}"
+        "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}",
+        "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}"
       }
     }
   },
@@ -180,6 +181,15 @@
       "title": "Look only",
       "description": "Claude can read your files but never change them.",
       "default": false,
+      "required": false
+    },
+    "autocad_idle_seconds": {
+      "type": "number",
+      "title": "AutoCAD for Mac: end live mode after (seconds)",
+      "description": "Live mode gives AutoCAD back to you by itself after this many seconds without work from Claude.",
+      "default": 90,
+      "min": 20,
+      "max": 3600,
       "required": false
     }
   }

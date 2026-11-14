@@ -5,7 +5,7 @@ once per drawing. That starts a self-repeating AutoCAD script (archapps_live.scr
 several times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
 A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
-(stop.txt), after 10 idle minutes, or with Esc.
+(stop.txt), after a short idle time without jobs (idle.txt, default 90 s), or with Esc.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ LIVE_HINT = (
     "AutoCAD for Mac lets Claude in only while live mode is on. Don't try to turn it on yourself "
     "(no computer use or keyboard control). Ask the user to click in the "
     "AutoCAD window, type CLAUDE in the command line and press Enter (once per drawing). They "
-    "then watch Claude's changes appear; pressing Esc gives AutoCAD back to them. If AutoCAD "
+    "then watch Claude's changes appear; it ends by itself shortly after Claude's work stops. If AutoCAD "
     "says CLAUDE is an unknown command, the drawing was opened before Claude set it up: ask them "
     "to close and reopen the drawing (and click Always Load if AutoCAD asks about acaddoc.lsp)."
 )
@@ -32,6 +32,22 @@ LIVE_HINT = (
 
 def folder() -> Path:
     return home("autocad")
+
+
+def idle_seconds() -> int:
+    try:
+        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "90")))
+    except ValueError:
+        v = 90
+    return max(20, min(v, 3600))
+
+
+def write_settings() -> None:
+    """Tell the AutoCAD side how long live mode may sit without work before it ends itself."""
+    try:
+        (folder() / "idle.txt").write_text(f"{idle_seconds()}\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def is_live() -> bool:
@@ -135,6 +151,7 @@ def pairs_to_dict(pairs) -> dict:
 # ------------------------------------------------------------------ running jobs
 def run(code: str, timeout: float = 60) -> dict:
     """Run AutoLISP in the drawing while live mode is on. Returns result and counts before/after."""
+    write_settings()
     if not is_live():
         raise BridgeError(LIVE_HINT)
     d = folder()

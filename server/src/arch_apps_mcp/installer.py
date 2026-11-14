@@ -262,6 +262,8 @@ def install_autocad_mac() -> list[dict]:
                      "status": "AutoCAD's settings folder wasn't found. Open AutoCAD with a drawing once, then call install_addons.",
                      "autodesk_folders_seen": _autodesk_overview()}]
         return []
+    from . import autocad_mac
+    autocad_mac.write_settings()
     block, out = autocad_block(), []
     for d in dirs:
         version = _autocad_version(d)

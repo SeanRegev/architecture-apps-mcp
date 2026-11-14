@@ -765,3 +765,17 @@ def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch)
     monkeypatch.setattr(installer, "Path", lambda *a: real("/") if a == ("/Applications/Autodesk",) else real(*a))
     res = installer.install_autocad_mac()
     assert "wasn't found" in res[0]["status"] and any("AutoCAD 2026" in x for x in res[0]["autodesk_folders_seen"])
+
+
+
+def test_autocad_mac_idle_setting(tmp_path, monkeypatch):
+    monkeypatch.setattr(util, "HOME", tmp_path)
+    autocad_mac.write_settings()
+    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "90"
+    monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "45")
+    autocad_mac.write_settings()
+    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "45"
+    monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "5")      # too short: clamped
+    assert autocad_mac.idle_seconds() == 20
+    live = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
+    assert "idle.txt" in live and "(/ 10.0 1440.0)" not in live and lisp_balanced(live)

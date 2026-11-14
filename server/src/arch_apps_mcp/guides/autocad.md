@@ -4,7 +4,7 @@ Full AutoCAD on Windows or Mac (not LT). Prefer `autocad_run_lisp`: it returns t
 
 ## Mac: live mode
 
-On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line. While it is on, Claude's changes appear as they run and the user can't draw. When the work for the request is done, call `autocad_end_live` to give AutoCAD back. Live mode also ends by itself after 10 minutes without work, or with Esc; next time, ask them to type CLAUDE again.
+On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line. While it is on, Claude's changes appear as they run and the user can't draw. End every reply that used AutoCAD with `autocad_end_live` to give AutoCAD back. Live mode also ends by itself about 90 seconds after the last change (a setting), or with Esc; next time, ask them to type CLAUDE again. Do the work in quick, consecutive steps.
 
 - If a tool says live mode is off, ask in one line: "Click in AutoCAD and type CLAUDE, then Enter." Then retry.
 - If AutoCAD says CLAUDE is unknown, the drawing was opened before setup: ask them to close and reopen it (and to click **Always Load** if AutoCAD asks about acaddoc.lsp).

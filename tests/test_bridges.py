@@ -670,3 +670,24 @@ def test_open_app(monkeypatch, tmp_path):
     assert server.open_app("rhino", user_confirmed=True)["status"] == "open and connected"
     with pytest.raises(BridgeError, match="File not found"):
         server.open_app("rhino", file=str(tmp_path / "nope.3dm"), user_confirmed=True)
+
+
+def test_find_apps_mac_picks_the_real_app(tmp_path, monkeypatch):
+    """AutoCAD's folder also holds Plot Style Editor and others: never open those instead."""
+    from arch_apps_mcp import launcher
+    apps = tmp_path / "Applications"
+    for rel in ("Autodesk/AutoCAD 2026/AutoCAD 2026.app", "Autodesk/AutoCAD 2026/AutoCAD Plot Style Editor.app",
+                "Autodesk/AutoCAD 2026/Reset AutoCAD 2026.app", "Autodesk/AutoCAD 2026/Uninstall AutoCAD 2026.app",
+                "Autodesk/AutoCAD 2025/AutoCAD 2025.app",
+                "Adobe Photoshop 2025/Adobe Photoshop 2025.app", "Adobe Photoshop 2025/Uninstall Adobe Photoshop 2025.app",
+                "Adobe Illustrator 2025/Adobe Illustrator.app", "Rhino 8.app"):
+        (apps / rel).mkdir(parents=True)
+    pats = {k: [p.replace("/Applications", str(apps)) for p in v] for k, v in launcher.MAC_PATTERNS.items()}
+    monkeypatch.setattr(launcher, "MAC_PATTERNS", pats)
+    monkeypatch.setattr(launcher, "IS_WIN", False); monkeypatch.setattr(launcher, "IS_MAC", True)
+    acad = launcher.find("autocad")
+    assert [Path(a).name for a in acad] == ["AutoCAD 2026.app", "AutoCAD 2025.app"]
+    assert Path(launcher.find("autocad", "2025")[0]).name == "AutoCAD 2025.app"
+    assert [Path(a).name for a in launcher.find("photoshop")] == ["Adobe Photoshop 2025.app"]
+    assert Path(launcher.find("illustrator")[0]).name == "Adobe Illustrator.app"
+    assert Path(launcher.find("rhino")[0]).name == "Rhino 8.app"

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -57,6 +58,8 @@ def apps_status() -> dict:
     """Check which of the six apps are open and reachable right now. Call this first."""
     status = {"autocad": autocad.running(), "rhino": rhino.running(), "revit": revit.running()}
     status.update(adobe.running())
+    if not autocad.IS_WIN and any("open AutoCAD once" in r.get("status", "") for r in installer.LAST):
+        installer.LAST[:] = [r for r in installer.LAST if r.get("app") != "autocad"] + installer.install_autocad_mac()
     status["addons"] = installer.LAST
     status["read_only_mode"] = util.read_only()
     status["activity_log"] = str(util.home("logs") / "activity.log")
@@ -111,8 +114,17 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
     log(app, "open_app (started)", f"{target} {file}")
     out = {"app": app, "started": target, "file": file or None}
     if app == "autocad" and not autocad.IS_WIN:
+        # AutoCAD creates its settings folder on first start: finish the setup now, no restart of Claude.
+        setup = []
+        for _ in range(20):
+            setup = installer.install_autocad_mac()
+            if setup and all("open AutoCAD once" not in r["status"] for r in setup):
+                break
+            time.sleep(3)
+        out["setup"] = setup
         out["status"] = ("started. When the drawing is open, ask the user to type CLAUDE in AutoCAD's "
-                         "command line and press Enter; then Claude can work live.")
+                         "command line and press Enter; then Claude can work live. If AutoCAD says CLAUDE "
+                         "is unknown, ask them to open a new or other drawing (File > New) and try again.")
         return out
     ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
     if ok:

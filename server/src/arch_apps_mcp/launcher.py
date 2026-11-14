@@ -28,7 +28,7 @@ WIN_PATTERNS = {
     "photoshop": [r"{pf}\Adobe\Adobe Photoshop *\Photoshop.exe"],
 }
 MAC_PATTERNS = {
-    "autocad": ["/Applications/Autodesk/AutoCAD */AutoCAD *.app"],
+    "autocad": ["/Applications/Autodesk/AutoCAD */AutoCAD [0-9][0-9][0-9][0-9].app"],
     "rhino": ["/Applications/Rhino *.app", "/Applications/Rhinoceros.app"],
     "revit": [],
     "illustrator": ["/Applications/Adobe Illustrator */Adobe Illustrator*.app"],
@@ -45,6 +45,22 @@ def _version_key(path: str) -> tuple:
     return tuple(nums) if nums else (0,)
 
 
+# Other programs that live in the same folders as the apps (they must never be opened instead).
+NOT_THE_APP = ("plot style", "uninstall", "helper", "utility", "utilities", "license", "migrat",
+               "reset", "reference manager", "batch", "updater", "crash", "report", "viewer")
+
+
+def _is_main_app(path: str) -> bool:
+    name = Path(path).name.lower()
+    return not any(w in name for w in NOT_THE_APP)
+
+
+def _prefer_folder_match(path: str) -> int:
+    """'AutoCAD 2026/AutoCAD 2026.app' (app named like its folder) comes first."""
+    p = Path(path)
+    return 1 if p.stem.lower() == p.parent.name.lower() else 0
+
+
 def find(app: str, version: str = "") -> list[str]:
     """Installed copies of an app, newest first. version narrows it (e.g. "2025", "8")."""
     if IS_WIN:
@@ -54,7 +70,8 @@ def find(app: str, version: str = "") -> list[str]:
         pats = MAC_PATTERNS[app]
     else:
         return []
-    found = sorted({m for p in pats for m in glob.glob(p)}, key=_version_key, reverse=True)
+    found = [m for m in {m for p in pats for m in glob.glob(p)} if _is_main_app(m)]
+    found.sort(key=lambda m: (_version_key(m), _prefer_folder_match(m)), reverse=True)
     if version:
         found = [f for f in found if re.search(rf"(?<!\d){re.escape(version)}(?!\d)", f)]
     return found

@@ -407,7 +407,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 26 and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture"} <= tools
+    assert len(tools) == 28 and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text
@@ -493,3 +493,63 @@ def test_extension_manifest_matches_server():
     assert m["server"]["type"] == "uv" and m["manifest_version"] == "0.4"
     from arch_apps_mcp import __version__
     assert m["version"] == __version__
+
+
+# ------------------------------------------------------------ know-how and opening apps
+def test_guides_and_instructions():
+    import asyncio
+    from arch_apps_mcp import server
+    text = server.mcp.instructions
+    for must in ("apps_status", "open_app", "allow_delete", "capture", "A-WALL-EXT", "Hebrew", "app_guide"):
+        assert must in text, must
+    for topic in ("autocad", "rhino", "revit", "adobe", "setup"):
+        assert len(server.app_guide(topic)) > 500
+    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
+    assert tools["apps_status"].annotations.readOnlyHint is True
+    assert tools["revit_capture_view"].annotations.readOnlyHint is True
+    assert tools["open_app"].annotations.readOnlyHint is False
+    assert tools["rhino_run_python"].annotations.readOnlyHint is False
+
+
+def test_find_apps_windows(tmp_path, monkeypatch):
+    from arch_apps_mcp import launcher
+    pf = tmp_path / "PF"
+    for rel in (r"Autodesk/Revit 2024/Revit.exe", r"Autodesk/Revit 2026/Revit.exe", r"Rhino 7/System/Rhino.exe",
+                r"Rhino 8/System/Rhino.exe", r"Adobe/Adobe Photoshop 2025/Photoshop.exe"):
+        f = pf / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("")
+    monkeypatch.setattr(launcher, "IS_WIN", True); monkeypatch.setattr(launcher, "IS_MAC", False)
+    monkeypatch.setenv("ProgramFiles", str(pf))
+    monkeypatch.setattr(launcher, "WIN_PATTERNS", {k: [p.replace("\\", "/") for p in v] for k, v in launcher.WIN_PATTERNS.items()})
+    assert launcher.find("revit")[0].endswith("Revit 2026/Revit.exe")
+    assert launcher.find("revit", "2024")[0].endswith("Revit 2024/Revit.exe")
+    assert launcher.find("rhino")[0].endswith("Rhino 8/System/Rhino.exe")
+    assert launcher.find("photoshop") and launcher.find("indesign") == []
+    started = []
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, **kw: started.append(args))
+    launcher.launch("rhino", file=str(tmp_path / "house.3dm"), version="7")
+    assert started[-1][0].endswith("Rhino 7/System/Rhino.exe") and started[-1][1].endswith("house.3dm")
+    with pytest.raises(BridgeError, match="doesn't seem to be installed"):
+        launcher.launch("indesign")
+
+
+def test_open_app(monkeypatch, tmp_path):
+    from arch_apps_mcp import launcher, server
+    monkeypatch.setattr(util, "HOME", tmp_path)
+    state = {"open": False}
+    monkeypatch.setattr(server, "_connected", lambda app: state["open"])
+    def fake_launch(app, file="", version=""):
+        state["open"] = True
+        return "/Applications/Rhino 8.app"
+    monkeypatch.setattr(launcher, "launch", fake_launch)
+    monkeypatch.setattr(launcher, "WAIT", {k: 2 for k in launcher.WAIT})
+    out = server.open_app("rhino")
+    assert out["status"] == "open and connected" and state["open"]
+    assert server.open_app("rhino")["status"] == "already open and connected"
+    # the user asked to be asked first
+    monkeypatch.setenv("ARCH_APPS_ASK_BEFORE_OPENING", "true")
+    state["open"] = False
+    with pytest.raises(BridgeError, match="user_confirmed=true"):
+        server.open_app("rhino")
+    assert server.open_app("rhino", user_confirmed=True)["status"] == "open and connected"
+    with pytest.raises(BridgeError, match="File not found"):
+        server.open_app("rhino", file=str(tmp_path / "nope.3dm"), user_confirmed=True)

@@ -3,9 +3,9 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.4.0",
-  "description": "Lets Claude work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
-  "long_description": "One connection from Claude to the architecture apps open on your computer. Claude reads the file you have open, says what it will change, makes the change live and checks the result. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Deleting anything needs your yes, and every change is logged.",
+  "version": "0.5.0",
+  "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
+  "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
   "author": {
     "name": "Sean Regev"
   },
@@ -27,7 +27,8 @@
         "run_server.py"
       ],
       "env": {
-        "ARCH_APPS_READ_ONLY": "${user_config.read_only}"
+        "ARCH_APPS_READ_ONLY": "${user_config.read_only}",
+        "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}"
       }
     }
   },
@@ -35,6 +36,14 @@
     {
       "name": "apps_status",
       "description": "Check which of the six apps are open and reachable right now. Call this first."
+    },
+    {
+      "name": "app_guide",
+      "description": "How to work in one app: tested script patterns, units, Hebrew text, traps. Read it before the"
+    },
+    {
+      "name": "open_app",
+      "description": "Open one of the apps on this computer, optionally with a file, and wait until Claude is"
     },
     {
       "name": "install_addons",
@@ -159,6 +168,13 @@
     }
   },
   "user_config": {
+    "ask_before_opening": {
+      "type": "boolean",
+      "title": "Ask before opening apps",
+      "description": "Claude asks you in the chat before it opens AutoCAD, Rhino, Revit or an Adobe app, even when Claude may act without asking.",
+      "default": false,
+      "required": false
+    },
     "read_only": {
       "type": "boolean",
       "title": "Look only",

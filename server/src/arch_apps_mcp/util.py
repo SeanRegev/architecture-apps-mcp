@@ -29,8 +29,16 @@ def home(sub: str = "") -> Path:
     return p
 
 
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def read_only() -> bool:
-    return os.environ.get("ARCH_APPS_READ_ONLY", "").strip().lower() in ("1", "true", "yes")
+    return _flag("ARCH_APPS_READ_ONLY")
+
+
+def ask_before_opening() -> bool:
+    return _flag("ARCH_APPS_ASK_BEFORE_OPENING")
 
 
 # Patterns that suggest a script deletes or discards the user's work.

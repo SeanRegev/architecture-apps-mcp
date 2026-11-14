@@ -1,10 +1,10 @@
 [project]
 name = "arch-apps-mcp"
-version = "0.4.0"
+version = "0.5.0"
 description = "One MCP server that connects Claude to AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=1.2",
+    "mcp>=1.10,<3",
     "pywin32>=306; sys_platform == 'win32'",
 ]
 

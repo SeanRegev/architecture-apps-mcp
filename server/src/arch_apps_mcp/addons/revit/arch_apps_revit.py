@@ -296,8 +296,15 @@ def op_capture(uiapp, b):
     return {"path": os.path.join(folder, made[0]), "view": view.Name, "view_type": str(view.ViewType)}
 
 
+def op_open(uiapp, b):
+    path = b["path"]
+    uidoc = uiapp.OpenAndActivateDocument(path)
+    return {"opened": uidoc.Document.Title}
+
+
 OPS = {"ping": op_status, "status": op_status, "info": op_info, "query": op_query,
-       "set_parameters": op_set_parameters, "run": op_run, "capture": op_capture}
+       "set_parameters": op_set_parameters, "run": op_run, "capture": op_capture,
+       "open": op_open}
 
 
 def handle(raw, uiapp):

@@ -5,47 +5,54 @@ import functools
 from pathlib import Path
 from typing import Literal
 
+from mcp.types import ToolAnnotations
+
 try:  # mcp 2.x
     from mcp.server.mcpserver import Image
     from mcp.server.mcpserver import MCPServer as FastMCP
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, revit, rhino
+from . import adobe, autocad, installer, launcher, revit, rhino
 from . import util
 from .util import BridgeError, guard, log
 
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]
 
-mcp = FastMCP(
-    "arch-apps",
-    instructions=(
-        "Connects to the architecture apps open on the user's computer: AutoCAD, Rhino, Revit, "
-        "Illustrator, InDesign and Photoshop. Call apps_status first. Read before you change. "
-        "Before any change say in one line what will change; before a batch change show a preview; "
-        "never delete without an explicit yes from the user (then pass allow_delete=true). "
-        "Suggest backup_file before the first change to a file."
-    ),
-)
+GUIDES = Path(__file__).resolve().parent / "guides"
+GuideTopic = Literal["autocad", "rhino", "revit", "adobe", "setup"]
+AppName = Literal["autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"]
+
+mcp = FastMCP("arch-apps", instructions=(GUIDES / "core.md").read_text(encoding="utf-8"))
 
 
-def tool(fn):
-    """Register a tool and make sure every failure reaches Claude as a readable message."""
+def tool(fn=None, *, read_only: bool = False, title: str | None = None):
+    """Register a tool and make sure every failure reaches Claude as a readable message.
+    read_only tools only look; Claude's permission settings can let those run freely."""
 
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        try:
-            return fn(*args, **kwargs)
-        except BridgeError:
-            raise
-        except Exception as e:
-            raise BridgeError(f"{type(e).__name__}: {e}") from e
+    def register(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            try:
+                return f(*args, **kwargs)
+            except BridgeError:
+                raise
+            except Exception as e:
+                raise BridgeError(f"{type(e).__name__}: {e}") from e
 
-    return mcp.tool()(wrapper)
+        hints = ToolAnnotations(
+            title=title or f.__name__.replace("_", " ").capitalize(),
+            readOnlyHint=read_only,
+            destructiveHint=False if read_only else None,
+            openWorldHint=False,
+        )
+        return mcp.tool(annotations=hints)(wrapper)
+
+    return register(fn) if fn is not None else register
 
 
 # ---------------------------------------------------------------- general
-@tool
+@tool(read_only=True)
 def apps_status() -> dict:
     """Check which of the six apps are open and reachable right now. Call this first."""
     status = {"autocad": autocad.running(), "rhino": rhino.running(), "revit": revit.running()}
@@ -54,6 +61,64 @@ def apps_status() -> dict:
     status["read_only_mode"] = util.read_only()
     status["activity_log"] = str(util.home("logs") / "activity.log")
     return status
+
+
+@tool(read_only=True)
+def app_guide(topic: GuideTopic) -> str:
+    """How to work in one app: tested script patterns, units, Hebrew text, traps. Read it before the
+    first script for that app in a conversation. topic: autocad, rhino, revit, adobe (Illustrator,
+    InDesign, Photoshop), or setup (connecting and fixing connections)."""
+    return (GUIDES / f"{topic}.md").read_text(encoding="utf-8")
+
+
+def _connected(app: str) -> bool:
+    if app == "autocad":
+        return bool(autocad.running().get("connected")) or not autocad.IS_WIN
+    if app == "rhino":
+        return bool(rhino.running().get("connected"))
+    if app == "revit":
+        return bool(revit.running().get("connected"))
+    return adobe.is_running(app)
+
+
+@tool(title="Open an app")
+def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bool = False) -> dict:
+    """Open one of the apps on this computer, optionally with a file, and wait until Claude is
+    connected to it. If the app is already open and a file is given, the file opens in it.
+    version picks a specific copy (e.g. "2025" for Revit, "8" for Rhino); default the newest.
+    Use this instead of asking the user to open the app. Never closes anything."""
+    if util.ask_before_opening() and not user_confirmed:
+        raise BridgeError(
+            "The user asked to be asked before Claude opens apps. Ask them in one short line "
+            f"(e.g. \"Open {launcher.LABELS[app]}?\") and call again with user_confirmed=true after a yes."
+        )
+    if file and not Path(file).expanduser().is_file():
+        raise BridgeError(f"File not found: {file}")
+    if _connected(app) and (app != "autocad" or autocad.IS_WIN):
+        if not file:
+            return {"app": app, "status": "already open and connected"}
+        if app == "autocad":
+            autocad.open_file(file)
+        elif app == "rhino":
+            rhino.call("open", path=str(Path(file).expanduser()))
+        elif app == "revit":
+            revit.call("open", {"path": str(Path(file).expanduser())}, timeout=600)
+        else:
+            adobe.open_file(app, file)
+        log(app, "open_app (file in open app)", file)
+        return {"app": app, "status": "opened the file in the app that was already open", "file": file}
+    target = launcher.launch(app, file, version)
+    log(app, "open_app (started)", f"{target} {file}")
+    ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
+    out = {"app": app, "started": target, "file": file or None}
+    if app == "autocad" and not autocad.IS_WIN:
+        out["status"] = "started; AutoCAD for Mac can't be connected live (see the autocad guide)"
+    elif ok:
+        out["status"] = "open and connected"
+    else:
+        out["status"] = ("still starting; check again with apps_status in a moment. If it opens but "
+                         "doesn't connect, see app_guide('setup').")
+    return out
 
 
 @tool
@@ -72,19 +137,19 @@ def backup_file(path: str) -> dict:
 
 
 # ---------------------------------------------------------------- AutoCAD
-@tool
+@tool(read_only=True)
 def autocad_info() -> dict:
     """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts. Windows only."""
     return autocad.info()
 
 
-@tool
+@tool(read_only=True)
 def autocad_layers() -> list[dict]:
     """List every layer in the active AutoCAD drawing with colour (ACI), on/frozen/locked, linetype."""
     return autocad.layers()
 
 
-@tool
+@tool(read_only=True)
 def autocad_entities(layer: str = "", limit: int = 20000) -> dict:
     """Count model-space entities by type and by layer (optionally one layer only)."""
     return autocad.entities(layer, limit)
@@ -111,13 +176,13 @@ def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int
     return autocad.run_lisp(code, timeout_seconds)
 
 
-@tool
+@tool(read_only=True)
 def autocad_read_result(job: str) -> dict:
     """Read the result of an AutoLISP job after the user ran it by hand (Mac)."""
     return autocad.read_result(job)
 
 
-@tool
+@tool(read_only=True)
 def autocad_capture_view(zoom_extents: bool = False) -> Image:
     """Take a picture of AutoCAD's drawing area so you can look at the drawing (Windows).
     zoom_extents=true shows the whole drawing for the picture, then puts the user's view back."""
@@ -131,13 +196,13 @@ def autocad_open(path: str) -> dict:
 
 
 # ---------------------------------------------------------------- Rhino
-@tool
+@tool(read_only=True)
 def rhino_info() -> dict:
     """Active Rhino document: name, path, units, object and layer counts, Rhino version."""
     return rhino.call("info", timeout=20)
 
 
-@tool
+@tool(read_only=True)
 def rhino_layers() -> list[dict]:
     """List Rhino layers with full path, colour, visible/locked and object count."""
     return rhino.call("layers", timeout=30)["layers"]
@@ -163,7 +228,7 @@ def rhino_run_command(command: str, allow_delete: bool = False) -> dict:
     return rhino.call("command", command=command)
 
 
-@tool
+@tool(read_only=True)
 def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool = False) -> Image:
     """Take a picture of Rhino's active viewport so you can look at the model.
     zoom_extents=true fits the whole model in the view first (this changes the user's view)."""
@@ -181,13 +246,13 @@ def rhino_open(path: str) -> dict:
 
 
 # ---------------------------------------------------------------- Revit
-@tool
+@tool(read_only=True)
 def revit_info() -> dict:
     """Active Revit project: title, path, Revit version, levels, and element counts for common categories."""
     return revit.call("info")
 
 
-@tool
+@tool(read_only=True)
 def revit_query(category: str, parameters: list[str] | None = None, limit: int = 500) -> dict:
     """List elements of one category (e.g. "Doors", "Walls", "Rooms", "Sheets", "Windows", "Views")
     with id, name, type, level, and any extra parameter names you ask for."""
@@ -220,7 +285,7 @@ def revit_run_python(
     )
 
 
-@tool
+@tool(read_only=True)
 def revit_capture_view(view_name: str = "", size: int = 1600) -> Image:
     """Take a picture of a Revit view or sheet so you can look at it. Empty view_name = the view
     the user has open. Works for plans, sections, elevations, 3D views and sheets (not schedules).
@@ -230,7 +295,7 @@ def revit_capture_view(view_name: str = "", size: int = 1600) -> Image:
 
 
 # ---------------------------------------------------------------- Adobe
-@tool
+@tool(read_only=True)
 def adobe_info(app: AdobeApp) -> dict:
     """Active document in Illustrator, InDesign or Photoshop: name, path, size, layers, artboards/pages."""
     return adobe.info(app)
@@ -248,7 +313,7 @@ def adobe_run_script(
     return {"result": adobe.run_jsx(app, code, timeout_seconds)}
 
 
-@tool
+@tool(read_only=True)
 def adobe_capture(app: AdobeApp, page_or_artboard: str = "", max_size: int = 1600) -> Image:
     """Take a picture of the open document so you can look at it: the whole image in Photoshop,
     an artboard in Illustrator (name or number; default the active one), a page in InDesign

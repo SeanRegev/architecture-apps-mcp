@@ -9,9 +9,9 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-26-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-28-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Status](https://img.shields.io/badge/status-early%20(v0.4)-yellow)
+![Status](https://img.shields.io/badge/status-early%20(v0.5)-yellow)
 
 </div>
 
@@ -65,21 +65,35 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 
 ## 🚀 Install
 
-No scripts, no terminal. Two files, both from the [**latest release**](https://github.com/SeanRegev/architecture-apps-mcp/releases/tag/latest):
+**One file. Install it and forget it's there.**
 
-| | File | What it is | How to install |
-|---|---|---|---|
-| **1** | `architecture-apps.mcpb` | The connection to your apps | Double-click it. Claude opens and shows **Install**. |
-| **2** | `architecture-apps.plugin` | Claude's know-how for each app | Add it in Claude (drag it into a chat, then **Add plugin**). |
+1. Download **`architecture-apps.mcpb`** from the [latest release](https://github.com/SeanRegev/architecture-apps-mcp/releases/tag/latest).
+2. Double-click it. Claude opens and shows **Install**.
 
-Then say:
+That's all. Ask Claude for something, like *"open my Rhino model and add the standard layers"*, and it opens the app and gets to work.
 
-> **"Connect my architecture apps"**
-
-That's all. The first time it starts, Claude sets itself up (a minute or two, it downloads Python by itself) and puts small add-ons into Rhino and Revit, so they connect by themselves every time you open them.
+The first time, Claude sets itself up (a minute or two; it downloads Python by itself) and puts small add-ons into Rhino and Revit, so they connect by themselves whenever they open. Your drawing standards and the know-how for each app are built in.
 
 > [!TIP]
 > If Rhino or Revit was already open during setup, close it and open it again once.
+
+### Settings
+
+In Claude: **Settings → Extensions → Architecture Apps**
+
+| Setting | What it does |
+|---|---|
+| **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
+| **Look only** | Claude can read your files but never change them. |
+
+<details>
+<summary><b>Optional: the plugin</b></summary>
+
+<br>
+
+`architecture-apps.plugin` (same release) adds two small skills that make Claude reach for the connection sooner, for example when you only mention Revit in passing. The extension works fully without it.
+
+</details>
 
 <details>
 <summary><b>Using Claude Code instead?</b></summary>
@@ -150,12 +164,14 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-26 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+28 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
 |---|---|
 | `apps_status` | Which of the six apps are open and reachable right now |
+| `open_app` | Open an app, optionally with a file, and wait until it's connected |
+| `app_guide` | The built-in know-how for one app (patterns, units, Hebrew, traps) |
 | `install_addons` | Install or repair the Rhino and Revit add-ons (also runs by itself) |
 | `backup_file` | Timestamped copy of a file, next to the original |
 
@@ -198,10 +214,11 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `adobe_capture` | Picture of the image, artboard or page |
 | `adobe_open` | Open SVG, PDF, AI, PSD, PNG, INDD, IDML… |
 
-### Skills included
+### Built-in know-how
 
-| Skill | Purpose |
-|---|---|
+The connection carries its own instructions, so Claude always works the same way: read first, say what will change, back up, make the change, look at a picture, report. It includes the studio's drawing standards (1 unit = 1 cm, layer names, wall fills, Hebrew text handling) and a tested guide per app, which Claude reads with `app_guide` before its first script.
+
+---|---|
 | `architecture-apps` | How Claude works in each app: read first, preview, back up, verify. Includes the studio's drawing standards (1 unit = 1 cm, layer names, wall fills, Hebrew text handling) and tested patterns per app. |
 | `connect-apps` | Step-by-step setup and troubleshooting, in plain language. |
 
@@ -255,6 +272,7 @@ flowchart LR
 | What happens | What to do |
 |---|---|
 | Claude has no `arch-apps` tools | Check Settings → Extensions shows *Architecture Apps* switched on. If not, double-click `architecture-apps.mcpb` again. |
+| Claude opens an app but can't connect | Wait a moment (Revit can take two minutes), then ask again. Otherwise see the Rhino/Revit steps above. |
 | An app "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "Busy" or "didn't answer" | A command or dialog is waiting in the app. Press Esc or answer the dialog. |
 | Rhino or Revit not connected | Close the app and open it again. In Rhino you can also type `ArchApps`. |
@@ -278,7 +296,9 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 26 tools
+    server.py          the 28 tools
+    launcher.py        finds and opens the apps on Windows and Mac
+    guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation; file-based fallback on Mac
     rhino.py, revit.py clients for the add-ons (local socket)
@@ -289,7 +309,7 @@ server/                the MCP server (Python)
       revit/           add-in for net48 (2023-24) and net8 (2025-26), handler, Python stdlib
 addons-src/            C# source of the Rhino plugin and Revit add-in
                        (built by GitHub Actions and committed into server/.../addons)
-skills/                instructions for Claude
+skills/                optional plugin skills that point Claude to the connection
 scripts/               build the .mcpb extension and the .plugin file
 install/               uv setup, only for the Claude Code route
 tests/                 tests that run without the apps
@@ -319,7 +339,7 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-38 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+41 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
 
 </details>
 
@@ -361,5 +381,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.4.0</sub>
+<sub>Built with Claude · v0.5.0</sub>
 </div>

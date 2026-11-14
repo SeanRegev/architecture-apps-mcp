@@ -504,11 +504,11 @@ def test_guides_and_instructions():
         assert must in text, must
     for topic in ("autocad", "rhino", "revit", "adobe", "setup"):
         assert len(server.app_guide(topic)) > 500
-    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    assert tools["apps_status"].annotations.readOnlyHint is True
-    assert tools["revit_capture_view"].annotations.readOnlyHint is True
-    assert tools["open_app"].annotations.readOnlyHint is False
-    assert tools["rhino_run_python"].annotations.readOnlyHint is False
+    tools = {t.name: t.annotations.model_dump(by_alias=True) for t in asyncio.run(server.mcp.list_tools())}
+    assert tools["apps_status"]["readOnlyHint"] is True
+    assert tools["revit_capture_view"]["readOnlyHint"] is True
+    assert tools["open_app"]["readOnlyHint"] is False
+    assert tools["rhino_run_python"]["readOnlyHint"] is False
 
 
 def test_find_apps_windows(tmp_path, monkeypatch):

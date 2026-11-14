@@ -31,7 +31,7 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 ## Platform limits to state plainly
 
 - Revit exists only on Windows (2023-2026 supported).
-- AutoCAD on Mac can't be driven directly: `autocad_run_lisp` saves a script and returns a `manual_step`; give the user that one step, then call `autocad_read_result`. Read tools and pictures don't work there; ask for the DWG/DXF or a screenshot.
+- AutoCAD on Mac works through **live mode**: the user types `CLAUDE` in AutoCAD's command line once per drawing, then every AutoCAD tool works and they watch the changes appear. While it is on they can't draw themselves; Esc ends it. If a tool says live mode is off, ask them in one line to type CLAUDE. Only plain AutoLISP works on Mac (no vla-/vlax-/vlr- functions); see `app_guide("autocad")`.
 - AutoCAD LT can't be connected on any computer.
 
 ## The user's drawing standards (apply by default)

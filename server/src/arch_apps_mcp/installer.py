@@ -180,11 +180,72 @@ def install_revit() -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ AutoCAD for Mac
+BEGIN, END = ";; >>> ArchApps for Claude", ";; <<< ArchApps for Claude"
+
+
+def autocad_block() -> str:
+    from .util import home
+    text = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
+    folder = str(home("autocad")).rstrip("/") + "/"
+    return text.replace("{DIR}", folder.replace("\\", "/").replace('"', '\\"')).strip() + "\n"
+
+
+def merge_block(existing: str, block: str) -> str:
+    """Put our block into acaddoc.lsp, keeping everything the user wrote around it."""
+    if BEGIN in existing and END in existing:
+        start = existing.index(BEGIN)
+        end = existing.index(END, start) + len(END)
+        rest = existing[end:]
+        if rest.startswith("\r\n"):
+            rest = rest[2:]
+        elif rest.startswith("\n"):
+            rest = rest[1:]
+        return existing[:start] + block + rest
+    if existing and not existing.endswith("\n"):
+        existing += "\n"
+    return existing + ("\n" if existing else "") + block
+
+
+def _autocad_support_dirs() -> list[Path]:
+    roaming = _user_home() / "Library" / "Application Support" / "Autodesk" / "roaming"
+    return sorted(p for p in roaming.glob("AutoCAD */R*/*/Support") if p.is_dir())
+
+
+def install_autocad_mac() -> list[dict]:
+    if not IS_MAC or not (ADDONS / "autocad" / "archapps_live.lsp").exists():
+        return []
+    dirs = _autocad_support_dirs()
+    if not dirs:
+        if Path("/Applications/Autodesk").exists():
+            return [{"app": "autocad", "status": "open AutoCAD once, then restart Claude to finish setup"}]
+        return []
+    block, out = autocad_block(), []
+    for d in dirs:
+        version = d.parts[-4]  # "AutoCAD 2025"
+        f = d / "acaddoc.lsp"
+        try:
+            old = f.read_text(encoding="utf-8") if f.exists() else ""
+            new = merge_block(old, block)
+            if new == old:
+                out.append({"app": version.lower(), "status": "ready", "path": str(f)})
+                continue
+            if old and BEGIN not in old:
+                backup = d / "acaddoc.lsp.before-archapps"
+                if not backup.exists():
+                    backup.write_text(old, encoding="utf-8")
+            f.write_text(new, encoding="utf-8")
+            out.append({"app": version.lower(), "status": "installed; reopen drawings that are open", "path": str(f)})
+        except OSError as e:
+            out.append({"app": version.lower(), "status": f"could not install ({e})"})
+    return out
+
+
 # ------------------------------------------------------------------ entry points
 def install_all() -> list[dict]:
     with _lock:
         results = []
-        for fn in (install_rhino, install_revit):
+        for fn in (install_rhino, install_revit, install_autocad_mac):
             try:
                 results += fn()
             except Exception as e:  # never let setup break the connection itself

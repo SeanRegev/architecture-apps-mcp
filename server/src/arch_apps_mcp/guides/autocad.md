@@ -1,6 +1,18 @@
 # AutoCAD patterns
 
-Windows with full AutoCAD only. Prefer `autocad_run_lisp`: it returns the value of the last form and reports errors. Use `autocad_run_commands` for plain command sequences.
+Full AutoCAD on Windows or Mac (not LT). Prefer `autocad_run_lisp`: it returns the value of the last form, reports errors, and adds a `changes` summary. Use `autocad_run_commands` for plain command sequences.
+
+## Mac: live mode
+
+On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line once per drawing. While it is on, Claude's changes appear as they run; the user can't draw at the same time; Esc gives AutoCAD back to them.
+
+- If a tool says live mode is off, ask in one line: "Click in AutoCAD and type CLAUDE, then Enter." Then retry.
+- If AutoCAD says CLAUDE is unknown, the drawing was opened before setup: ask them to close and reopen it (and to click **Always Load** if AutoCAD asks about acaddoc.lsp).
+- **Plain AutoLISP only.** AutoCAD for Mac has no `vla-`, `vlax-` or `vlr-` functions and no `vl-load-com`. Use `entget`/`entmod`/`entmake`, `tblnext`/`tblsearch`, `ssget`, `command`, `getvar`/`setvar`. `vl-catch-all-apply`, `vl-file-*`, `vl-string-*` and `vl-directory-files` are fine.
+- The job runs as one expression: don't leave a `(command ...)` waiting for input (finish every prompt, use `""` for Enter), and don't use `getpoint`/`entsel` (no one is there to click).
+- Pictures need macOS Screen Recording permission for Claude once; the picture is the whole screen with AutoCAD in front.
+
+The Windows-only patterns below use `vla-`; on a Mac use the plain versions marked **Mac**.
 
 ## Reading
 
@@ -28,12 +40,23 @@ out
 ```
 
 ```lisp
-; rename layers by prefix, return how many
+; rename layers by prefix, return how many  (Windows)
 (vl-load-com)
 (setq n 0)
 (vlax-for l (vla-get-layers (vla-get-activedocument (vlax-get-acad-object)))
   (if (wcmatch (strcase (vla-get-name l)) "WALL*")
     (progn (vla-put-name l (strcat "A-" (vla-get-name l))) (setq n (1+ n)))))
+n
+```
+
+```lisp
+; rename layers by prefix, return how many  (Mac, also works on Windows)
+(setq n 0 l (tblnext "LAYER" T))
+(while l
+  (setq nm (cdr (assoc 2 l)))
+  (if (wcmatch (strcase nm) "WALL*")
+    (progn (command "_.-RENAME" "_LA" nm (strcat "A-" nm)) (setq n (1+ n))))
+  (setq l (tblnext "LAYER")))
 n
 ```
 

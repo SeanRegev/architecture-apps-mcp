@@ -24,7 +24,7 @@ The connection only works from the Claude desktop app on the computer where the 
 
 **AutoCAD (Windows)** - nothing to do. AutoCAD must be open with a drawing and not in the middle of a command. AutoCAD LT cannot be connected. If AutoCAD runs "as administrator" and Claude does not, they cannot see each other: open AutoCAD normally.
 
-**AutoCAD (Mac)** - no live connection exists. Explain once: Claude prepares a script, they load it with APPLOAD, Claude reads the result.
+**AutoCAD (Mac)** - live mode. With the drawing open, they type `CLAUDE` in AutoCAD's command line and press Enter; Esc stops it. If AutoCAD says CLAUDE is unknown, the drawing was opened before setup: close and reopen it, and click Always Load if AutoCAD asks about acaddoc.lsp. If `apps_status` shows "open AutoCAD once" under addons, AutoCAD hasn't created its settings folder yet: ask them to open and quit AutoCAD once, then call `install_addons`. Pictures need Screen Recording permission for Claude (System Settings > Privacy & Security).
 
 **Rhino (Windows and Mac)** - connects by itself when Rhino opens; the command line shows "ArchApps bridge is running".
 - Not connected: ask them to close Rhino and open it again.

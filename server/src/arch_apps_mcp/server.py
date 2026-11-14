@@ -73,7 +73,7 @@ def app_guide(topic: GuideTopic) -> str:
 
 def _connected(app: str) -> bool:
     if app == "autocad":
-        return bool(autocad.running().get("connected")) or not autocad.IS_WIN
+        return bool(autocad.running().get("connected"))
     if app == "rhino":
         return bool(rhino.running().get("connected"))
     if app == "revit":
@@ -94,7 +94,7 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
         )
     if file and not Path(file).expanduser().is_file():
         raise BridgeError(f"File not found: {file}")
-    if _connected(app) and (app != "autocad" or autocad.IS_WIN):
+    if _connected(app):
         if not file:
             return {"app": app, "status": "already open and connected"}
         if app == "autocad":
@@ -109,11 +109,13 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
         return {"app": app, "status": "opened the file in the app that was already open", "file": file}
     target = launcher.launch(app, file, version)
     log(app, "open_app (started)", f"{target} {file}")
-    ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
     out = {"app": app, "started": target, "file": file or None}
     if app == "autocad" and not autocad.IS_WIN:
-        out["status"] = "started; AutoCAD for Mac can't be connected live (see the autocad guide)"
-    elif ok:
+        out["status"] = ("started. When the drawing is open, ask the user to type CLAUDE in AutoCAD's "
+                         "command line and press Enter; then Claude can work live.")
+        return out
+    ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
+    if ok:
         out["status"] = "open and connected"
     else:
         out["status"] = ("still starting; check again with apps_status in a moment. If it opens but "
@@ -139,7 +141,8 @@ def backup_file(path: str) -> dict:
 # ---------------------------------------------------------------- AutoCAD
 @tool(read_only=True)
 def autocad_info() -> dict:
-    """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts. Windows only."""
+    """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts.
+    On a Mac this needs live mode (the user types CLAUDE in AutoCAD once per drawing)."""
     return autocad.info()
 
 
@@ -168,24 +171,20 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
 
 @tool
 def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int = 60) -> dict:
-    """Run AutoLISP in the active drawing and return the value of the last form.
-    Visual LISP (vla-*, vlax-*) is available. On Mac this saves a file and returns a
-    manual_step for the user plus a job id for autocad_read_result."""
+    """Run AutoLISP in the active drawing and return the value of the last form, plus a
+    `changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.
+    Mac: needs live mode (the user types CLAUDE once per drawing); plain AutoLISP only, no
+    vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
     return autocad.run_lisp(code, timeout_seconds)
 
 
 @tool(read_only=True)
-def autocad_read_result(job: str) -> dict:
-    """Read the result of an AutoLISP job after the user ran it by hand (Mac)."""
-    return autocad.read_result(job)
-
-
-@tool(read_only=True)
 def autocad_capture_view(zoom_extents: bool = False) -> Image:
-    """Take a picture of AutoCAD's drawing area so you can look at the drawing (Windows).
-    zoom_extents=true shows the whole drawing for the picture, then puts the user's view back."""
+    """Take a picture of AutoCAD's drawing area so you can look at the drawing.
+    zoom_extents=true shows the whole drawing for the picture, then puts the user's view back.
+    Mac: needs live mode, and a screen picture (macOS asks once to allow Screen Recording)."""
     return Image(data=autocad.capture(zoom_extents), format="png")
 
 

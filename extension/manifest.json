@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
   "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
   "author": {
@@ -55,7 +55,7 @@
     },
     {
       "name": "autocad_info",
-      "description": "Active AutoCAD drawing: name, path, units, layouts, layer and entity counts. Windows only."
+      "description": "Active AutoCAD drawing: name, path, units, layouts, layer and entity counts."
     },
     {
       "name": "autocad_layers",
@@ -71,15 +71,11 @@
     },
     {
       "name": "autocad_run_lisp",
-      "description": "Run AutoLISP in the active drawing and return the value of the last form."
-    },
-    {
-      "name": "autocad_read_result",
-      "description": "Read the result of an AutoLISP job after the user ran it by hand (Mac)."
+      "description": "Run AutoLISP in the active drawing and return the value of the last form, plus a"
     },
     {
       "name": "autocad_capture_view",
-      "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing (Windows)."
+      "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing."
     },
     {
       "name": "autocad_open",

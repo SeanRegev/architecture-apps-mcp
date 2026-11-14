@@ -1,0 +1,88 @@
+;; >>> ArchApps for Claude (added automatically; it is replaced on updates, edit outside these lines)
+;; Type CLAUDE in AutoCAD to let Claude work in this drawing live. Press Esc to stop.
+;; Uses only AutoLISP that AutoCAD for Mac supports (no vla-/vlax-/vlr- functions).
+(setq *aa-dir* "{DIR}")
+
+(defun aa-write (name text / f)
+  (if (setq f (open (strcat *aa-dir* name) "w"))
+    (progn (princ text f) (close f))
+  )
+)
+
+(defun aa-first-line (path / f line)
+  (if (and (findfile path) (setq f (open path "r")))
+    (progn (setq line (read-line f)) (close f) line)
+  )
+)
+
+(defun aa-read-all (path / f line out)
+  (setq out "")
+  (if (setq f (open path "r"))
+    (progn
+      (while (setq line (read-line f)) (setq out (strcat out line " ")))
+      (close f)
+    )
+  )
+  out
+)
+
+(defun aa-layer-count (/ n l)
+  (setq n 0 l (tblnext "LAYER" T))
+  (while l (setq n (1+ n) l (tblnext "LAYER")))
+  n
+)
+
+(defun aa-entity-count (/ ss)
+  (if (setq ss (ssget "_X" '((410 . "Model")))) (sslength ss) 0)
+)
+
+(defun aa-inc (k al / p)
+  (if (setq p (assoc k al))
+    (subst (cons k (1+ (cdr p))) p al)
+    (cons (cons k 1) al)
+  )
+)
+
+(defun aa-run (id / src res before after f)
+  (setq src (aa-read-all (strcat *aa-dir* "job-" id ".lsp")))
+  (setq before (list (aa-entity-count) (aa-layer-count)))
+  (setq res (vl-catch-all-apply
+              (function (lambda () (eval (read (strcat "(progn " src " )")))))
+              nil))
+  (setq after (list (aa-entity-count) (aa-layer-count)))
+  (if (setq f (open (strcat *aa-dir* "job-" id ".tmp") "w"))
+    (progn
+      (if (vl-catch-all-error-p res)
+        (progn (princ "ERROR: " f) (princ (vl-catch-all-error-message res) f))
+        (prin1 (list res before after) f)
+      )
+      (close f)
+      (vl-file-rename (strcat *aa-dir* "job-" id ".tmp") (strcat *aa-dir* "job-" id ".result.txt"))
+    )
+  )
+)
+
+(defun c:CLAUDE (/ *error* last id)
+  (defun *error* (msg)
+    (vl-file-delete (strcat *aa-dir* "live.txt"))
+    (setvar "CMDECHO" 1)
+    (princ "\nClaude live mode stopped. Type CLAUDE to start it again.")
+    (princ)
+  )
+  (setq last (aa-first-line (strcat *aa-dir* "pending.txt")))
+  (setvar "CMDECHO" 0)
+  (princ "\nClaude live mode is on: Claude's changes appear here as they happen. Press Esc to stop.")
+  (while T
+    (aa-write "live.txt" (rtos (getvar "DATE") 2 8))
+    (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
+    (if (and id (/= id "") (/= id last))
+      (progn (setq last id) (aa-run id) (redraw))
+    )
+    (command "_.DELAY" 200)
+  )
+  (princ)
+)
+
+(princ "\nArchApps: type CLAUDE to let Claude work in this drawing.")
+(princ)
+;; <<< ArchApps for Claude

@@ -1,8 +1,8 @@
 """AutoCAD bridge.
 
 Windows: talks to the running AutoCAD through its COM automation interface.
-Mac: AutoCAD has no automation interface, so scripts are saved to a folder and the
-user loads them with one command; the result is then read back from a file.
+Mac: AutoCAD can't be controlled from outside, so it works through live mode
+(see autocad_mac.py): the user types CLAUDE once per drawing.
 """
 from __future__ import annotations
 
@@ -13,15 +13,12 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+from . import autocad_mac as mac
 from .util import BridgeError, home
 
 IS_WIN = sys.platform == "win32"
 _BUSY = (-2147418111, -2147417846)  # call rejected / app busy
 
-MAC_NOTE = (
-    "AutoCAD for Mac can't be driven directly. The script was saved to a file; "
-    "ask the user to run it, then call autocad_read_result."
-)
 
 
 def _retry(fn, tries: int = 20, wait: float = 0.5):
@@ -37,11 +34,6 @@ def _retry(fn, tries: int = 20, wait: float = 0.5):
 
 
 def _app():
-    if not IS_WIN:
-        raise BridgeError(
-            "Reading AutoCAD directly only works on Windows. On a Mac, use autocad_run_lisp "
-            "(it saves a script the user loads) or ask the user for the DWG/DXF file."
-        )
     import pythoncom
     import win32com.client
 
@@ -69,7 +61,9 @@ def _doc():
 
 def running() -> dict:
     if not IS_WIN:
-        return {"connected": False, "mode": "file-based (Mac)", "note": MAC_NOTE}
+        if mac.is_live():
+            return {"connected": True, "mode": "live mode (Mac)"}
+        return {"connected": False, "mode": "Mac: live mode is off", "note": mac.LIVE_HINT}
     try:
         app = _app()
         return {"connected": True, "version": str(_retry(lambda: app.Version))}
@@ -81,6 +75,8 @@ _UNITS = {0: "unitless", 1: "inches", 2: "feet", 4: "mm", 5: "cm", 6: "m"}
 
 
 def info() -> dict:
+    if not IS_WIN:
+        return mac.info()
     d = _doc()
     ins = int(_retry(lambda: d.GetVariable("INSUNITS")))
     return {
@@ -96,6 +92,8 @@ def info() -> dict:
 
 
 def layers() -> list[dict]:
+    if not IS_WIN:
+        return mac.layers()
     d = _doc()
     out = []
     for i in range(d.Layers.Count):
@@ -114,6 +112,8 @@ def layers() -> list[dict]:
 
 
 def entities(layer: str = "", limit: int = 20000) -> dict:
+    if not IS_WIN:
+        return mac.entities(layer, limit)
     d = _doc()
     ms = d.ModelSpace
     total = ms.Count
@@ -148,6 +148,9 @@ def changes(before: dict, after: dict) -> dict:
 
 
 def run_commands(commands: list[str]) -> dict:
+    if not IS_WIN:
+        out = mac.run("\n".join(mac.command_to_lisp(c) for c in commands))
+        return {"sent": len(commands), "changes": out["changes"]}
     d = _doc()
     before = _counts(d)
     for c in commands:
@@ -171,17 +174,13 @@ def _lisp_wrapper(code: str, out: Path) -> str:
 
 
 def run_lisp(code: str, timeout: float = 60) -> dict:
+    if not IS_WIN:
+        return mac.run(code, timeout)
     job = uuid.uuid4().hex[:8]
     folder = home("autocad")
     lsp, out = folder / f"job-{job}.lsp", folder / f"job-{job}.result.txt"
     # AutoCAD reads .lsp files in the system code page unless they carry a BOM.
     lsp.write_text(_lisp_wrapper(code, out), encoding="utf-8-sig")
-    if not IS_WIN:
-        return {
-            "manual_step": f"In AutoCAD type APPLOAD, press Enter, and choose: {lsp}",
-            "job": job,
-            "note": MAC_NOTE,
-        }
     d = _doc()
     before = _counts(d)
     lsp_s = str(lsp).replace("\\", "/")
@@ -218,17 +217,19 @@ def open_file(path: str) -> dict:
         app = _app()
         _retry(lambda: app.Documents.Open(str(p)))
     else:
-        subprocess.run(["open", str(p)], check=True)
+        from . import launcher
+        copies = launcher.find("autocad")
+        subprocess.run(["open", "-a", copies[0], str(p)] if copies else ["open", str(p)], check=True)
     return {"opened": str(p)}
 
 
 def capture(zoom_extents: bool = False) -> bytes:
     """Picture of AutoCAD's drawing area (PNGOUT). The view is put back afterwards."""
     if not IS_WIN:
-        raise BridgeError(
-            "AutoCAD for Mac can't send a picture. Ask the user for a screenshot, or export the "
-            "drawing to PDF/DXF and look at that."
-        )
+        from . import launcher
+        from .util import take_image
+        copies = launcher.find("autocad")
+        return take_image(str(mac.capture(zoom_extents, copies[0] if copies else None)), prefix_fallback=False)
     png = home("autocad") / f"view-{uuid.uuid4().hex[:8]}.png"
     p = str(png).replace("\\", "/")
     zoom = '(command "_.ZOOM" "_E")' if zoom_extents else ""

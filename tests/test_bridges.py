@@ -2,6 +2,7 @@
 address, a fake AppleScript runner, and Node standing in for ExtendScript."""
 import importlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -371,19 +372,134 @@ def test_adobe_not_open(monkeypatch):
 
 
 # ------------------------------------------------------------ AutoCAD
-def test_autocad_mac_fallback(monkeypatch, tmp_path):
-    monkeypatch.setattr(autocad, "IS_WIN", False)
+from arch_apps_mcp import autocad_mac  # noqa: E402
+
+
+def lisp_balanced(code: str) -> bool:
+    depth, in_str, esc = 0, False, False
+    for line in code.splitlines():
+        for ch in line:
+            if in_str:
+                if esc: esc = False
+                elif ch == "\\": esc = True
+                elif ch == '"': in_str = False
+            elif ch == '"': in_str = True
+            elif ch == ";": break
+            elif ch == "(": depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth < 0: return False
+    return depth == 0 and not in_str
+
+
+def test_autocad_lisp_is_well_formed():
+    live = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
+    assert lisp_balanced(live)
+    for bad in ("vla-", "vlax-", "vlr-", "vl-load-com"):
+        assert bad not in live.split("(setq *aa-dir*")[1], bad   # Mac has none of these
+    for snippet in (autocad_mac.INFO, autocad_mac.LAYERS, autocad_mac.ENTITIES):
+        assert lisp_balanced(snippet) and "vla-" not in snippet
+    assert lisp_balanced(autocad_mac.command_to_lisp('_.-LAYER _M "A-WALL" _C 7  '))
+    assert autocad_mac.command_to_lisp("_.ZOOM _E") == '(command "_.ZOOM" "_E")'
+    assert autocad_mac.command_to_lisp("_.-LAYER _M X  ") == '(command "_.-LAYER" "_M" "X" "")'
+
+
+def test_autocad_parse_lisp_output():
+    p = autocad_mac.parse
+    assert p('("a" 1 2.5 nil T)') == ["a", 1, 2.5, None, True]
+    assert p('(("LINE" . 3) ("ARC" . 1))') == [["LINE", 3], ["ARC", 1]]
+    assert p('("\\U+05E7\\U+05D9\\U+05E8" "q\\"x" <Entity name: 7ff4a1>)') == ["קיר", 'q"x', "<Entity name: 7ff4a1>"]
+    assert p('((1 2) ((3 . 4)))') == [[1, 2], [[3, 4]]]
+    assert autocad_mac.strip_comments('(setq a "x;y") ; note\n(b)') == '(setq a "x;y") \n(b)'
+
+
+@pytest.fixture
+def mac_autocad(tmp_path, monkeypatch):
+    """Stands in for AutoCAD for Mac running the CLAUDE live loop."""
     monkeypatch.setattr(util, "HOME", tmp_path)
-    out = autocad.run_lisp('(strcat "שלום" " world")')
-    lsp = next((tmp_path / "autocad").glob("*.lsp")).read_text(encoding="utf-8-sig")
-    assert "APPLOAD" in out["manual_step"] and "vl-catch-all-apply" in lsp and "\\" not in lsp.split("open")[1].split("\n")[0]
-    with pytest.raises(BridgeError):
-        autocad.read_result(out["job"])
-    (tmp_path / "autocad" / f"job-{out['job']}.result.txt").write_text('"ok"')
-    assert autocad.read_result(out["job"]) == {"result": '"ok"'}
-    assert autocad.running()["connected"] is False
-    with pytest.raises(BridgeError, match="screenshot"):
+    monkeypatch.setattr(autocad, "IS_WIN", False)
+    d = tmp_path / "autocad"; d.mkdir()
+    state = {"on": True, "ents": 10, "seen": [], "last": None}
+    replies = {
+        "DWGNAME": '("Plan.dwg" "/Users/s/" 5 "Model" 12 10 0 ("Layout1"))',
+        "tblnext": '(("0" 7 1 0 0 "Continuous") ("A-WALL-EXT" 7 0 1 1 "Continuous"))',
+        "ssget": '(10 10 (("LINE" . 8) ("ARC" . 2)) (("A-WALL-EXT" . 10)))',
+    }
+
+    def loop():
+        while state["on"]:
+            (d / "live.txt").write_text("x")
+            pend = d / "pending.txt"
+            jid = pend.read_text().strip() if pend.exists() else None
+            if jid and jid != state["last"]:
+                state["last"] = jid
+                code = (d / f"job-{jid}.lsp").read_text(encoding="utf-8")
+                state["seen"].append(code)
+                if "boom" in code:
+                    out = "ERROR: bad argument type: numberp: nil"
+                else:
+                    res = next((v for k, v in replies.items() if k in code), "T")
+                    before = state["ents"]
+                    if "_.LINE" in code:
+                        state["ents"] += 1
+                    out = f"({res} ({before} 12) ({state['ents']} 12))"
+                (d / f"job-{jid}.tmp").write_text(out, encoding="utf-8")
+                os.replace(d / f"job-{jid}.tmp", d / f"job-{jid}.result.txt")
+            time.sleep(0.05)
+
+    t = threading.Thread(target=loop, daemon=True); t.start()
+    time.sleep(0.15)
+    yield state
+    state["on"] = False; t.join(1)
+
+
+def test_autocad_mac_live(mac_autocad):
+    assert autocad.running() == {"connected": True, "mode": "live mode (Mac)"}
+    info = autocad.info()
+    assert info["name"] == "Plan.dwg" and info["units"] == "cm" and info["layouts"] == ["Layout1"] and info["saved"]
+    lays = autocad.layers()
+    assert lays[1] == {"name": "A-WALL-EXT", "color": 7, "on": False, "frozen": True, "locked": True, "linetype": "Continuous"}
+    ents = autocad.entities()
+    assert ents["by_type"] == {"LINE": 8, "ARC": 2} and ents["total_in_modelspace"] == 10
+    out = autocad.run_commands(["_.LINE 0,0 100,0  "])
+    assert out["changes"] == {"modelspace_entities": "10 -> 11"}
+    assert '(command "_.LINE" "0,0" "100,0" "")' in mac_autocad["seen"][-1]
+    assert autocad.run_lisp("(setq a 1) ; comment")["result"] is True
+    assert "; comment" not in mac_autocad["seen"][-1]
+    with pytest.raises(BridgeError, match="numberp"):
+        autocad.run_lisp("(boom)")
+    leftovers = [f.name for f in (util.HOME / "autocad").glob("job-*")]
+    assert leftovers == []
+
+
+def test_autocad_mac_not_live(tmp_path, monkeypatch):
+    monkeypatch.setattr(util, "HOME", tmp_path)
+    monkeypatch.setattr(autocad, "IS_WIN", False)
+    st = autocad.running()
+    assert st["connected"] is False and "CLAUDE" in st["note"]
+    with pytest.raises(BridgeError, match="type CLAUDE"):
+        autocad.info()
+    with pytest.raises(BridgeError, match="type CLAUDE"):
         autocad.capture()
+
+
+def test_install_autocad_mac(fake_addons, monkeypatch):
+    t = fake_addons
+    (installer.ADDONS / "autocad").mkdir()
+    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    sup = t / "home" / "Library" / "Application Support" / "Autodesk" / "roaming" / "AutoCAD 2025" / "R25.0" / "enu" / "Support"
+    sup.mkdir(parents=True)
+    (sup / "acaddoc.lsp").write_text('(load "my-tools.lsp")\n', encoding="utf-8")
+    res = [r for r in installer.install_all() if r["app"].startswith("autocad")]
+    assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open", "path": str(sup / "acaddoc.lsp")}]
+    text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")
+    assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
+    assert str(util.HOME / "autocad") + "/" in text and lisp_balanced(text)
+    assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
+    again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
+    assert again[0]["status"] == "ready" and (sup / "acaddoc.lsp").read_text(encoding="utf-8") == text
 
 
 # ------------------------------------------------------------ MCP server end to end
@@ -407,7 +523,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 28 and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
+    assert len(tools) == 27 and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text

@@ -48,6 +48,8 @@ jobs:
             New-Item -ItemType Directory $out | Out-Null
             Get-ChildItem "out/revit/$fw" -Exclude lib, Lib, *.pdb, *.xml | Copy-Item -Destination $out -Recurse
             Get-ChildItem -Recurse $out | Where-Object { $_.Name -like "RevitAPI*" } | Remove-Item -Force
+            # Revit runs only on 64-bit Windows: drop native files for other systems.
+            if (Test-Path "$out/runtimes") { Remove-Item -Recurse -Force "$out/runtimes" }
           }
           Get-ChildItem -Recurse $dst | Select-Object FullName, Length | Format-Table -AutoSize
 

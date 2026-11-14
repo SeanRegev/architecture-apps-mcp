@@ -1,6 +1,6 @@
 # Revit patterns
 
-Windows only. Needs Revit open with pyRevit and the ArchApps extension. Use the structured tools first; fall back to `revit_run_python` for everything else.
+Windows only, Revit 2023-2026. The ArchApps add-in connects by itself when Revit opens. Use the structured tools first; fall back to `revit_run_python` for everything else.
 
 ## Structured tools
 
@@ -12,7 +12,7 @@ Schedule default columns: Mark, Type, Level, Width, Height, Count; sort by Level
 
 ## revit_run_python
 
-Names available: `doc`, `uidoc`, `uiapp`, `DB` (Autodesk.Revit.DB), `UI`, `revit`. Assign the answer to `result`. **Python 2.7 syntax** (no f-strings). Give `transaction_name` for anything that changes the model: the code then runs inside one transaction that is rolled back on error and is one Ctrl+Z for the user. Leave it empty for read-only code.
+Names available: `doc`, `uidoc`, `uiapp`, `DB` (Autodesk.Revit.DB), `UI`, `System`. Assign the answer to `result`. **Python 3** (IronPython 3.4): f-strings work; the standard library (json, collections, math, os) is available. Give `transaction_name` for anything that changes the model: the code then runs inside one transaction that is rolled back on error and is one Ctrl+Z for the user. Leave it empty for read-only code.
 
 ```python
 # floor area per apartment (rooms grouped by Department), in m2

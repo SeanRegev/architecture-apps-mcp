@@ -5,41 +5,42 @@ description: This skill should be used when the user wants to set up, check or f
 
 # Connecting the apps
 
-Guide the user one small step at a time, in their language, with the exact clicks. They are not technical: never ask them to use a terminal, never mention ports, servers or Python. Start by calling `apps_status` and only walk through what is missing.
+Guide the user one small step at a time, in their language, with the exact clicks. They are not technical: never ask them to use a terminal, never mention ports, servers, add-in folders or Python. Start by calling `apps_status` and only talk about what is missing.
+
+## How it is meant to work
+
+Nothing has to be set up inside the apps. When Claude starts, the connection installs its own small add-ons into Rhino (7 and 8) and Revit (2023-2026). From then on each app connects by itself when it opens. `apps_status` shows the result under `addons`.
+
+The one rule to explain: **an app that was already open when the add-on was installed needs to be closed and opened once.**
 
 ## If the `arch-apps` tools are missing entirely
 
-The helper program that runs the connection ("uv") is not installed, or the Claude desktop app has not been restarted since installing the plugin.
+The helper program that runs the connection ("uv") is not installed, or the Claude desktop app was not restarted after adding the plugin.
 
-1. Ask them to open the plugin's GitHub page, download it as a ZIP (green **Code** button > **Download ZIP**) and unzip it.
-2. Windows: double-click `install/install-windows.bat`. Mac: double-click `install/install-mac.command` (if macOS refuses, right-click > Open).
-3. Quit the Claude desktop app completely and open it again.
-
-The installer also copies the Rhino and Revit add-ons to a folder named `ArchApps` in their home folder (`C:\Users\<name>\ArchApps\bridges` or `/Users/<name>/ArchApps/bridges`).
+1. Windows: double-click `install/install-windows.bat` from the plugin's download. Mac: right-click `install/install-mac.command` > Open.
+2. Quit the Claude desktop app completely and open it again.
 
 The connection only works from the Claude desktop app on the computer where the apps run, not from the phone or the website alone.
 
 ## Per app
 
-**Illustrator, InDesign, Photoshop** - nothing to install. The app must be open with a document. On Mac, the first time, macOS asks "Claude wants to control ..."; they must click OK. If they clicked Don't Allow: System Settings > Privacy & Security > Automation > switch the app on under Claude.
+**Illustrator, InDesign, Photoshop** - nothing to do. The app must be open with a document. On Mac, the first time, macOS asks "Claude wants to control ..."; they must click OK. If they clicked Don't Allow: System Settings > Privacy & Security > Automation > switch the app on under Claude.
 
-**AutoCAD (Windows)** - nothing to install. AutoCAD must be open with a drawing and not in the middle of a command. AutoCAD LT cannot be connected. If AutoCAD runs "as administrator" and Claude does not, they cannot see each other: open AutoCAD normally.
+**AutoCAD (Windows)** - nothing to do. AutoCAD must be open with a drawing and not in the middle of a command. AutoCAD LT cannot be connected. If AutoCAD runs "as administrator" and Claude does not, they cannot see each other: open AutoCAD normally.
 
 **AutoCAD (Mac)** - no live connection exists. Explain once: Claude prepares a script, they load it with APPLOAD, Claude reads the result.
 
-**Rhino (Windows and Mac)**
-1. In Rhino type `RunPythonScript` and press Enter.
-2. Choose `arch_apps_rhino_bridge.py` in `ArchApps/bridges/rhino`.
-3. Rhino's command line shows "ArchApps bridge is running".
-To start it automatically with Rhino: Tools > Options (Mac: Rhino > Settings) > General > "Run these commands every time Rhino starts", and paste
-`_-RunPythonScript "FULL PATH TO arch_apps_rhino_bridge.py"` (give them the full path for their computer).
-Running the script a second time switches the bridge off.
+**Rhino (Windows and Mac)** - connects by itself when Rhino opens; the command line shows "ArchApps bridge is running".
+- Not connected: ask them to close Rhino and open it again.
+- Still not: ask them to type `ArchApps` in Rhino's command line and press Enter (it switches the connection on; typing it again switches it off).
+- If `apps_status` shows no Rhino add-on at all: Rhino may have been installed after Claude started. Call `install_addons`, then ask them to reopen Rhino.
+- Last resort: `RunPythonScript` and choose `arch_apps_rhino_bridge.py` in the `ArchApps/rhino` folder of their home folder.
 
-**Revit (Windows only)**
-1. Install pyRevit (free) from the pyRevit website if the pyRevit tab is not already in Revit. Search the web for the current installer page rather than guessing the link.
-2. In Revit: pyRevit tab > Settings > **Custom Extension Directories** > Add folder > choose `ArchApps/bridges/revit` (the folder that contains `ArchApps.extension`).
-3. In the same Settings window: **Routes** > switch on the Routes server. Save Settings and Reload.
-4. Restart Revit and open the project. If Windows Firewall asks, allow access on private networks.
+**Revit (Windows only, 2023-2026)** - connects by itself when Revit opens.
+- The first time, Revit shows a security message about the "ArchApps" add-in from an unknown publisher: they should click **Always Load**. If they clicked Do Not Load, it asks again next time Revit opens.
+- Not connected: ask them to close Revit and open it again, with a project.
+- If `apps_status` shows no Revit add-on for their version: call `install_addons`, then ask them to reopen Revit.
+- If Windows Firewall asks about Revit, allowing it on private networks is fine (the connection stays on this computer).
 
 After each step call `apps_status` again and tell them what is now connected.
 
@@ -47,14 +48,13 @@ After each step call `apps_status` again and tell them what is now connected.
 
 | What you see | What to do |
 |---|---|
-| App "isn't open" but it is | It was opened as administrator, or it is a second copy. Close extras and open normally. |
+| App "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "busy" / "didn't answer" | A command or dialog is waiting in the app. Ask them to press Esc or answer the dialog. |
-| Rhino not connected after restart | The bridge was not started; repeat RunPythonScript or set the startup command. |
-| Revit: "extension isn't loaded" | Step 2 missing or pyRevit not reloaded. |
-| Revit not connected at all | Routes is off (step 3), or Revit was not restarted. |
+| Rhino/Revit not connected | Reopen the app once; then see the per-app steps. |
+| `addons` shows "update waiting" | The app had the old add-on open. Ask them to close the app, then restart Claude. |
 | Mac: "blocked Claude from controlling" | Automation permission, see above. |
-| Tools missing on Mac although installed | The desktop app cannot find the helper. Ask them to run the Mac installer again and restart the app. |
+| Tools missing on Mac although installed | Run the Mac installer again and restart the Claude app. |
 
-Everything Claude runs in the apps is written to `ArchApps/logs/activity.log`. Mention it if they ask what was done.
+Everything Claude runs in the apps is written to `ArchApps/logs/activity.log`, and the Revit add-in writes `ArchApps/logs/revit-addin.log`. Mention them if the user or a helper asks what happened.
 
-To switch off all changes and let Claude only look, the user (or whoever helps them) sets the environment variable `ARCH_APPS_READ_ONLY=1` in the plugin's connection settings.
+To switch off all changes and let Claude only look, set `ARCH_APPS_READ_ONLY=1` in the plugin's connection settings. To stop the automatic add-on install, set `ARCH_APPS_NO_AUTO_INSTALL=1`.

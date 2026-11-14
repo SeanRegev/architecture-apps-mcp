@@ -1,7 +1,6 @@
 #!/bin/bash
 # Architecture Apps for Claude - one-time setup for Mac.
 # 1) installs "uv", the small helper that runs the connection
-# 2) copies the Rhino add-on to  ~/ArchApps/bridges
 # Nothing is deleted. Safe to run again.
 
 cd "$(dirname "$0")/.." || exit 1
@@ -20,10 +19,7 @@ if [ -x "$HOME/.local/bin/uvx" ] && [ -w /usr/local/bin ] && [ ! -e /usr/local/b
   ln -s "$HOME/.local/bin/uvx" /usr/local/bin/uvx
 fi
 
-mkdir -p "$HOME/ArchApps"
-cp -R bridges "$HOME/ArchApps/"
-echo
-echo "Add-ons copied to: $HOME/ArchApps/bridges"
 echo
 echo "Done. Now quit the Claude app completely (Cmd+Q), open it again,"
 echo "and ask Claude: \"connect my architecture apps\"."
+echo "Rhino connects by itself the next time you open it."

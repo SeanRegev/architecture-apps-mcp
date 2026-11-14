@@ -9,9 +9,9 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-22-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-23-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Status](https://img.shields.io/badge/status-early%20(v0.1)-yellow)
+![Status](https://img.shields.io/badge/status-early%20(v0.2)-yellow)
 
 </div>
 
@@ -50,8 +50,8 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 | App | Windows | Mac | Setup needed |
 |---|:---:|:---:|---|
 | **AutoCAD** | ✅ Live | 🟡 Scripts you load yourself | None. Full AutoCAD only, not LT |
-| **Rhino 7 / 8** | ✅ Live | ✅ Live | Start one small script in Rhino |
-| **Revit** | ✅ Live | ❌ Revit is Windows-only | pyRevit + the included extension |
+| **Rhino 7 / 8** | ✅ Live | ✅ Live | None. Connects by itself when Rhino opens |
+| **Revit 2023–2026** | ✅ Live | ❌ Revit is Windows-only | None. Click **Always Load** once |
 | **Illustrator** | ✅ Live | ✅ Live | None |
 | **InDesign** | ✅ Live | ✅ Live | None |
 | **Photoshop** | ✅ Live | ✅ Live | None |
@@ -73,7 +73,7 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 |---|---|
 | `install/install-windows.bat` | `install/install-mac.command` <br><sub>If macOS refuses: right-click → Open</sub> |
 
-It installs [uv](https://docs.astral.sh/uv/), the small helper that runs the connection, and copies the Rhino and Revit add-ons to an `ArchApps` folder in your home folder. Nothing is deleted, and it is safe to run again.
+It installs [uv](https://docs.astral.sh/uv/), the small helper that runs the connection. Nothing is deleted, and it is safe to run again.
 
 **3. Add the plugin to Claude.** Upload the `architecture-apps.plugin` file, or in Claude Code:
 
@@ -85,7 +85,10 @@ It installs [uv](https://docs.astral.sh/uv/), the small helper that runs the con
 
 > **"Connect my architecture apps"**
 
-Claude checks what is reachable and walks you through the rest.
+That's all. When Claude starts, it installs its own small add-ons into Rhino and Revit, so they connect by themselves every time you open them.
+
+> [!TIP]
+> If Rhino or Revit was already open while you set this up, close it and open it again once.
 
 ---
 
@@ -116,35 +119,26 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 </details>
 
 <details>
-<summary><b>Rhino</b> — start one script</summary>
+<summary><b>Rhino 7 / 8</b> — connects by itself</summary>
 
 <br>
 
-1. In Rhino type `RunPythonScript` and press Enter.
-2. Choose `ArchApps/bridges/rhino/arch_apps_rhino_bridge.py`.
-3. The command line shows **"ArchApps bridge is running"**.
+Open Rhino. The command line shows **"ArchApps bridge is running"**. That's it.
 
-Run the same script again to switch it off.
-
-**Start it automatically:** Tools → Options (Mac: Rhino → Settings) → General → *Run these commands every time Rhino starts*, and paste:
-
-```
-_-RunPythonScript "FULL PATH TO arch_apps_rhino_bridge.py"
-```
+- Type `ArchApps` in the command line to switch the connection off, and again to switch it on.
+- Not connecting? Close Rhino and open it again.
 
 </details>
 
 <details>
-<summary><b>Revit</b> — pyRevit + extension (Windows)</summary>
+<summary><b>Revit 2023–2026</b> — connects by itself (Windows)</summary>
 
 <br>
 
-1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit) (free) if the pyRevit tab is not already in Revit.
-2. pyRevit tab → **Settings** → **Custom Extension Directories** → Add folder → choose `ArchApps/bridges/revit`.
-3. In the same window: **Routes** → switch the Routes server on.
-4. Save Settings and Reload, then restart Revit and open your project.
+Open Revit with a project. The first time, Revit asks about the **ArchApps** add-in from an unknown publisher. Click **Always Load**.
 
-If Windows Firewall asks, allow access on private networks.
+- Nothing else to install. pyRevit is not needed.
+- Not connecting? Close Revit and open it again.
 
 </details>
 
@@ -152,12 +146,13 @@ If Windows Firewall asks, allow access on private networks.
 
 ## 🧰 What Claude can do
 
-22 tools under one connection named `arch-apps`.
+23 tools under one connection named `arch-apps`.
 
 ### General
 | Tool | What it does |
 |---|---|
 | `apps_status` | Which of the six apps are open and reachable right now |
+| `install_addons` | Install or repair the Rhino and Revit add-ons (also runs by itself) |
 | `backup_file` | Timestamped copy of a file, next to the original |
 
 ### AutoCAD
@@ -176,7 +171,7 @@ If Windows Firewall asks, allow access on private networks.
 |---|---|
 | `rhino_info` | Document name, path, units, object and layer counts |
 | `rhino_layers` | Layers with colour, visibility, lock, object count |
-| `rhino_run_python` | Run Python inside Rhino (one Undo step) |
+| `rhino_run_python` | Run Python inside Rhino, building live part by part (one Undo step) |
 | `rhino_run_command` | Run a Rhino command line |
 | `rhino_capture_view` | Picture of the active viewport, so Claude can look |
 | `rhino_open` | Open a 3DM, or import DWG/DXF and others |
@@ -221,7 +216,7 @@ If Windows Firewall asks, allow access on private networks.
 > [!WARNING]
 > The delete block is a pattern check, not a sandbox. Scripts run inside your apps with your own permissions, so an unusual script could get past it. Keep backups of important projects.
 >
-> pyRevit Routes has no password of its own. If that worries you on a shared or public network, keep Routes switched off when you are not using it.
+> The Rhino and Revit add-ons accept connections only from this computer, but any program on it could use them. Turn them off when you don't need them: type `ArchApps` in Rhino, or set `ARCH_APPS_NO_AUTO_INSTALL=1` and remove `ArchApps.addin` from Revit's add-ins folder.
 
 ---
 
@@ -231,16 +226,18 @@ If Windows Firewall asks, allow access on private networks.
 flowchart LR
     C["Claude<br/>desktop app"] -->|MCP| S["arch-apps server<br/>(Python, on your computer)"]
     S -->|"COM (Windows)"| A["AutoCAD"]
-    S -->|"local socket"| RB["Rhino bridge script"] --> R["Rhino"]
-    S -->|"local HTTP"| PR["pyRevit Routes<br/>+ ArchApps extension"] --> RV["Revit"]
+    S -->|"local socket"| RB["ArchApps Rhino plugin"] --> R["Rhino"]
+    S -->|"local socket"| PR["ArchApps Revit add-in"] --> RV["Revit"]
+    S -.->|"installs on start"| RB
+    S -.->|"installs on start"| PR
     S -->|"COM (Windows)<br/>AppleScript (Mac)"| AD["Illustrator<br/>InDesign<br/>Photoshop"]
 ```
 
 | App | How Claude reaches it |
 |---|---|
 | AutoCAD | Windows automation (COM). On Mac: script files you load with APPLOAD. |
-| Rhino | A small script inside Rhino that runs requests on Rhino's main thread. |
-| Revit | A pyRevit extension using pyRevit Routes, running inside the Revit session. |
+| Rhino | A plugin that loads when Rhino opens and runs requests on Rhino's main thread. Claude installs it into Rhino's packages folder. |
+| Revit | An add-in with its own Python (IronPython 3.4, kept separate from other add-ins). Claude installs it into Revit's add-ins folder for each installed version. |
 | Adobe apps | ExtendScript, sent through COM on Windows or AppleScript on Mac. |
 
 ---
@@ -252,9 +249,9 @@ flowchart LR
 | Claude has no `arch-apps` tools | Run the installer, then quit and reopen the Claude desktop app. |
 | An app "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "Busy" or "didn't answer" | A command or dialog is waiting in the app. Press Esc or answer the dialog. |
-| Rhino not connected after a restart | Start the bridge again, or set the startup command. |
-| Revit: "extension isn't loaded" | Add the extension folder in pyRevit Settings and reload. |
-| Revit not connected at all | Switch Routes on in pyRevit Settings and restart Revit. |
+| Rhino or Revit not connected | Close the app and open it again. In Rhino you can also type `ArchApps`. |
+| Revit never connects | You may have clicked *Do Not Load*. Reopen Revit and click **Always Load**. |
+| Installed Rhino or Revit later | Ask Claude to "install the add-ons again", then reopen the app. |
 | Mac: "blocked Claude from controlling" | System Settings → Privacy & Security → Automation. |
 | Tools missing on Mac after installing | Run the Mac installer again and restart the app. |
 
@@ -272,15 +269,17 @@ Or just ask Claude: **"Why can't you see my Revit?"**
 .mcp.json              starts the server:  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 22 tools
+    server.py          the 23 tools
+    installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation; file-based fallback on Mac
-    rhino.py           client for the Rhino bridge (local socket)
-    revit.py           client for the Revit bridge (pyRevit Routes)
+    rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
     util.py            delete guard, activity log, backups
-bridges/
-  rhino/               script that runs inside Rhino
-  revit/               pyRevit extension that runs inside Revit
+    addons/            built add-ons, ready to install
+      rhino/           ArchApps.rhp + the bridge script it starts
+      revit/           add-in for net48 (2023-24) and net8 (2025-26), handler, Python stdlib
+addons-src/            C# source of the Rhino plugin and Revit add-in
+                       (built by GitHub Actions and committed into server/.../addons)
 skills/                instructions for Claude
 install/               one-time setup scripts
 tests/                 tests that run without the apps
@@ -295,8 +294,9 @@ tests/                 tests that run without the apps
 |---|---|---|
 | `ARCH_APPS_HOME` | `~/ArchApps` | Folder for scripts, logs and add-ons |
 | `ARCH_APPS_RHINO_PORT` | `47820` | Port of the Rhino bridge |
-| `ARCH_APPS_REVIT_URL` | `http://127.0.0.1:48884/arch-apps` | Address of the Revit bridge |
+| `ARCH_APPS_REVIT_PORT` | `47821` | Port of the Revit add-in |
 | `ARCH_APPS_READ_ONLY` | off | Set to `1` to switch off all changes |
+| `ARCH_APPS_NO_AUTO_INSTALL` | off | Set to `1` to stop installing the Rhino and Revit add-ons |
 
 Set them in the `env` block of `.mcp.json`.
 
@@ -309,7 +309,7 @@ Set them in the `env` block of `.mcp.json`.
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-30 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino, the Revit client against a stand-in web address, the Mac AppleScript path, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux.
+34 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing), the real Revit handler against stand-ins for the Revit API, the automatic add-on install on Windows and Mac, the Mac AppleScript path, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
 
 </details>
 
@@ -328,9 +328,9 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 
 ## 🚧 Known limits
 
-- **Not yet proven on real apps.** The tests cannot open AutoCAD, Rhino, Revit or the Adobe apps, so the live paths need a first run on a real machine. Expect rough edges in v0.1, and please report what breaks.
+- **Partly proven.** Rhino works on a real machine (v0.1). The automatic Rhino plugin, the Revit add-in, AutoCAD and the Adobe apps still need their first run on real machines. Please report what breaks.
 - **AutoCAD on Mac** is file-based, and **AutoCAD LT** is not supported.
-- **Revit** needs pyRevit and exists only on Windows.
+- **Revit** exists only on Windows. The add-in is not code-signed yet, so Revit asks once to *Always Load* it.
 - **Grasshopper** definitions are not edited; Claude builds the geometry in Rhino or describes the definition.
 - **Dialogs** in any app (missing fonts, warnings) pause the connection until you answer them.
 - The apps share **files, not a live link** between each other: Rhino → DWG → AutoCAD → PDF → Illustrator.
@@ -338,5 +338,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.1.0</sub>
+<sub>Built with Claude · v0.2.0</sub>
 </div>

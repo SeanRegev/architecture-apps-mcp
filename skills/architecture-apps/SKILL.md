@@ -30,11 +30,11 @@ The `arch-apps` connection reaches six apps on the user's computer: AutoCAD, Rhi
 | App | Read | Change | Details |
 |---|---|---|---|
 | AutoCAD | `autocad_info`, `autocad_layers`, `autocad_entities` | `autocad_run_lisp` (returns a value), `autocad_run_commands` (script lines), `autocad_open` | `references/autocad.md` |
-| Rhino | `rhino_info`, `rhino_layers`, `rhino_capture_view` | `rhino_run_python`, `rhino_run_command`, `rhino_open` | `references/rhino.md` |
+| Rhino | `rhino_info`, `rhino_layers`, `rhino_capture_view` | `rhino_run_python` (call `show()` after each part to build live), `rhino_run_command`, `rhino_open` | `references/rhino.md` |
 | Revit | `revit_info`, `revit_query` | `revit_set_parameters` (preview first), `revit_run_python` | `references/revit.md` |
 | Illustrator, InDesign, Photoshop | `adobe_info` | `adobe_run_script`, `adobe_open` | `references/adobe.md` |
 
-Read the matching reference file before writing the first script for an app in a conversation. It holds the working patterns and the traps (Hebrew text order, units, Python 2.7 syntax, ES3 JavaScript).
+Read the matching reference file before writing the first script for an app in a conversation. It holds the working patterns and the traps (Hebrew text order, units, Python versions, ES3 JavaScript).
 
 ## Platform limits to state plainly
 

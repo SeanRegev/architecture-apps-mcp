@@ -1,6 +1,21 @@
 # Rhino patterns
 
-Works on Windows and Mac once the user has started the bridge in Rhino. `rhino_run_python` runs inside Rhino with `Rhino`, `rs` (rhinoscriptsyntax), `sc` (scriptcontext), `doc` and `System` already available. Assign the answer to `result`. Each run is one Undo step.
+Works on Windows and Mac. The ArchApps plugin connects by itself when Rhino opens. `rhino_run_python` runs inside Rhino with `Rhino`, `rs` (rhinoscriptsyntax), `sc` (scriptcontext), `doc`, `System` and `show` already available. Assign the answer to `result`. Each run is one Undo step.
+
+## Build live, part by part
+
+Rhino only repaints when a script ends, so a whole model built in one script pops in at once. To let the user watch it grow, call `show()` after each part: it repaints the viewport right away. `show(0.4)` also pauses 0.4 s so the step is visible.
+
+```python
+rs.EnableRedraw(True)
+body = rs.AddSphere((0, 0, 40), 25); show(0.4)
+head = rs.AddSphere((30, 0, 60), 14); show(0.4)
+for x, y in [(-12, -10), (-12, 10), (12, -10), (12, 10)]:
+    rs.AddCylinder((x, y, 0), 25, 4); show(0.2)
+result = "done"
+```
+
+Default to live building for anything the user will watch being made (models, massing, a demo). For a large batch job (renaming 300 layers, exporting) skip `show()`: it is faster. Split a big model into a few scripts by stage (base, walls, roof, details) and capture the view after each stage, rather than dozens of tiny calls.
 
 **Write Python 2.7-compatible code**: no f-strings, use `"%s" % x` or `.format()`; `print("x")` with one argument is fine. Rhino may run it in IronPython.
 
@@ -67,4 +82,4 @@ result = n
 - Export for AutoCAD: select what is needed (`rs.SelectObjects`), then `_-Export "path.dwg" _Enter`. Paths use forward slashes and quotes.
 - `rs.DeleteObject(s)`, `_Delete`, `_Purge` are blocked until the user agrees and you pass `allow_delete=true`. Prefer hiding or moving to a `_to-check` layer.
 - Grasshopper: the bridge does not edit definitions. Describe the definition step by step, or build the geometry directly in Rhino.
-- If the bridge is not running, `rhino_*` tools say so; the user starts it with RunPythonScript (see `connect-apps`).
+- If Rhino isn't connected, `rhino_*` tools say so. Usually Rhino was open before Claude started: ask the user to reopen Rhino once (see `connect-apps`).

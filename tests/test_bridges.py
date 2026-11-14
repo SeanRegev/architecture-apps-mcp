@@ -70,12 +70,21 @@ def rhino_bridge(monkeypatch):
 
     class Layer:
         IsDeleted, IsVisible, IsLocked, FullPath = False, True, False, "קירות::Exterior"
+        def __init__(self, path="קירות::Exterior"): self.FullPath = path
         Color = types.SimpleNamespace(R=255, G=0, B=16)
+
+    class ObjList(list):
+        Count = property(lambda self: len(self))
+        def FindByLayer(self, l): return [o for o in self if o.Attributes.LayerIndex == 0]
+
+    def obj(layer=0):
+        return types.SimpleNamespace(Attributes=types.SimpleNamespace(LayerIndex=layer))
 
     class Doc:
         Name, Path, ModelUnitSystem, ModelAbsoluteTolerance = "house.3dm", "/x/house.3dm", "Centimeters", 0.01
-        Layers = [Layer()]
-        Objects = types.SimpleNamespace(Count=7, FindByLayer=lambda l: [1, 2, 3])
+        Layers = [Layer(), Layer("Interior")]
+        Objects = ObjList([obj(0), obj(0), obj(0), obj(1), obj(1), obj(1), obj(1)])
+        new_object = staticmethod(obj)
         Views = types.SimpleNamespace(Redraw=lambda: None)
         def BeginUndoRecord(self, n): return 1
         def EndUndoRecord(self, n): return True
@@ -112,11 +121,15 @@ def test_rhino_roundtrip(rhino_bridge):
     layers = rhino.call("layers")["layers"]
     assert layers[0] == {"name": "קירות::Exterior", "color": "#ff0010", "visible": True,
                          "locked": False, "objects": 3}
+    assert layers[1]["name"] == "Interior"
     out = rhino.call("python", code="print('שלום')\nresult = {'n': doc.Objects.Count, 'u': str(doc.ModelUnitSystem)}")
     assert out["result"] == {"n": 7, "u": "Centimeters"} and "שלום" in out["output"]
     assert rhino.call("command", command="_Zoom _Extents")["ran"] is True
     live = rhino.call("python", code="for i in range(3):\n    show(0)\nresult = 'live'")
     assert live["result"] == "live"
+    made = rhino.call("python", code="for i in range(2):\n    doc.Objects.append(doc.new_object(1))")
+    assert made["changes"]["objects_by_layer"] == {"Interior": 2}
+    assert made["changes"]["objects_before"] == 7 and made["changes"]["objects_after"] == 9
 
 
 def test_rhino_script_error_is_reported(rhino_bridge):
@@ -142,6 +155,7 @@ def fake_revit(monkeypatch):
         def Set(self, v): self.v = v
 
     class El:
+        Category = types.SimpleNamespace(Name="Doors")
         def __init__(self, i, name): self.Id, self.Name, self.LevelId, self.params = ElementId(i), name, None, {"Mark": Param("D1")}
         def GetTypeId(self): return None
         def LookupParameter(self, n): return self.params.get(n)
@@ -160,7 +174,12 @@ def fake_revit(monkeypatch):
         log = []
         def __init__(self, doc, name): self.name, self.state = name, None
         def Start(self): self.state = "started"
-        def Commit(self): self.state = "done"; Transaction.log.append(("commit", self.name))
+        def Commit(self):
+            self.state = "done"; Transaction.log.append(("commit", self.name))
+            ev = types.SimpleNamespace(GetAddedElementIds=lambda: [ElementId(1)],
+                                       GetModifiedElementIds=lambda: [], GetDeletedElementIds=lambda: [ElementId(7)])
+            for h in list(Transaction.application.DocumentChanged):
+                h(None, ev)
         def RollBack(self): self.state = "done"; Transaction.log.append(("rollback", self.name))
         def HasStarted(self): return self.state is not None
         def HasEnded(self): return self.state == "done"
@@ -182,14 +201,47 @@ def fake_revit(monkeypatch):
     import importlib.util
     spec = importlib.util.spec_from_file_location("arch_apps_revit", ADDONS / "revit" / "arch_apps_revit.py")
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-    uiapp = types.SimpleNamespace(Application=types.SimpleNamespace(VersionNumber="2025"),
-                                  ActiveUIDocument=types.SimpleNamespace(Document=Doc()))
+    class Event(list):
+        def __iadd__(self, h): self.append(h); return self
+        def __isub__(self, h): self.remove(h); return self
+
+    application = types.SimpleNamespace(VersionNumber="2025", DocumentChanged=Event())
+    DB.Transaction.application = application
+    uiapp = types.SimpleNamespace(Application=application,
+                                  ActiveUIDocument=types.SimpleNamespace(Document=Doc(), ActiveView=None))
     call = lambda req: json.loads(mod.handle(json.dumps(req), uiapp))
-    return call, els, Transaction
+    return call, els, Transaction, (DB, uiapp)
+
+
+def test_revit_capture(fake_revit, tmp_path, monkeypatch):
+    call, els, T, (DB, uiapp) = fake_revit
+    view = types.SimpleNamespace(Name="Level 1", ViewType="FloorPlan", CanBePrinted=True, Id=1, IsTemplate=False)
+    uiapp.ActiveUIDocument.ActiveView = view
+
+    class Opts:
+        def SetViewsAndSheets(self, ids): self.ids = ids
+    DB.ImageExportOptions = Opts
+    for n in ("ExportRange", "ZoomFitType", "FitDirectionType", "ImageResolution", "ImageFileType"):
+        setattr(DB, n, types.SimpleNamespace(SetOfViews=1, FitToPage=1, Horizontal=1, DPI_150=1, PNG=1))
+
+    def export(o):  # Revit adds the view type and name to the file name
+        Path(o.FilePath + " - Floor Plan - Level 1.png").write_bytes(b"\x89PNG")
+    type(uiapp.ActiveUIDocument.Document).ExportImage = lambda self, o: export(o)
+    import System
+    System.IO = types.SimpleNamespace(Path=types.SimpleNamespace(GetTempPath=lambda: str(tmp_path)))
+    gen = types.ModuleType("System.Collections.Generic"); gen.List = {DB.ElementId: list}
+    monkeypatch.setitem(sys.modules, "System.Collections", types.ModuleType("System.Collections"))
+    monkeypatch.setitem(sys.modules, "System.Collections.Generic", gen)
+    out = call({"op": "capture", "size": 800})
+    assert out["ok"], out
+    assert Path(out["data"]["path"]).name.endswith("Level 1.png") and out["data"]["view"] == "Level 1"
+    assert util.take_image(out["data"]["path"]) == b"\x89PNG" and not Path(out["data"]["path"]).exists()
+    view.CanBePrinted = False
+    assert "can't make a picture" in call({"op": "capture"})["error"]
 
 
 def test_revit_handler(fake_revit):
-    call, els, T = fake_revit
+    call, els, T, _ = fake_revit
     assert call({"op": "status"}) == {"ok": True, "data": {"revit_version": "2025", "document": "Tower"}}
     q = call({"op": "query", "category": "Doors", "parameters": ["Mark"]})["data"]
     assert q["total"] == 2 and q["elements"][0] == {"id": 1, "name": "דלת", "Mark": "D1"}
@@ -198,7 +250,9 @@ def test_revit_handler(fake_revit):
     call({"op": "set_parameters", "dry_run": False, "changes": [{"id": 1, "parameter": "Mark", "value": "D9"}]})
     assert els[0].params["Mark"].v == "D9" and T.log[-1] == ("commit", "Claude: set parameters")
     run = call({"op": "run", "code": "print('hi')\nresult = {'t': doc.Title}", "transaction": ""})
-    assert run["data"] == {"result": {"t": "Tower"}, "output": "hi\n"}
+    assert run["data"]["result"] == {"t": "Tower"} and run["data"]["output"] == "hi\n"
+    made = call({"op": "run", "code": "result = 1", "transaction": "Add door"})["data"]
+    assert made["changes"] == {"added": {"Doors": 1}, "modified": {}, "deleted": 1}
     bad = call({"op": "run", "code": "1/0", "transaction": "x"})
     assert bad["ok"] is False and "ZeroDivisionError" in bad["error"] and T.log[-1] == ("rollback", "Claude: x")
     assert call({"op": "query", "category": "Nonsense"})["ok"] is False
@@ -285,6 +339,30 @@ def test_adobe_mac_path(monkeypatch):
         adobe.run_jsx("word", "return 1;")
 
 
+def test_adobe_capture_mac(monkeypatch):
+    def fake_run(args, **kw):
+        if "is running" in args[-1]:
+            return types.SimpleNamespace(stdout="true\n", stderr="", returncode=0)
+        js = Path(args[2].split('POSIX file "')[1].split('"')[0]).read_text(encoding="utf-8")
+        out = js.split("new File(")[1].split(")")[0]
+        Path(json.loads(out)).write_bytes(b"\x89PNG-board")
+        return types.SimpleNamespace(stdout='{"ok":true,"result":{"artboard":"A3"}}\n', stderr="", returncode=0)
+
+    monkeypatch.setattr(adobe, "IS_WIN", False); monkeypatch.setattr(adobe, "IS_MAC", True)
+    monkeypatch.setattr(adobe.subprocess, "run", fake_run)
+    for app in ("illustrator", "indesign", "photoshop"):
+        data, info = adobe.capture(app, "A3")
+        assert data == b"\x89PNG-board" and info == {"artboard": "A3"}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_adobe_capture_scripts_parse():
+    for app, code in adobe.CAPTURE_JSX.items():
+        body = code % {"path": '"/tmp/x.png"', "max": 1600, "which": '""'}
+        r = subprocess.run(["node", "--check", "-"], input="function f(){" + body + "}", text=True, capture_output=True)
+        assert r.returncode == 0, (app, r.stderr)
+
+
 def test_adobe_not_open(monkeypatch):
     monkeypatch.setattr(adobe, "IS_MAC", True); monkeypatch.setattr(adobe, "IS_WIN", False)
     monkeypatch.setattr(adobe, "is_running", lambda a: False)
@@ -304,6 +382,8 @@ def test_autocad_mac_fallback(monkeypatch, tmp_path):
     (tmp_path / "autocad" / f"job-{out['job']}.result.txt").write_text('"ok"')
     assert autocad.read_result(out["job"]) == {"result": '"ok"'}
     assert autocad.running()["connected"] is False
+    with pytest.raises(BridgeError, match="screenshot"):
+        autocad.capture()
 
 
 # ------------------------------------------------------------ MCP server end to end
@@ -327,7 +407,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 23 and "install_addons" in tools
+    assert len(tools) == 26 and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text

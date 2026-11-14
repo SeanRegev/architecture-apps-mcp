@@ -14,8 +14,17 @@ The `arch-apps` connection reaches six apps on the user's computer: AutoCAD, Rhi
 3. **Say what will change, in one line,** before any change. For a batch change show a preview: the first 10 items and the total count. Wait for a yes.
 4. **Back up before the first change** to a saved file: `backup_file` with the path from the info tool. Tell them where the copy is. If the file was never saved, ask them to save it first.
 5. **Do it** in the smallest script that works. One request = one undo step where the app allows it.
-6. **Look at the result.** Read it back (counts, names, values), and in Rhino call `rhino_capture_view` and look at the picture. Report honestly what changed and anything approximate.
+6. **Look at the result, every time.** Take a picture with the app's capture tool (`rhino_capture_view`, `autocad_capture_view`, `revit_capture_view`, `adobe_capture`) and actually look at it: is it what the user asked for, in the right place, at the right size, with Hebrew reading right to left? Also read the `changes` summary the run returned (objects or elements added, changed, removed, per layer or category) and check it matches what you meant to do. If either looks wrong, fix it before reporting. Report honestly what changed and anything approximate.
 7. **Close** with what they should now see in the app and one natural next step.
+
+## Looking at the work
+
+- Take the first picture before changing anything, so you know what the user sees, and one after each stage of the work. For long builds in Rhino, one picture per stage (base, walls, roof) is enough.
+- `zoom_extents=true` (AutoCAD, Rhino) shows the whole drawing or model. AutoCAD puts the view back afterwards; in Rhino it changes the user's view, so use it only when needed.
+- Revit: pass `view_name` to look at a view or sheet without switching to it (e.g. "Level 1", "A101"). Schedules can't be pictured; use `revit_query` instead.
+- Illustrator: one artboard per picture (`page_or_artboard` = name or number). InDesign: one page per picture. Photoshop: the whole image, merged.
+- AutoCAD on Mac has no picture tool: ask the user for a screenshot.
+- Pictures are for you to check the work. Describe what you saw in a sentence; don't send the user a stream of them.
 
 ## Safety rules
 
@@ -29,10 +38,10 @@ The `arch-apps` connection reaches six apps on the user's computer: AutoCAD, Rhi
 
 | App | Read | Change | Details |
 |---|---|---|---|
-| AutoCAD | `autocad_info`, `autocad_layers`, `autocad_entities` | `autocad_run_lisp` (returns a value), `autocad_run_commands` (script lines), `autocad_open` | `references/autocad.md` |
+| AutoCAD | `autocad_info`, `autocad_layers`, `autocad_entities`, `autocad_capture_view` | `autocad_run_lisp` (returns a value), `autocad_run_commands` (script lines), `autocad_open` | `references/autocad.md` |
 | Rhino | `rhino_info`, `rhino_layers`, `rhino_capture_view` | `rhino_run_python` (call `show()` after each part to build live), `rhino_run_command`, `rhino_open` | `references/rhino.md` |
-| Revit | `revit_info`, `revit_query` | `revit_set_parameters` (preview first), `revit_run_python` | `references/revit.md` |
-| Illustrator, InDesign, Photoshop | `adobe_info` | `adobe_run_script`, `adobe_open` | `references/adobe.md` |
+| Revit | `revit_info`, `revit_query`, `revit_capture_view` | `revit_set_parameters` (preview first), `revit_run_python` | `references/revit.md` |
+| Illustrator, InDesign, Photoshop | `adobe_info`, `adobe_capture` | `adobe_run_script`, `adobe_open` | `references/adobe.md` |
 
 Read the matching reference file before writing the first script for an app in a conversation. It holds the working patterns and the traps (Hebrew text order, units, Python versions, ES3 JavaScript).
 

@@ -122,3 +122,21 @@ def socket_call(port: int, req: dict, timeout: float, not_running: str, label: s
     if not resp.get("ok"):
         raise BridgeError(f"{label} reported an error:\n" + str(resp.get("error", "unknown")))
     return resp.get("data", {})
+
+
+def take_image(path: str, prefix_fallback: bool = True) -> bytes:
+    """Read a picture an app just wrote, then delete it. Apps sometimes add a suffix
+    (e.g. Illustrator's artboard name), so look for files that start with the same name."""
+    p = Path(path)
+    if not p.exists() and prefix_fallback and p.parent.is_dir():
+        cands = sorted(p.parent.glob(p.stem + "*" + p.suffix), key=lambda x: x.stat().st_mtime)
+        if cands:
+            p = cands[-1]
+    if not p.exists():
+        raise BridgeError("The app didn't write the picture. It may be showing a dialog; ask the user to check.")
+    data = p.read_bytes()
+    try:
+        p.unlink()
+    except OSError:
+        pass
+    return data

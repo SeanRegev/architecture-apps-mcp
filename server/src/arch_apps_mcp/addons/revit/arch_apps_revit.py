@@ -6,7 +6,9 @@ request and sends the returned JSON back. Every change is one transaction, so
 Ctrl+Z in Revit undoes it.
 """
 import json
+import os
 import sys
+import time
 import traceback
 from io import StringIO
 
@@ -192,6 +194,36 @@ def op_set_parameters(uiapp, b):
     return {"dry_run": False, "changed": len(plan), "problems": problems}
 
 
+class ChangeLog(object):
+    """Collects what Revit reports as added, changed and removed while a script runs."""
+
+    def __init__(self, doc):
+        self.doc = doc
+        self.added, self.modified, self.deleted = {}, {}, 0
+
+    def _cat(self, i):
+        try:
+            el = self.doc.GetElement(i)
+            return el.Category.Name if el is not None and el.Category is not None else "Other"
+        except Exception:
+            return "Other"
+
+    def on_changed(self, sender, e):
+        try:
+            for i in e.GetAddedElementIds():
+                c = self._cat(i)
+                self.added[c] = self.added.get(c, 0) + 1
+            for i in e.GetModifiedElementIds():
+                c = self._cat(i)
+                self.modified[c] = self.modified.get(c, 0) + 1
+            self.deleted += len(list(e.GetDeletedElementIds()))
+        except Exception:
+            pass
+
+    def summary(self):
+        return {"added": self.added, "modified": self.modified, "deleted": self.deleted}
+
+
 def op_run(uiapp, b):
     uidoc, doc = active(uiapp)
     ns = {"doc": doc, "uidoc": uidoc, "uiapp": uiapp, "DB": DB, "UI": UI, "System": System,
@@ -199,26 +231,73 @@ def op_run(uiapp, b):
     tname = b.get("transaction") or ""
     if tname and doc is None:
         raise Exception("No project is open in Revit. Ask the user to open one.")
+    log = ChangeLog(doc)
+    app = uiapp.Application
+    app.DocumentChanged += log.on_changed
     buf, old = StringIO(), sys.stdout
     t = DB.Transaction(doc, "Claude: " + tname) if tname else None
-    if t is not None:
-        t.Start()
-    sys.stdout = buf
     try:
-        exec(compile(b["code"], "<claude>", "exec"), ns)
         if t is not None:
-            t.Commit()
-    except Exception:
-        if t is not None and t.HasStarted() and not t.HasEnded():
-            t.RollBack()
-        raise
+            t.Start()
+        sys.stdout = buf
+        try:
+            exec(compile(b["code"], "<claude>", "exec"), ns)
+            if t is not None:
+                t.Commit()
+        except Exception:
+            if t is not None and t.HasStarted() and not t.HasEnded():
+                t.RollBack()
+            raise
+        finally:
+            sys.stdout = old
     finally:
-        sys.stdout = old
-    return {"result": safe(ns.get("result")), "output": buf.getvalue()[-8000:]}
+        app.DocumentChanged -= log.on_changed
+    return {"result": safe(ns.get("result")), "output": buf.getvalue()[-8000:],
+            "changes": log.summary()}
+
+
+def find_view(doc, name):
+    want = name.strip().lower()
+    for v in DB.FilteredElementCollector(doc).OfClass(DB.View):
+        if v.IsTemplate:
+            continue
+        names = [v.Name]
+        if isinstance(v, DB.ViewSheet):
+            names += [v.SheetNumber, "%s - %s" % (v.SheetNumber, v.Name)]
+        if want in [n.lower() for n in names]:
+            return v
+    raise Exception("No view or sheet named '%s'. Use revit_query with category 'Views' or 'Sheets' to see the names." % name)
+
+
+def op_capture(uiapp, b):
+    from System.Collections.Generic import List
+    uidoc, doc = need_doc(uiapp)
+    view = find_view(doc, b["view"]) if b.get("view") else uidoc.ActiveView
+    if not view.CanBePrinted:
+        raise Exception("Revit can't make a picture of '%s' (%s). Open a plan, section, 3D view or sheet."
+                        % (view.Name, view.ViewType))
+    folder = System.IO.Path.GetTempPath()
+    stem = "archapps-revit-%d" % int(time.time() * 1000)
+    o = DB.ImageExportOptions()
+    o.ExportRange = DB.ExportRange.SetOfViews
+    o.SetViewsAndSheets(List[DB.ElementId]([view.Id]))
+    o.ZoomType = DB.ZoomFitType.FitToPage
+    o.FitDirection = DB.FitDirectionType.Horizontal
+    o.PixelSize = int(b.get("size", 1600))
+    o.ImageResolution = DB.ImageResolution.DPI_150
+    o.HLRandWFViewsFileType = DB.ImageFileType.PNG
+    o.ShadowViewsFileType = DB.ImageFileType.PNG
+    o.FilePath = os.path.join(folder, stem)
+    doc.ExportImage(o)
+    # Revit adds the view type and name to the file name; find what it wrote.
+    made = [f for f in os.listdir(folder) if f.startswith(stem) and f.lower().endswith(".png")]
+    if not made:
+        raise Exception("Revit did not write the picture.")
+    return {"path": os.path.join(folder, made[0]), "view": view.Name, "view_type": str(view.ViewType)}
 
 
 OPS = {"ping": op_status, "status": op_status, "info": op_info, "query": op_query,
-       "set_parameters": op_set_parameters, "run": op_run}
+       "set_parameters": op_set_parameters, "run": op_run, "capture": op_capture}
 
 
 def handle(raw, uiapp):

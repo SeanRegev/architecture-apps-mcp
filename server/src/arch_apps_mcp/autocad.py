@@ -136,11 +136,23 @@ def entities(layer: str = "", limit: int = 20000) -> dict:
     }
 
 
+def _counts(d) -> dict:
+    try:
+        return {"modelspace_entities": int(d.ModelSpace.Count), "layers": int(d.Layers.Count)}
+    except Exception:
+        return {}
+
+
+def changes(before: dict, after: dict) -> dict:
+    return {k: f"{before[k]} -> {after[k]}" for k in before if k in after and before[k] != after[k]}
+
+
 def run_commands(commands: list[str]) -> dict:
     d = _doc()
+    before = _counts(d)
     for c in commands:
         _retry(lambda c=c: d.SendCommand(c if c.endswith(("\n", " ")) else c + "\n"))
-    return {"sent": len(commands)}
+    return {"sent": len(commands), "changes": changes(before, _counts(d))}
 
 
 def _lisp_wrapper(code: str, out: Path) -> str:
@@ -171,13 +183,16 @@ def run_lisp(code: str, timeout: float = 60) -> dict:
             "note": MAC_NOTE,
         }
     d = _doc()
+    before = _counts(d)
     lsp_s = str(lsp).replace("\\", "/")
     _retry(lambda: d.SendCommand(f'(load "{lsp_s}") '))
     end = time.time() + timeout
     while time.time() < end:
         if out.exists():
             time.sleep(0.1)
-            return read_result(job)
+            res = read_result(job)
+            res["changes"] = changes(before, _counts(d))
+            return res
         time.sleep(0.25)
     raise BridgeError(
         "AutoCAD didn't finish within the time limit. It may be waiting for input in its "
@@ -205,3 +220,24 @@ def open_file(path: str) -> dict:
     else:
         subprocess.run(["open", str(p)], check=True)
     return {"opened": str(p)}
+
+
+def capture(zoom_extents: bool = False) -> bytes:
+    """Picture of AutoCAD's drawing area (PNGOUT). The view is put back afterwards."""
+    if not IS_WIN:
+        raise BridgeError(
+            "AutoCAD for Mac can't send a picture. Ask the user for a screenshot, or export the "
+            "drawing to PDF/DXF and look at that."
+        )
+    png = home("autocad") / f"view-{uuid.uuid4().hex[:8]}.png"
+    p = str(png).replace("\\", "/")
+    zoom = '(command "_.ZOOM" "_E")' if zoom_extents else ""
+    back = '(command "_.ZOOM" "_P")' if zoom_extents else ""
+    code = (
+        '(setq *aa-fd* (getvar "FILEDIA")) (setvar "FILEDIA" 0) '
+        f'{zoom} (command "_.PNGOUT" "{p}" "") {back} '
+        '(setvar "FILEDIA" *aa-fd*) T'
+    )
+    run_lisp(code, timeout=90)
+    from .util import take_image
+    return take_image(str(png), prefix_fallback=False)

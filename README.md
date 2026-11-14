@@ -9,9 +9,9 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-23-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-26-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Status](https://img.shields.io/badge/status-early%20(v0.3)-yellow)
+![Status](https://img.shields.io/badge/status-early%20(v0.4)-yellow)
 
 </div>
 
@@ -150,7 +150,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-23 tools under one connection named `arch-apps`.
+26 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -168,6 +168,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `autocad_run_lisp` | Run AutoLISP and get the result back |
 | `autocad_run_commands` | Type command lines, like a `.scr` script |
 | `autocad_read_result` | Read a result after you ran a script by hand (Mac) |
+| `autocad_capture_view` | Picture of the drawing area, so Claude can check its work |
 | `autocad_open` | Open a DWG or DXF |
 
 ### Rhino
@@ -187,12 +188,14 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `revit_query` | List doors, walls, rooms, sheets… with chosen parameters |
 | `revit_set_parameters` | Batch-set values, with a preview before anything changes |
 | `revit_run_python` | Run Python inside Revit, in one undoable transaction |
+| `revit_capture_view` | Picture of any plan, section, 3D view or sheet |
 
 ### Illustrator · InDesign · Photoshop
 | Tool | What it does |
 |---|---|
 | `adobe_info` | Document name, size, layers, artboards or pages |
 | `adobe_run_script` | Run a script in the chosen app and get the result back |
+| `adobe_capture` | Picture of the image, artboard or page |
 | `adobe_open` | Open SVG, PDF, AI, PSD, PNG, INDD, IDML… |
 
 ### Skills included
@@ -211,6 +214,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | 👀 **Reads first** | Claude inspects the file and confirms it is the one you mean. |
 | 💬 **Says what will change** | One line before any change; a preview (first 10 + count) before batch changes. |
 | 🚫 **Deletes are blocked** | Scripts that look like they delete, purge or close without saving are refused until you say yes. |
+| 🖼️ **Checks its work** | After each change Claude takes a picture and reads a summary of what was added, changed or removed. |
 | 💾 **Backups** | A timestamped copy before the first change to a saved file. |
 | ↩️ **Undo** | Rhino and Revit changes are a single Undo step. |
 | 📝 **Activity log** | Everything run is written to `ArchApps/logs/activity.log`. |
@@ -274,7 +278,7 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 23 tools
+    server.py          the 26 tools
     installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation; file-based fallback on Mac
     rhino.py, revit.py clients for the add-ons (local socket)
@@ -315,7 +319,7 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-34 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing), the real Revit handler against stand-ins for the Revit API, the automatic add-on install on Windows and Mac, the Mac AppleScript path, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+38 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
 
 </details>
 
@@ -357,5 +361,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.3.0</sub>
+<sub>Built with Claude · v0.4.0</sub>
 </div>

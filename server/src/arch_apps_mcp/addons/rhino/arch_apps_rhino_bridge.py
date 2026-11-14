@@ -100,10 +100,33 @@ def make_show(doc):
     return show
 
 
+def layer_counts(doc):
+    """Objects per layer, to report what a script changed."""
+    counts = {}
+    for o in doc.Objects:
+        try:
+            name = doc.Layers[o.Attributes.LayerIndex].FullPath
+        except Exception:
+            name = "?"
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def diff_counts(before, after):
+    out = {}
+    for k in set(before) | set(after):
+        d = after.get(k, 0) - before.get(k, 0)
+        if d:
+            out[k] = d
+    return out
+
+
 def op_python(doc, req):
     ns = {"Rhino": Rhino, "rs": rs, "sc": sc, "doc": doc, "System": System, "result": None,
           "show": make_show(doc)}
     sc.doc = doc
+    layers_before = set(l.FullPath for l in doc.Layers if not l.IsDeleted)
+    before = layer_counts(doc)
     buf = StringIO()
     old = sys.stdout
     undo = doc.BeginUndoRecord("Claude")
@@ -115,7 +138,14 @@ def op_python(doc, req):
         if undo:
             doc.EndUndoRecord(undo)
         doc.Views.Redraw()
-    return {"result": safe(ns.get("result")), "output": buf.getvalue()[-8000:]}
+    after = layer_counts(doc)
+    changes = {
+        "objects_before": sum(before.values()),
+        "objects_after": sum(after.values()),
+        "objects_by_layer": diff_counts(before, after),
+        "new_layers": sorted(set(l.FullPath for l in doc.Layers if not l.IsDeleted) - layers_before),
+    }
+    return {"result": safe(ns.get("result")), "output": buf.getvalue()[-8000:], "changes": changes}
 
 
 def op_command(doc, req):
@@ -126,9 +156,13 @@ def op_command(doc, req):
 
 def op_capture(doc, req):
     view = doc.Views.ActiveView
+    if req.get("zoom_extents"):
+        view.ActiveViewport.ZoomExtents()
+    doc.Views.Redraw()
+    Rhino.RhinoApp.Wait()
     size = System.Drawing.Size(int(req.get("width", 1400)), int(req.get("height", 900)))
     bmp = view.CaptureToBitmap(size)
-    path = os.path.join(tempfile.gettempdir(), "arch_apps_rhino_view.png")
+    path = os.path.join(tempfile.gettempdir(), "arch_apps_rhino_view_%d.png" % int(time.time() * 1000))
     bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png)
     return {"path": path, "view": view.ActiveViewport.Name}
 

@@ -118,6 +118,13 @@ def autocad_read_result(job: str) -> dict:
 
 
 @tool
+def autocad_capture_view(zoom_extents: bool = False) -> Image:
+    """Take a picture of AutoCAD's drawing area so you can look at the drawing (Windows).
+    zoom_extents=true shows the whole drawing for the picture, then puts the user's view back."""
+    return Image(data=autocad.capture(zoom_extents), format="png")
+
+
+@tool
 def autocad_open(path: str) -> dict:
     """Open a DWG or DXF file in AutoCAD."""
     return autocad.open_file(path)
@@ -157,9 +164,10 @@ def rhino_run_command(command: str, allow_delete: bool = False) -> dict:
 
 
 @tool
-def rhino_capture_view(width: int = 1400, height: int = 900) -> Image:
-    """Take a picture of Rhino's active viewport so you can look at the model."""
-    data = rhino.call("capture", timeout=60, width=width, height=height)
+def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool = False) -> Image:
+    """Take a picture of Rhino's active viewport so you can look at the model.
+    zoom_extents=true fits the whole model in the view first (this changes the user's view)."""
+    data = rhino.call("capture", timeout=60, width=width, height=height, zoom_extents=zoom_extents)
     return Image(data=Path(data["path"]).read_bytes(), format="png")
 
 
@@ -212,6 +220,15 @@ def revit_run_python(
     )
 
 
+@tool
+def revit_capture_view(view_name: str = "", size: int = 1600) -> Image:
+    """Take a picture of a Revit view or sheet so you can look at it. Empty view_name = the view
+    the user has open. Works for plans, sections, elevations, 3D views and sheets (not schedules).
+    Sheets can be named by number (e.g. "A101")."""
+    data = revit.call("capture", {"view": view_name, "size": size}, timeout=180)
+    return Image(data=util.take_image(data["path"]), format="png")
+
+
 # ---------------------------------------------------------------- Adobe
 @tool
 def adobe_info(app: AdobeApp) -> dict:
@@ -229,6 +246,15 @@ def adobe_run_script(
     guard("adobe", code, allow_delete)
     log(app, "run_script", code)
     return {"result": adobe.run_jsx(app, code, timeout_seconds)}
+
+
+@tool
+def adobe_capture(app: AdobeApp, page_or_artboard: str = "", max_size: int = 1600) -> Image:
+    """Take a picture of the open document so you can look at it: the whole image in Photoshop,
+    an artboard in Illustrator (name or number; default the active one), a page in InDesign
+    (page name; default the page on screen). Nothing in the document changes."""
+    data, _ = adobe.capture(app, page_or_artboard, max_size)
+    return Image(data=data, format="png")
 
 
 @tool

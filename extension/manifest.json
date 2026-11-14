@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Lets Claude work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
   "long_description": "One connection from Claude to the architecture apps open on your computer. Claude reads the file you have open, says what it will change, makes the change live and checks the result. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Deleting anything needs your yes, and every change is logged.",
   "author": {
@@ -69,6 +69,10 @@
       "description": "Read the result of an AutoLISP job after the user ran it by hand (Mac)."
     },
     {
+      "name": "autocad_capture_view",
+      "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing (Windows)."
+    },
+    {
       "name": "autocad_open",
       "description": "Open a DWG or DXF file in AutoCAD."
     },
@@ -113,12 +117,20 @@
       "description": "Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,"
     },
     {
+      "name": "revit_capture_view",
+      "description": "Take a picture of a Revit view or sheet so you can look at it. Empty view_name = the view"
+    },
+    {
       "name": "adobe_info",
       "description": "Active document in Illustrator, InDesign or Photoshop: name, path, size, layers, artboards/pages."
     },
     {
       "name": "adobe_run_script",
       "description": "Run ExtendScript (ES3 JavaScript) in Illustrator, InDesign or Photoshop."
+    },
+    {
+      "name": "adobe_capture",
+      "description": "Take a picture of the open document so you can look at it: the whole image in Photoshop,"
     },
     {
       "name": "adobe_open",

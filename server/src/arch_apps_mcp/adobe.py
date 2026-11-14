@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .util import BridgeError
@@ -208,6 +209,66 @@ def open_file(app: str, path: str):
     if not p.is_file():
         raise BridgeError(f"File not found: {p}")
     return run_jsx(app, f"app.open(new File({json.dumps(str(p))}));return app.activeDocument.name;")
+
+
+CAPTURE_JSX = {
+    "photoshop": """
+var d=app.activeDocument, f=new File(%(path)s), MAX=%(max)d;
+var keep=app.preferences.rulerUnits; app.preferences.rulerUnits=Units.PIXELS;
+var dup=d.duplicate('archapps-preview', true), w, h;
+try {
+  w=dup.width.as('px'); h=dup.height.as('px'); var m=Math.max(w,h);
+  if (dup.mode!=DocumentMode.RGB) dup.changeMode(ChangeMode.RGB);
+  if (dup.bitsPerChannel!=BitsPerChannelType.EIGHT) dup.bitsPerChannel=BitsPerChannelType.EIGHT;
+  if (m>MAX) dup.resizeImage(UnitValue(Math.round(w*MAX/m),'px'), UnitValue(Math.round(h*MAX/m),'px'), dup.resolution, ResampleMethod.BICUBIC);
+  dup.saveAs(f, new PNGSaveOptions(), true);
+} finally {
+  dup.close(SaveOptions.DONOTSAVECHANGES); app.activeDocument=d; app.preferences.rulerUnits=keep;
+}
+return {document:d.name, full_size_px:[w,h]};""",
+    "illustrator": """
+var d=app.activeDocument, f=new File(%(path)s), MAX=%(max)d, which=%(which)s;
+var keep=d.artboards.getActiveArtboardIndex(), idx=keep;
+if (which!=='') {
+  idx=-1;
+  for (var i=0;i<d.artboards.length;i++) if (d.artboards[i].name===which || String(i+1)===which) idx=i;
+  if (idx<0) throw new Error('No artboard named '+which);
+}
+d.artboards.setActiveArtboardIndex(idx);
+var r=d.artboards[idx].artboardRect, w=r[2]-r[0], h=r[1]-r[3];
+var s=Math.max(5, Math.min(400, MAX/Math.max(w,h)*100));
+var o=new ExportOptionsPNG24(); o.artBoardClipping=true; o.horizontalScale=s; o.verticalScale=s;
+o.antiAliasing=true; o.transparency=false;
+try { d.exportFile(f, ExportType.PNG24, o); } finally { d.artboards.setActiveArtboardIndex(keep); }
+return {document:d.name, artboard:d.artboards[idx].name, artboard_number:idx+1, of:d.artboards.length};""",
+    "indesign": """
+var d=app.activeDocument, f=new File(%(path)s), MAX=%(max)d, which=%(which)s, pg;
+if (which!=='') { pg=d.pages.itemByName(which); if (!pg.isValid) throw new Error('No page named '+which); }
+else { try { pg=app.activeWindow.activePage; } catch(e) { pg=d.pages[0]; } }
+var su=app.scriptPreferences.measurementUnit; app.scriptPreferences.measurementUnit=MeasurementUnits.INCHES;
+var b=pg.bounds; app.scriptPreferences.measurementUnit=su;
+var inches=Math.max(b[3]-b[1], b[2]-b[0]), res=Math.max(36, Math.min(300, Math.round(MAX/inches)));
+var p=app.pngExportPreferences;
+var keep={r:p.pngExportRange, s:p.pageString, res:p.exportResolution, a:p.antiAlias, t:p.transparentBackground};
+try {
+  p.pngExportRange=PNGExportRangeEnum.EXPORT_RANGE; p.pageString='+'+(pg.documentOffset+1);
+  p.exportResolution=res; p.antiAlias=true; p.transparentBackground=false;
+  d.exportFile(ExportFormat.PNG_FORMAT, f, false);
+} finally {
+  p.pngExportRange=keep.r; p.pageString=keep.s; p.exportResolution=keep.res; p.antiAlias=keep.a; p.transparentBackground=keep.t;
+}
+return {document:d.name, page:pg.name, of:d.pages.length};""",
+}
+
+
+def capture(app: str, which: str = "", max_size: int = 1600) -> tuple[bytes, dict]:
+    """Picture of the open document: Photoshop image, Illustrator artboard, InDesign page."""
+    key = _spec(app) and app.strip().lower()
+    path = str(Path(tempfile.gettempdir()) / f"archapps-{key}-{int(time.time() * 1000)}.png").replace("\\", "/")
+    code = CAPTURE_JSX[key] % {"path": json.dumps(path), "max": int(max_size), "which": json.dumps(str(which))}
+    info = run_jsx(app, "if(!app.documents.length) throw new Error('No document is open.');" + code, timeout=120)
+    from .util import take_image
+    return take_image(path), info
 
 
 def running() -> dict:

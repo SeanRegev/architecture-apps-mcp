@@ -691,3 +691,38 @@ def test_find_apps_mac_picks_the_real_app(tmp_path, monkeypatch):
     assert [Path(a).name for a in launcher.find("photoshop")] == ["Adobe Photoshop 2025.app"]
     assert Path(launcher.find("illustrator")[0]).name == "Adobe Illustrator.app"
     assert Path(launcher.find("rhino")[0]).name == "Rhino 8.app"
+
+
+@pytest.mark.parametrize("layout", [
+    "Autodesk/roaming/AutoCAD 2026/R25.1/enu/Support",          # usual layout
+    "Autodesk/AutoCAD 2026/R25.1/enu/support",                  # no roaming, lowercase
+    "Autodesk/roaming/AutoCAD 2026/R25.1/@en@/Support",         # other language folder
+    "Autodesk/AutoCAD 2026/Support",                            # flat
+    "Autodesk/local/AutoCAD 2026/R25.1/heb/Support",
+])
+def test_autocad_mac_support_folder_found_anywhere(fake_addons, monkeypatch, layout):
+    t = fake_addons
+    (installer.ADDONS / "autocad").mkdir()
+    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    lib = t / "home" / "Library" / "Application Support"
+    sup = lib / layout; sup.mkdir(parents=True)
+    (lib / "Autodesk/roaming/AutoCAD LT 2026/R25.1/enu/Support").mkdir(parents=True)   # LT must be skipped
+    (lib / "Autodesk/roaming/AutoCAD 2026/R25.1/enu/Plot Styles").mkdir(parents=True, exist_ok=True)
+    res = installer.install_autocad_mac()
+    assert [r["path"] for r in res] == [str(sup / "acaddoc.lsp")], res
+    assert res[0]["app"] == "autocad 2026" and "defun c:CLAUDE" in (sup / "acaddoc.lsp").read_text()
+
+
+def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch):
+    t = fake_addons
+    (installer.ADDONS / "autocad").mkdir()
+    shutil.copy2(ADDONS / "autocad" / "archapps_live.lsp", installer.ADDONS / "autocad" / "archapps_live.lsp")
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    (t / "home/Library/Application Support/Autodesk/Weird/AutoCAD 2026/stuff").mkdir(parents=True)
+    real = Path
+    monkeypatch.setattr(installer, "Path", lambda *a: real("/") if a == ("/Applications/Autodesk",) else real(*a))
+    res = installer.install_autocad_mac()
+    assert "wasn't found" in res[0]["status"] and any("AutoCAD 2026" in x for x in res[0]["autodesk_folders_seen"])

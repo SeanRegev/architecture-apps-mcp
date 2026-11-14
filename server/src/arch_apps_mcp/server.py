@@ -58,7 +58,7 @@ def apps_status() -> dict:
     """Check which of the six apps are open and reachable right now. Call this first."""
     status = {"autocad": autocad.running(), "rhino": rhino.running(), "revit": revit.running()}
     status.update(adobe.running())
-    if not autocad.IS_WIN and any("open AutoCAD once" in r.get("status", "") for r in installer.LAST):
+    if not autocad.IS_WIN and any("wasn't found" in r.get("status", "") for r in installer.LAST):
         installer.LAST[:] = [r for r in installer.LAST if r.get("app") != "autocad"] + installer.install_autocad_mac()
     status["addons"] = installer.LAST
     status["read_only_mode"] = util.read_only()
@@ -118,7 +118,7 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
         setup = []
         for _ in range(20):
             setup = installer.install_autocad_mac()
-            if setup and all("open AutoCAD once" not in r["status"] for r in setup):
+            if setup and all("wasn't found" not in r["status"] for r in setup):
                 break
             time.sleep(3)
         out["setup"] = setup

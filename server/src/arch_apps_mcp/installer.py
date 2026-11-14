@@ -207,9 +207,49 @@ def merge_block(existing: str, block: str) -> str:
     return existing + ("\n" if existing else "") + block
 
 
-def _autocad_support_dirs() -> list[Path]:
-    roaming = _user_home() / "Library" / "Application Support" / "Autodesk" / "roaming"
-    return sorted(p for p in roaming.glob("AutoCAD */R*/*/Support") if p.is_dir())
+SKIP_DIRS = {"cache", "caches", "logs", "log", "temp", "tmp", "crashreports", "plotters", "plot styles",
+             "fonts", "textures", "materials", "templates", "template", "help"}
+
+
+def _autodesk_roots() -> list[Path]:
+    lib = _user_home() / "Library" / "Application Support"
+    return sorted(p for p in lib.glob("Autodesk*") if p.is_dir())
+
+
+def _autocad_support_dirs(max_depth: int = 7) -> list[Path]:
+    """Every AutoCAD (not LT) 'Support' folder under ~/Library/Application Support/Autodesk*,
+    whatever the version, language or layout is on this computer."""
+    found = []
+    for root in _autodesk_roots():
+        base = len(root.parts)
+        for dirpath, dirnames, _ in os.walk(root):
+            here = Path(dirpath)
+            depth = len(here.parts) - base
+            dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS] if depth < max_depth else []
+            if here.name.lower() != "support":
+                continue
+            names = [p.lower() for p in here.parts[base:]]
+            if any(n.startswith("autocad") for n in names) and not any(n.startswith("autocad lt") for n in names):
+                found.append(here)
+                dirnames[:] = []
+    # Most specific first (roaming user folder before others); stable order.
+    return sorted(set(found), key=lambda p: ("roaming" not in [x.lower() for x in p.parts], str(p)))
+
+
+def _autodesk_overview(limit: int = 30) -> list[str]:
+    """What exists under Autodesk (3 levels), to diagnose a computer where nothing was found."""
+    out = []
+    for root in _autodesk_roots():
+        for p in sorted(root.glob("*/*/*"))[:limit] or sorted(root.glob("*"))[:limit]:
+            out.append(str(p.relative_to(root.parent)))
+    return out[:limit]
+
+
+def _autocad_version(d: Path) -> str:
+    for part in d.parts:
+        if part.lower().startswith("autocad"):
+            return part.lower()
+    return "autocad"
 
 
 def install_autocad_mac() -> list[dict]:
@@ -218,11 +258,13 @@ def install_autocad_mac() -> list[dict]:
     dirs = _autocad_support_dirs()
     if not dirs:
         if Path("/Applications/Autodesk").exists():
-            return [{"app": "autocad", "status": "open AutoCAD once, then restart Claude to finish setup"}]
+            return [{"app": "autocad",
+                     "status": "AutoCAD's settings folder wasn't found. Open AutoCAD with a drawing once, then call install_addons.",
+                     "autodesk_folders_seen": _autodesk_overview()}]
         return []
     block, out = autocad_block(), []
     for d in dirs:
-        version = d.parts[-4]  # "AutoCAD 2025"
+        version = _autocad_version(d)
         f = d / "acaddoc.lsp"
         try:
             old = f.read_text(encoding="utf-8") if f.exists() else ""

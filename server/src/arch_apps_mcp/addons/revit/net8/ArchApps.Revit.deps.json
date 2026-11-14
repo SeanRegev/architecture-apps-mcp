@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v8.0": {
-      "ArchApps.Revit/0.6.2": {
+      "ArchApps.Revit/0.6.3": {
         "runtime": {
           "ArchApps.Revit.dll": {}
         }
@@ -14,7 +14,7 @@
     }
   },
   "libraries": {
-    "ArchApps.Revit/0.6.2": {
+    "ArchApps.Revit/0.6.3": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

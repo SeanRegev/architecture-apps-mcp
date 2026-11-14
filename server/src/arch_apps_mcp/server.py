@@ -200,6 +200,15 @@ def autocad_capture_view(zoom_extents: bool = False) -> Image:
     return Image(data=autocad.capture(zoom_extents), format="png")
 
 
+@tool(title="End AutoCAD live mode")
+def autocad_end_live() -> dict:
+    """Mac: end live mode so the user gets AutoCAD back. Call it when you have finished the AutoCAD
+    work for this request (after the final picture), before your closing message. Nothing in the
+    drawing changes. On Windows it does nothing."""
+    log("autocad", "end_live")
+    return autocad.end_live()
+
+
 @tool
 def autocad_open(path: str) -> dict:
     """Open a DWG or DXF file in AutoCAD."""

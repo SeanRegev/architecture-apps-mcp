@@ -267,8 +267,7 @@ def install_autocad_mac() -> list[dict]:
         version = _autocad_version(d)
         f = d / "acaddoc.lsp"
         try:
-            scr = ADDONS / "autocad" / "archapps_live.scr"
-            if scr.exists():
+            for scr in (ADDONS / "autocad").glob("archapps_*.scr"):
                 shutil.copy2(scr, d / scr.name)
             old = f.read_text(encoding="utf-8") if f.exists() else ""
             new = merge_block(old, block)

@@ -62,23 +62,47 @@
   )
 )
 
+(setq *aa-idle-days* (/ 10.0 1440.0))   ; live mode ends by itself after 10 minutes without work
+
+(defun aa-stopped ()
+  (vl-file-delete (strcat *aa-dir* "live.txt"))
+  (setvar "CMDECHO" 1)
+  (princ "\nClaude live mode stopped. AutoCAD is yours again. Type CLAUDE to start it again.")
+  (princ)
+)
+
+(defun aa-stop-now (/ scr)
+  ;; Starting another script ends the repeating one; that script only prints the goodbye.
+  (vl-file-delete (strcat *aa-dir* "stop.txt"))
+  (if (setq scr (findfile "archapps_stop.scr"))
+    (command "_.SCRIPT" scr)
+    (aa-stopped)
+  )
+)
+
 (defun aa-tick (/ id)
   (aa-write "live.txt" (rtos (getvar "DATE") 2 8))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
   (if (and id (/= id "") (/= id *aa-last*))
-    (progn (setq *aa-last* id) (aa-run id) (redraw))
+    (progn (setq *aa-last* id *aa-last-work* (getvar "DATE")) (aa-run id) (redraw))
+  )
+  (if (or (findfile (strcat *aa-dir* "stop.txt"))
+          (> (- (getvar "DATE") *aa-last-work*) *aa-idle-days*))
+    (aa-stop-now)
   )
   (princ)
 )
 
 ;; Live mode runs as an AutoCAD script that repeats itself (archapps_live.scr):
-;; AutoCAD stays responsive and redraws between steps, and Esc stops it normally.
+;; AutoCAD stays responsive and redraws between steps. It ends when Claude finishes,
+;; after 10 idle minutes, or with Esc.
 (defun c:CLAUDE (/ scr)
-  (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt")))
+  (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt")) *aa-last-work* (getvar "DATE"))
+  (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (if (setq scr (findfile "archapps_live.scr"))
     (progn
       (setvar "CMDECHO" 0)
-      (princ "\nClaude live mode is on: Claude's changes appear here as they happen. Press Esc to stop.")
+      (princ "\nClaude live mode is on: Claude's changes appear here as they happen. It ends by itself when Claude is done.")
       (command "_.SCRIPT" scr)
     )
     (princ "\nArchApps: archapps_live.scr is missing. Restart Claude to repair the setup.")

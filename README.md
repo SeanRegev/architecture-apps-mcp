@@ -9,9 +9,9 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-27-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-28-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Status](https://img.shields.io/badge/status-early%20(v0.6)-yellow)
+![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
 </div>
 
@@ -130,10 +130,10 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Windows:** open AutoCAD with a drawing, and make sure no command is running (press Esc). Open AutoCAD normally, not "as administrator".
 
-**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. Press **Esc** when you want to draw yourself, and type `CLAUDE` again to hand it back.
+**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. Open your drawing, type `CLAUDE` in the command line and press Enter. From then on Claude reads the drawing, makes changes you watch appear, and takes pictures. When Claude finishes, it ends live mode by itself and AutoCAD is yours again. Live mode also ends after 10 minutes without work, or when you press **Esc**. Next time, type `CLAUDE` again.
 
 - If AutoCAD says `CLAUDE` is unknown, close and reopen the drawing (Claude sets the command up the first time it starts). If AutoCAD asks about loading *acaddoc.lsp*, click **Always Load**.
-- The first picture asks for macOS Screen Recording permission for Claude.
+- Pictures show only the AutoCAD window. The first one asks for macOS Screen Recording permission for Claude.
 
 **AutoCAD LT** cannot be connected on any computer.
 
@@ -167,7 +167,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-27 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+28 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -187,6 +187,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `autocad_run_lisp` | Run AutoLISP and get the result back |
 | `autocad_run_commands` | Type command lines, like a `.scr` script |
 | `autocad_capture_view` | Picture of the drawing area, so Claude can check its work |
+| `autocad_end_live` | Mac: end live mode so AutoCAD is yours again |
 | `autocad_open` | Open a DWG or DXF |
 
 ### Rhino
@@ -298,7 +299,7 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 27 tools
+    server.py          the 28 tools
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start
@@ -342,7 +343,7 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-52 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+53 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
 
 </details>
 
@@ -375,7 +376,7 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 
 - **Partly proven.** Rhino works on a real machine (v0.1). The automatic Rhino plugin, the Revit add-in, AutoCAD and the Adobe apps still need their first run on real machines. Please report what breaks.
 - **The extension format's `uv` type is still marked experimental.** If your Claude version refuses the `.mcpb`, use the Claude Code route for now and tell us.
-- **AutoCAD on Mac** works only while live mode is on, and you can't draw while it is; **AutoCAD LT** is not supported.
+- **AutoCAD on Mac** works only while live mode is on, and you can't draw while it is (Claude ends it when done); **AutoCAD LT** is not supported.
 - **Revit** exists only on Windows. The add-in is not code-signed yet, so Revit asks once to *Always Load* it.
 - **Grasshopper** definitions are not edited; Claude builds the geometry in Rhino or describes the definition.
 - **Dialogs** in any app (missing fonts, warnings) pause the connection until you answer them.
@@ -384,5 +385,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.6.4</sub>
+<sub>Built with Claude · v0.7.0</sub>
 </div>

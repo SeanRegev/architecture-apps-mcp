@@ -242,3 +242,10 @@ def capture(zoom_extents: bool = False) -> bytes:
     run_lisp(code, timeout=90)
     from .util import take_image
     return take_image(str(png), prefix_fallback=False)
+
+
+def end_live() -> dict:
+    """Mac: leave live mode so the user can draw again. Windows has no live mode."""
+    if IS_WIN:
+        return {"live_mode": "not used on Windows; AutoCAD is always available to the user"}
+    return mac.end_live()

@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.6.4",
+  "version": "0.7.0",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
   "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
   "author": {
@@ -76,6 +76,10 @@
     {
       "name": "autocad_capture_view",
       "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing."
+    },
+    {
+      "name": "autocad_end_live",
+      "description": "Mac: end live mode so the user gets AutoCAD back. Call it when you have finished the AutoCAD"
     },
     {
       "name": "autocad_open",

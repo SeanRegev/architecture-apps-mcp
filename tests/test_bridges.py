@@ -428,6 +428,10 @@ def mac_autocad(tmp_path, monkeypatch):
 
     def loop():
         while state["on"]:
+            if (d / "stop.txt").exists():          # aa-tick: stop requested -> aa-stopped
+                (d / "stop.txt").unlink(); (d / "live.txt").unlink(missing_ok=True)
+                state["on"] = False
+                break
             (d / "live.txt").write_text("x")
             pend = d / "pending.txt"
             jid = pend.read_text().strip() if pend.exists() else None
@@ -470,6 +474,35 @@ def test_autocad_mac_live(mac_autocad):
         autocad.run_lisp("(boom)")
     leftovers = [f.name for f in (util.HOME / "autocad").glob("job-*")]
     assert leftovers == []
+    assert autocad.end_live() == {"live_mode": "off; AutoCAD is the user's again"}
+    assert autocad.running()["connected"] is False
+    assert autocad.end_live() == {"live_mode": "already off"}
+
+
+def test_autocad_mac_window_picture(mac_autocad, monkeypatch):
+    windows = [
+        {"kCGWindowOwnerName": "Finder", "kCGWindowLayer": 0, "kCGWindowNumber": 5, "kCGWindowBounds": {"Width": 3000, "Height": 2000}},
+        {"kCGWindowOwnerName": "AutoCAD 2026", "kCGWindowLayer": 0, "kCGWindowNumber": 41, "kCGWindowBounds": {"Width": 300, "Height": 200}},
+        {"kCGWindowOwnerName": "AutoCAD 2026", "kCGWindowLayer": 0, "kCGWindowNumber": 42, "kCGWindowBounds": {"Width": 1800, "Height": 1100}},
+        {"kCGWindowOwnerName": "AutoCAD 2026", "kCGWindowLayer": 3, "kCGWindowNumber": 43, "kCGWindowBounds": {"Width": 4000, "Height": 3000}},
+        {"kCGWindowOwnerName": "AutoCAD Plot Style Editor", "kCGWindowLayer": 0, "kCGWindowNumber": 44, "kCGWindowBounds": {"Width": 5000, "Height": 3000}},
+    ]
+    q = types.ModuleType("Quartz")
+    q.kCGWindowListOptionOnScreenOnly, q.kCGWindowListExcludeDesktopElements, q.kCGNullWindowID = 1, 16, 0
+    q.CGWindowListCopyWindowInfo = lambda opts, wid: windows
+    monkeypatch.setitem(sys.modules, "Quartz", q)
+    assert autocad_mac.autocad_window_id() == 42
+    ran = []
+    def fake_run(cmd, **kw):
+        ran.append(cmd); Path(cmd[-1]).write_bytes(b"\x89PNG-acad")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    monkeypatch.setattr(autocad_mac.subprocess, "run", fake_run)
+    assert autocad.capture() == b"\x89PNG-acad"
+    assert ran[-1][:5] == ["screencapture", "-x", "-o", "-l", "42"]
+    monkeypatch.setitem(sys.modules, "Quartz", None)            # no Quartz: whole screen instead
+    assert autocad_mac.autocad_window_id() is None
+    autocad.capture()
+    assert ran[-1][:3] == ["screencapture", "-x", "-m"]
 
 
 def test_autocad_mac_not_live(tmp_path, monkeypatch):
@@ -486,7 +519,7 @@ def test_autocad_mac_not_live(tmp_path, monkeypatch):
 def test_install_autocad_mac(fake_addons, monkeypatch):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    for n in ("archapps_live.lsp", "archapps_live.scr"):
+    for n in ("archapps_live.lsp", "archapps_live.scr", "archapps_stop.scr"):
         shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
@@ -499,6 +532,7 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
     assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 250\n_.RSCRIPT\n"
     assert "while T" not in text   # never a blocking loop: live mode is a repeating script
+    assert (sup / "archapps_stop.scr").read_text() == "(aa-stopped)\n"
     assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
     assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
     again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
@@ -526,7 +560,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 27 and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
+    assert len(tools) == 28 and "autocad_end_live" in tools and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text
@@ -706,7 +740,7 @@ def test_find_apps_mac_picks_the_real_app(tmp_path, monkeypatch):
 def test_autocad_mac_support_folder_found_anywhere(fake_addons, monkeypatch, layout):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    for n in ("archapps_live.lsp", "archapps_live.scr"):
+    for n in ("archapps_live.lsp", "archapps_live.scr", "archapps_stop.scr"):
         shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
@@ -722,7 +756,7 @@ def test_autocad_mac_support_folder_found_anywhere(fake_addons, monkeypatch, lay
 def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch):
     t = fake_addons
     (installer.ADDONS / "autocad").mkdir()
-    for n in ("archapps_live.lsp", "archapps_live.scr"):
+    for n in ("archapps_live.lsp", "archapps_live.scr", "archapps_stop.scr"):
         shutil.copy2(ADDONS / "autocad" / n, installer.ADDONS / "autocad" / n)
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: t / "home")

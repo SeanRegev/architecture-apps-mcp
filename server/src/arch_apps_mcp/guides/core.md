@@ -33,7 +33,7 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 ## Platform limits to state plainly
 
 - Revit exists only on Windows (2023-2026 supported).
-- AutoCAD on Mac works through **live mode**: the user types `CLAUDE` in AutoCAD's command line once per drawing, then every AutoCAD tool works and they watch the changes appear. While it is on they can't draw themselves; Esc ends it. If a tool says live mode is off, ask them in one line to type CLAUDE. Only plain AutoLISP works on Mac (no vla-/vlax-/vlr- functions); see `app_guide("autocad")`.
+- AutoCAD on Mac works through **live mode**: the user types `CLAUDE` in AutoCAD's command line once per drawing, then every AutoCAD tool works and they watch the changes appear. While it is on they can't draw themselves. **When you finish the AutoCAD work for a request, call `autocad_end_live`** so they get AutoCAD back (it also ends by itself after 10 idle minutes, or with Esc). If a tool says live mode is off, ask them in one line to type CLAUDE. Only plain AutoLISP works on Mac (no vla-/vlax-/vlr- functions); see `app_guide("autocad")`.
 - AutoCAD LT can't be connected on any computer.
 
 ## The user's drawing standards (apply by default)

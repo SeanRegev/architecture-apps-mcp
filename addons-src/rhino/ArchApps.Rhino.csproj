@@ -6,7 +6,7 @@
     <AssemblyName>ArchApps</AssemblyName>
     <RootNamespace>ArchAppsRhino</RootNamespace>
     <TargetExt>.rhp</TargetExt>
-    <Version>0.6.4</Version>
+    <Version>0.7.0</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <NoWarn>NU1701</NoWarn>

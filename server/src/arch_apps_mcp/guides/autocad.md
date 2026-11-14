@@ -4,13 +4,13 @@ Full AutoCAD on Windows or Mac (not LT). Prefer `autocad_run_lisp`: it returns t
 
 ## Mac: live mode
 
-On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line once per drawing. While it is on, Claude's changes appear as they run; the user can't draw at the same time; Esc gives AutoCAD back to them.
+On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line. While it is on, Claude's changes appear as they run and the user can't draw. When the work for the request is done, call `autocad_end_live` to give AutoCAD back. Live mode also ends by itself after 10 minutes without work, or with Esc; next time, ask them to type CLAUDE again.
 
 - If a tool says live mode is off, ask in one line: "Click in AutoCAD and type CLAUDE, then Enter." Then retry.
 - If AutoCAD says CLAUDE is unknown, the drawing was opened before setup: ask them to close and reopen it (and to click **Always Load** if AutoCAD asks about acaddoc.lsp).
 - **Plain AutoLISP only.** AutoCAD for Mac has no `vla-`, `vlax-` or `vlr-` functions and no `vl-load-com`. Use `entget`/`entmod`/`entmake`, `tblnext`/`tblsearch`, `ssget`, `command`, `getvar`/`setvar`. `vl-catch-all-apply`, `vl-file-*`, `vl-string-*` and `vl-directory-files` are fine.
 - The job runs as one expression: don't leave a `(command ...)` waiting for input (finish every prompt, use `""` for Enter), and don't use `getpoint`/`entsel` (no one is there to click).
-- Pictures need macOS Screen Recording permission for Claude once; the picture is the whole screen with AutoCAD in front.
+- Pictures show just the AutoCAD window and need macOS Screen Recording permission for Claude once.
 
 The Windows-only patterns below use `vla-`; on a Mac use the plain versions marked **Mac**.
 

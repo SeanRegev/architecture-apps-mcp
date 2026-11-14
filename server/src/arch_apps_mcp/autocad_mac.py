@@ -4,7 +4,8 @@ AutoCAD for Mac can't be controlled by other programs. Instead, the user types C
 once per drawing. That starts a self-repeating AutoCAD script (archapps_live.scr) which,
 several times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
-A script keeps AutoCAD responsive between steps; Esc stops it.
+A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
+(stop.txt), after 10 idle minutes, or with Esc.
 """
 from __future__ import annotations
 
@@ -233,17 +234,57 @@ def entities(layer: str = "", limit: int = 20000) -> dict:
             "by_type": pairs_to_dict(bt), "by_layer": pairs_to_dict(bl)}
 
 
+def end_live(wait: float = 5.0) -> dict:
+    """Ask AutoCAD to leave live mode, so the user has AutoCAD back."""
+    if not is_live():
+        return {"live_mode": "already off"}
+    (folder() / "stop.txt").write_text("stop\n", encoding="utf-8")
+    end = time.time() + wait
+    while time.time() < end:
+        if not (folder() / "live.txt").exists():
+            return {"live_mode": "off; AutoCAD is the user's again"}
+        time.sleep(0.2)
+    return {"live_mode": "stopping; it ends within a few seconds"}
+
+
+def autocad_window_id() -> int | None:
+    """The main AutoCAD window (largest, on screen), without needing extra permissions."""
+    try:
+        import Quartz  # pyobjc, installed on Mac only
+    except ImportError:
+        return None
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    best, area = None, 0
+    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+        owner = str(w.get("kCGWindowOwnerName", ""))
+        if not owner.lower().startswith("autocad") or "plot style" in owner.lower():
+            continue
+        if int(w.get("kCGWindowLayer", 1)) != 0:
+            continue
+        b = w.get("kCGWindowBounds", {})
+        a = float(b.get("Width", 0)) * float(b.get("Height", 0))
+        if a > area:
+            best, area = int(w.get("kCGWindowNumber")), a
+    return best
+
+
 def capture(zoom_extents: bool = False, app_path: str | None = None) -> Path:
-    """Picture of the screen with AutoCAD in front (needs Screen Recording permission once)."""
+    """Picture of the AutoCAD window only (needs Screen Recording permission once).
+    Falls back to the whole screen with AutoCAD in front if the window can't be found."""
     if not is_live():
         raise BridgeError(LIVE_HINT)
     if zoom_extents:
         run('(command "_.ZOOM" "_E")', timeout=30)
-    if app_path:
-        subprocess.run(["open", "-a", app_path], timeout=15)
-        time.sleep(0.7)
     png = folder() / f"view-{uuid.uuid4().hex[:8]}.png"
-    r = subprocess.run(["screencapture", "-x", "-m", str(png)], capture_output=True, text=True, timeout=30)
+    wid = autocad_window_id()
+    if wid:
+        cmd = ["screencapture", "-x", "-o", "-l", str(wid), str(png)]
+    else:
+        if app_path:
+            subprocess.run(["open", "-a", app_path], timeout=15)
+            time.sleep(0.7)
+        cmd = ["screencapture", "-x", "-m", str(png)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     if zoom_extents:
         try:
             run('(command "_.ZOOM" "_P")', timeout=30)

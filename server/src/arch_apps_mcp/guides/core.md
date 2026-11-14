@@ -22,6 +22,8 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 
 ## Safety rules
 
+- **Never use computer use (screen, mouse or keyboard control) for these apps.** This connection's tools cover them. If a step needs the user (typing CLAUDE in AutoCAD for Mac, answering a dialog, clicking Always Load), ask them in one short line and wait.
+
 - **Never delete, purge, erase or close without saving unless the user said yes** to those exact items. Scripts that look destructive are blocked; after a yes, call again with `allow_delete=true`. Never set it on your own initiative.
 - Never overwrite the user's file with Save As to the same name; write exports next to the source with a new name.
 - No dialogs: never call `alert()`/`confirm()` in Adobe scripts or commands that wait for a click; they freeze the connection.

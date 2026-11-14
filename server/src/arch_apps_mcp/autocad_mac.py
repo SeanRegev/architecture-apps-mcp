@@ -19,7 +19,8 @@ from .util import BridgeError, home
 HEARTBEAT_SECONDS = 4.0
 
 LIVE_HINT = (
-    "AutoCAD for Mac lets Claude in only while live mode is on. Ask the user to click in the "
+    "AutoCAD for Mac lets Claude in only while live mode is on. Don't try to turn it on yourself "
+    "(no computer use or keyboard control). Ask the user to click in the "
     "AutoCAD window, type CLAUDE in the command line and press Enter (once per drawing). They "
     "then watch Claude's changes appear; pressing Esc gives AutoCAD back to them. If AutoCAD "
     "says CLAUDE is an unknown command, the drawing was opened before Claude set it up: ask them "

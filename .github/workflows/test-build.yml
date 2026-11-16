@@ -1,0 +1,67 @@
+name: test build
+# Builds the install files from a branch (dev by default) so you can try it on your own computer.
+# Manual only: GitHub > Actions > "test build" > Run workflow, pick the branch.
+# Nothing is published and the "latest" release is not touched: the files are attached to the run
+# (Artifacts, at the bottom of the run page) for 14 days.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to build: dev, or a pull request's branch"
+        required: true
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: ${{ inputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run the tests first
+        run: uv run --no-project --with ./server --with pytest python -m pytest tests -q
+
+      - name: Build the install files
+        run: |
+          ./scripts/build-extension.sh
+          ./scripts/build-plugin.sh
+
+      - name: Name them after the branch and commit
+        id: name
+        run: |
+          SAFE=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+          SHA=$(git rev-parse --short HEAD)
+          TAG="TEST-$SAFE-$SHA"
+          mv dist/architecture-apps.mcpb "dist/architecture-apps-$TAG.mcpb"
+          mv dist/architecture-apps.plugin "dist/architecture-apps-$TAG.plugin"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architecture-apps-${{ steps.name.outputs.tag }}
+          path: dist/architecture-apps-*
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: How to install
+        run: |
+          {
+            echo "## Test build: \`$BRANCH\` ($(git rev-parse --short HEAD))"
+            echo ""
+            echo "1. Download **architecture-apps-${{ steps.name.outputs.tag }}** under *Artifacts* below and unzip it."
+            echo "2. On the computer with your apps, double-click the \`.mcpb\` file. Claude installs it over your current version."
+            echo "3. Try it on a copy of a project."
+            echo ""
+            echo "To go back, install \`architecture-apps.mcpb\` from the *Latest build* release again."
+          } >> "$GITHUB_STEP_SUMMARY"

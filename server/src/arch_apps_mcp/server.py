@@ -14,7 +14,7 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, journal, launcher, office, revit, rhino
+from . import adobe, autocad, installer, journal, launcher, office, revit, rhino, versions
 from . import util
 from .util import BridgeError, guard, log
 
@@ -53,14 +53,17 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None):
     return register(fn) if fn is not None else register
 
 
-def _change(app: str, tool_name: str, what: str, run, undo: str = "manual", undo_hint: str = ""):
-    """Run one change inside the safety net: automatic backup first, journal entry after."""
+def _change(app: str, tool_name: str, what: str, run, undo: str = "manual", undo_hint: str = "",
+            label: str = ""):
+    """Run one change inside the safety net: backup (version 0) first; after it, a history
+    entry and a new version of the file."""
     pre = journal.before_change(app)
     if undo == "autocad-mark" and not autocad.set_undo_mark():
         undo = "manual"
     out = run()
-    entry = journal.record(pre, tool_name, what, undo, undo_hint)
-    note = journal.safety_note(pre, entry)
+    entry = journal.record(pre, tool_name, what, undo, undo_hint, label)
+    version = versions.safe_snapshot(app, pre.get("document"), label or entry["what"], entry["id"])
+    note = journal.safety_note(pre, entry, version)
     if isinstance(out, dict):
         return {**out, "safety": note}
     return {"result": out, "safety": note}
@@ -221,6 +224,52 @@ def undo_last_change(app: AppName | None = None, user_already_undid: bool = Fals
     return journal.undo(app or "", user_already_undid)
 
 
+# ---------------------------------------------------------------- versions
+def _document(file_path: str, app: str | None) -> str:
+    if file_path:
+        p = Path(file_path).expanduser()
+        if not p.is_file():
+            raise BridgeError(f"File not found: {p}")
+        return str(p)
+    if not app:
+        raise BridgeError("Say which file (file_path) or which app's open file (app).")
+    path, why = journal.document_path(app)
+    if not path:
+        raise BridgeError(f"No saved file is open in {journal.LABELS[app]}: {why}.")
+    return path
+
+
+@tool(read_only=True)
+def versions_list(file_path: str = "", app: AppName | None = None) -> dict:
+    """The versions kept of a file, newest first: number, time and what changed. A new version
+    is kept after every change Claude makes; version 0 is the file as the user saved it before
+    Claude's first change. Give file_path, or app for the file open in that app."""
+    return versions.listing(_document(file_path, app))
+
+
+@tool(title="Save a version now")
+def save_version(app: AppName, label: str) -> dict:
+    """Keep a version of the file open in app right now, with a name the user gives
+    ("before the client meeting"). Revit and Illustrator keep the saved file, so ask the user to
+    save first; the others keep what is open, saved or not."""
+    path, why = journal.document_path(app)
+    if not path:
+        raise BridgeError(f"No saved file is open in {journal.LABELS[app]}: {why}. Ask the user to save it once.")
+    out = versions.snapshot(app, path, label.strip() or "saved by the user")
+    log(app, "save_version", f"{path}: {label}")
+    return out
+
+
+@tool(title="Restore a version")
+def restore_version(version: int, file_path: str = "", app: AppName | None = None) -> dict:
+    """Bring back an earlier version as a NEW file next to the original (name_v0003.ext); the
+    original and its versions stay as they are. Tell the user which version (number, time, what
+    it was) first. Then offer to open it with open_app."""
+    out = versions.restore(_document(file_path, app), version)
+    log(app or "file", "restore_version", f"v{version} -> {out['restored_to']}")
+    return out
+
+
 # ---------------------------------------------------------------- AutoCAD
 @tool(read_only=True)
 def autocad_info() -> dict:
@@ -242,33 +291,38 @@ def autocad_entities(layer: str = "", limit: int = 20000) -> dict:
 
 
 @tool
-def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dict:
+def autocad_run_commands(commands: list[str], allow_delete: bool = False, label: str = "") -> dict:
     """Type command lines into AutoCAD exactly as a .scr script would, one string per line.
     A space or line end acts as Enter. Prefix commands with _ and . (e.g. "_.-LAYER _M A-WALL-EXT _C 7  ").
-    Windows only. Prefer autocad_run_lisp when you need a value back."""
+    Windows only. Prefer autocad_run_lisp when you need a value back.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     body = "\n".join(commands)
     guard("autocad", body, allow_delete)
     log("autocad", "run_commands", body)
     return _change("autocad", "autocad_run_commands", body, lambda: autocad.run_commands(commands),
-                   undo="autocad-mark")
+                   undo="autocad-mark", label=label)
 
 
 @tool
 def autocad_run_lisp(
-    code: str, allow_delete: bool = False, timeout_seconds: int = 60, only_reads: bool = False
+    code: str, allow_delete: bool = False, timeout_seconds: int = 60, only_reads: bool = False,
+    label: str = "",
 ) -> dict:
     """Run AutoLISP in the active drawing and return the value of the last form, plus a
     `changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.
     Mac: needs live mode (the user types CLAUDE once per drawing); plain AutoLISP only, no
     vla-/vlax-/vlr- functions. The user watches each change appear.
     only_reads=true when the code just reads (counts, names, sizes): then no backup and no
-    change-history entry. Leave it false for anything that changes the document."""
+    change-history entry. Leave it false for anything that changes the document.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp" + (" [read]" if only_reads else ""), code)
     if only_reads:
         return autocad.run_lisp(code, timeout_seconds)
     return _change("autocad", "autocad_run_lisp", code, lambda: autocad.run_lisp(code, timeout_seconds),
-                   undo="autocad-mark")
+                   undo="autocad-mark", label=label)
 
 
 @tool(read_only=True)
@@ -309,7 +363,8 @@ def rhino_layers() -> list[dict]:
 
 @tool
 def rhino_run_python(
-    code: str, allow_delete: bool = False, timeout_seconds: int = 120, only_reads: bool = False
+    code: str, allow_delete: bool = False, timeout_seconds: int = 120, only_reads: bool = False,
+    label: str = "",
 ) -> dict:
     """Run Python inside Rhino. Available names: Rhino, rs (rhinoscriptsyntax), sc (scriptcontext),
     doc, System, show. Assign the answer to a variable named `result`; print output is returned too.
@@ -317,22 +372,27 @@ def rhino_run_python(
     (show(0.4) also pauses briefly). Write Python 2.7-compatible code (no f-strings).
     The whole run is one Undo step.
     only_reads=true when the code just reads (counts, names, sizes): then no backup and no
-    change-history entry. Leave it false for anything that changes the document."""
+    change-history entry. Leave it false for anything that changes the document.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     guard("rhino", code, allow_delete)
     log("rhino", "run_python" + (" [read]" if only_reads else ""), code)
     if only_reads:
         return rhino.call("python", timeout=timeout_seconds, code=code)
     return _change("rhino", "rhino_run_python", code,
-                   lambda: rhino.call("python", timeout=timeout_seconds, code=code), undo="rhino-undo")
+                   lambda: rhino.call("python", timeout=timeout_seconds, code=code), undo="rhino-undo",
+                   label=label)
 
 
 @tool
-def rhino_run_command(command: str, allow_delete: bool = False) -> dict:
-    """Run a Rhino command line (macro), e.g. "_-Layer _New Walls _Enter". Returns the command history text."""
+def rhino_run_command(command: str, allow_delete: bool = False, label: str = "") -> dict:
+    """Run a Rhino command line (macro), e.g. "_-Layer _New Walls _Enter". Returns the command history text.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     guard("rhino", command, allow_delete)
     log("rhino", "run_command", command)
     return _change("rhino", "rhino_run_command", command,
-                   lambda: rhino.call("command", command=command), undo="rhino-undo")
+                   lambda: rhino.call("command", command=command), undo="rhino-undo", label=label)
 
 
 @tool(read_only=True)
@@ -367,26 +427,32 @@ def revit_query(category: str, parameters: list[str] | None = None, limit: int =
 
 
 @tool
-def revit_set_parameters(changes: list[dict], dry_run: bool = True) -> dict:
+def revit_set_parameters(changes: list[dict], dry_run: bool = True, label: str = "") -> dict:
     """Set parameter values in one undoable transaction.
     changes: [{"id": 12345, "parameter": "Fire Rating", "value": "60"}, ...].
     dry_run=true (default) only returns the preview (old -> new). Show the user the first 10
-    and the count, get a yes, then call again with dry_run=false."""
+    and the count, get a yes, then call again with dry_run=false.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     run = lambda: revit.call("set_parameters", {"changes": changes, "dry_run": dry_run})  # noqa: E731
     if dry_run:
         return run()
     guard("revit", "", False)
     log("revit", "set_parameters", repr(changes))
-    return _change("revit", "revit_set_parameters", f"set {len(changes)} parameter value(s)", run)
+    return _change("revit", "revit_set_parameters", f"set {len(changes)} parameter value(s)", run,
+                   label=label)
 
 
 @tool
 def revit_run_python(
-    code: str, transaction_name: str = "", allow_delete: bool = False, timeout_seconds: int = 180
+    code: str, transaction_name: str = "", allow_delete: bool = False, timeout_seconds: int = 180,
+    label: str = "",
 ) -> dict:
     """Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,
     DB (Autodesk.Revit.DB), UI, System. Assign the answer to `result`. Give transaction_name to
-    wrap the code in one transaction (rolled back on error); leave it empty for read-only code."""
+    wrap the code in one transaction (rolled back on error); leave it empty for read-only code.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     guard("revit", code, allow_delete, writes=bool(transaction_name))
     log("revit", f"run_python [{transaction_name or 'read'}]", code)
     run = lambda: revit.call(  # noqa: E731
@@ -395,7 +461,8 @@ def revit_run_python(
     if not transaction_name:
         return run()
     return _change("revit", "revit_run_python", f"[{transaction_name}] {code}", run,
-                   undo_hint=f"In Revit press Ctrl+Z once to undo '{transaction_name}'.")
+                   undo_hint=f"In Revit press Ctrl+Z once to undo '{transaction_name}'.",
+                   label=label or transaction_name)
 
 
 @tool(read_only=True)
@@ -417,18 +484,21 @@ def adobe_info(app: AdobeApp) -> dict:
 @tool
 def adobe_run_script(
     app: AdobeApp, code: str, allow_delete: bool = False, timeout_seconds: int = 120,
-    only_reads: bool = False,
+    only_reads: bool = False, label: str = "",
 ) -> dict:
     """Run ExtendScript (ES3 JavaScript) in Illustrator, InDesign or Photoshop.
     The code is the body of a function: use `return value;` to send a result back
     (plain objects, arrays, strings and numbers). No alert()/confirm() dialogs: they block the app.
     only_reads=true when the code just reads (counts, names, sizes): then no backup and no
-    change-history entry. Leave it false for anything that changes the document."""
+    change-history entry. Leave it false for anything that changes the document.
+    label: a few words saying what the change does, in the user's language ("added the
+    standard layers"); it names the new version of the file and the history entry."""
     guard("adobe", code, allow_delete)
     log(app, "run_script" + (" [read]" if only_reads else ""), code)
     if only_reads:
         return {"result": adobe.run_jsx(app, code, timeout_seconds)}
-    return _change(app, "adobe_run_script", code, lambda: {"result": adobe.run_jsx(app, code, timeout_seconds)})
+    return _change(app, "adobe_run_script", code, lambda: {"result": adobe.run_jsx(app, code, timeout_seconds)},
+                   label=label)
 
 
 @tool(read_only=True)

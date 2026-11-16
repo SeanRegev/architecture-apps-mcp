@@ -5,7 +5,7 @@
   "display_name": "Architecture Apps",
   "version": "0.7.3",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
-  "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. It follows your office's standards (layers, scales, fonts), backs up your file before its first change, keeps a history of every change, and can undo. Deleting anything needs your yes.",
+  "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. It follows your office's standards (layers, scales, fonts), backs up your file before its first change, keeps a version of the file after every change (go back to any step), and can undo. Deleting anything needs your yes.",
   "author": {
     "name": "Sean Regev"
   },
@@ -30,7 +30,8 @@
         "ARCH_APPS_READ_ONLY": "${user_config.read_only}",
         "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}",
         "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}",
-        "ARCH_APPS_AUTO_BACKUP": "${user_config.auto_backup}"
+        "ARCH_APPS_AUTO_BACKUP": "${user_config.auto_backup}",
+        "ARCH_APPS_VERSIONS": "${user_config.keep_versions}"
       }
     }
   },
@@ -74,6 +75,18 @@
     {
       "name": "undo_last_change",
       "description": "Undo Claude's most recent change (in one app, or the latest overall). Rhino and AutoCAD on"
+    },
+    {
+      "name": "versions_list",
+      "description": "The versions kept of a file, newest first: number, time and what changed. A new version"
+    },
+    {
+      "name": "save_version",
+      "description": "Keep a version of the file open in app right now, with a name the user gives"
+    },
+    {
+      "name": "restore_version",
+      "description": "Bring back an earlier version as a NEW file next to the original (name_v0003.ext); the"
     },
     {
       "name": "autocad_info",
@@ -208,6 +221,13 @@
       "type": "boolean",
       "title": "Back up before changes",
       "description": "Before Claude's first change to a saved file, a copy is kept next to it (name_backup-date.ext).",
+      "default": true,
+      "required": false
+    },
+    "keep_versions": {
+      "type": "boolean",
+      "title": "Keep versions",
+      "description": "After every change Claude makes, a version of the file is kept in a .archapps-versions folder next to it, so you can go back to any step.",
       "default": true,
       "required": false
     },

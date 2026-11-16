@@ -117,6 +117,14 @@ def test_backup_once_per_file(open_doc):
     assert first["backup_note"] == "new backup made before this change"
     second = journal.before_change("rhino")
     assert second["backup"] == first["backup"] and "first change" in second["backup_note"]
+    assert first["backup"].endswith(".3dm") and ".archapps-versions" in first["backup"]  # version 0
+    assert len(list(doc.parent.glob("house_backup-*.3dm"))) == 0
+
+
+def test_backup_without_versions_is_a_copy_next_to_the_file(open_doc, monkeypatch):
+    doc, _ = open_doc
+    monkeypatch.setenv("ARCH_APPS_VERSIONS", "0")
+    journal.before_change("rhino")
     assert len(list(doc.parent.glob("house_backup-*.3dm"))) == 1
 
 
@@ -184,7 +192,8 @@ def test_undo_manual_apps_and_old_sessions(open_doc, monkeypatch):
     old = journal.record(journal.before_change("rhino"), "rhino_run_python", "old", "rhino-undo")
     journal._SESSION_IDS.discard(old["id"])
     out = journal.undo("rhino")
-    assert out["status"] == "can't be undone automatically" and out["backup"] and "backup" in out["how"].lower()
+    assert out["status"] == "can't be undone automatically" and out["backup"] and out["backup"] in out["how"]
+    assert "restore_version" in out["how"]
 
 
 def test_undo_blocked_in_read_only_mode(open_doc, monkeypatch):

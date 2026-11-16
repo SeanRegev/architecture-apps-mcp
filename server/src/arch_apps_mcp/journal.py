@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from . import util
+from . import util, versions
 from .util import BridgeError
 
 ADOBE = ("illustrator", "indesign", "photoshop")
@@ -92,7 +92,10 @@ def before_change(app: str) -> dict:
         pre["backup_note"] = "backed up before the first change in this session"
         return pre
     try:
-        pre["backup"] = util.backup_file(path)["backup"]
+        if versions.enabled():  # version 0 in the versions folder is the backup
+            pre["backup"] = versions.ensure_original(path)
+        else:
+            pre["backup"] = util.backup_file(path)["backup"]
         _BACKED_UP[path] = pre["backup"]
         pre["backup_note"] = "new backup made before this change"
     except Exception as e:
@@ -115,7 +118,7 @@ def _append(entry: dict) -> None:
         pass
 
 
-def record(pre: dict, tool: str, what: str, undo: str, undo_hint: str = "") -> dict:
+def record(pre: dict, tool: str, what: str, undo: str, undo_hint: str = "", label: str = "") -> dict:
     """Write one change to the journal. undo: 'autocad-mark', 'rhino-undo' or 'manual'."""
     entry = {
         "id": uuid.uuid4().hex[:8],
@@ -126,6 +129,7 @@ def record(pre: dict, tool: str, what: str, undo: str, undo_hint: str = "") -> d
         "document": pre.get("document"),
         "backup": pre.get("backup"),
         "what": _summary(what),
+        "label": (label or "").strip()[:200],
         "undo": undo,
         "undo_hint": undo_hint,
     }
@@ -134,8 +138,11 @@ def record(pre: dict, tool: str, what: str, undo: str, undo_hint: str = "") -> d
     return entry
 
 
-def safety_note(pre: dict, entry: dict) -> dict:
-    return {"change_id": entry["id"], "backup": pre.get("backup"), "backup_note": pre.get("backup_note")}
+def safety_note(pre: dict, entry: dict, version: dict | None = None) -> dict:
+    note = {"change_id": entry["id"], "backup": pre.get("backup"), "backup_note": pre.get("backup_note")}
+    if version is not None:
+        note["version"] = {k: version[k] for k in ("n", "status", "note") if k in version}
+    return note
 
 
 # ------------------------------------------------------------------ reading the journal
@@ -182,6 +189,13 @@ def manual_hint(app: str) -> str:
     return f"In {label} press Ctrl/Cmd+Z; a script can take several undo steps, so check the result."
 
 
+def _versions_hint(entry: dict) -> str:
+    if entry.get("document") and versions.load_index(entry["document"]):
+        return (" Or go back to an earlier version of the file: versions_list shows them and "
+                "restore_version opens one as a new file.")
+    return ""
+
+
 def _mark_undone(entry: dict, how: str) -> None:
     _append({"id": uuid.uuid4().hex[:8], "time": _dt.datetime.now().isoformat(timespec="seconds"),
              "type": "undo", "of": entry["id"], "app": entry["app"], "how": how})
@@ -216,6 +230,7 @@ def undo(app: str = "", user_already_undid: bool = False) -> dict:
         out["how"] = entry.get("undo_hint") or manual_hint(a)
         if entry.get("backup"):
             out["how"] += f" The file as it was before Claude's first change is saved as {entry['backup']}."
+        out["how"] += _versions_hint(entry)
         out["then"] = "After the user has undone it, call again with user_already_undid=true."
         return out
     _mark_undone(entry, "undone")

@@ -248,7 +248,11 @@ def test_revit_tools(apps):
 def test_adobe_tools(apps):
     calls, _ = apps
     assert server.adobe_info("illustrator") == {"name": "board.ai"}
-    assert server.adobe_run_script("indesign", "return 7;") == {"result": 7}
+    out = server.adobe_run_script("indesign", "return 7;")
+    assert out["result"] == 7
+    # A change to an unsaved document: recorded in the history, nothing to back up yet.
+    assert out["safety"]["change_id"] and out["safety"]["backup"] is None
+    assert "hasn't been saved" in out["safety"]["backup_note"]
     assert server.adobe_capture("illustrator", "Artboard 1").data == b"PNG-adobe"
     assert server.adobe_open("photoshop", "/x/site.psd") == {"opened": "board.ai"}
     log = activity()

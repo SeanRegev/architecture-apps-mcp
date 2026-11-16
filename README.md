@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-28-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-33-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -85,6 +85,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
+| **Back up before changes** | On by default. Before Claude's first change to a saved file, a copy is kept next to it. |
 | **AutoCAD for Mac: end live mode after** | Seconds without work before AutoCAD is given back to you automatically (default 90). |
 
 <details>
@@ -175,7 +176,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-28 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+33 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -184,7 +185,16 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `open_app` | Open an app, optionally with a file, and wait until it's connected |
 | `app_guide` | The built-in know-how for one app (patterns, units, Hebrew, traps) |
 | `install_addons` | Install or repair the Rhino and Revit add-ons (also runs by itself) |
-| `backup_file` | Timestamped copy of a file, next to the original |
+| `backup_file` | Timestamped copy of a file, next to the original (changes back up the open file by themselves) |
+
+### Office memory and change history
+| Tool | What it does |
+|---|---|
+| `office_standards` | The office's standards: units, scale and sheet, layers, fonts, Hebrew rules, title block, notes |
+| `office_update` | Save a standard the user states, for the whole office or one project |
+| `office_remember` | Keep a short rule the office wants followed every time |
+| `recent_changes` | What Claude changed lately, with the backup made before each change |
+| `undo_last_change` | Undo Claude's last change (Rhino and AutoCAD for Windows directly; the others say which key to press) |
 
 ### AutoCAD
 | Tool | What it does |
@@ -227,7 +237,16 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ### Built-in know-how
 
-The connection carries its own instructions, so Claude always works the same way: read first, say what will change, back up, make the change, look at a picture, report. It includes the studio's drawing standards (1 unit = 1 cm, layer names, wall fills, Hebrew text handling) and a tested guide per app, which Claude reads with `app_guide` before its first script.
+The connection carries its own instructions, so Claude always works the same way: read the office standards, read the file, say what will change, make the change (backed up automatically), look at a picture, report. It comes with a tested guide per app, which Claude reads with `app_guide` before its first script.
+
+### Office memory
+
+Claude reads your office's standards before every task: 1 unit = 1 cm, print scale and sheet, layer names and colours, wall, door, window and dimension rules, fonts, Hebrew text handling and title block. It starts from built-in defaults. When you tell Claude how your office works ("we print at 1:50", "remember: title block bottom right"), it offers to save that, and follows it from then on.
+
+| Where | What |
+|---|---|
+| `ArchApps/office/standards.json` | Your office's settings on this computer (only what differs from the defaults). Earlier versions are kept in `ArchApps/office/history/`. |
+| `archapps-standards.json` | Standards for one project. Put it in the project folder (or a parent folder) and it applies to every file inside. |
 
 ---|---|
 | `architecture-apps` | How Claude works in each app: read first, preview, back up, verify. Includes the studio's drawing standards (1 unit = 1 cm, layer names, wall fills, Hebrew text handling) and tested patterns per app. |
@@ -243,8 +262,9 @@ The connection carries its own instructions, so Claude always works the same way
 | 💬 **Says what will change** | One line before any change; a preview (first 10 + count) before batch changes. |
 | 🚫 **Deletes are blocked** | Scripts that look like they delete, purge or close without saving are refused until you say yes. |
 | 🖼️ **Checks its work** | After each change Claude takes a picture and reads a summary of what was added, changed or removed. |
-| 💾 **Backups** | A timestamped copy before the first change to a saved file. |
-| ↩️ **Undo** | Rhino and Revit changes are a single Undo step. |
+| 💾 **Backups** | Automatic: a timestamped copy before Claude's first change to each saved file (switch off in the settings). |
+| ↩️ **Undo** | Ask Claude to undo its last change. Rhino and AutoCAD for Windows are undone directly; Revit, Adobe and AutoCAD for Mac changes are one Ctrl/Cmd+Z, and Claude tells you which. |
+| 🗂️ **Change history** | Every change is listed in `ArchApps/logs/changes.jsonl` with its file and backup; ask Claude "what did you change?". |
 | 📝 **Activity log** | Everything run is written to `ArchApps/logs/activity.log`. |
 | 🔒 **Local only** | Rhino and Revit listen on this computer only (`127.0.0.1`). |
 | 🔍 **Look-only mode** | Set `ARCH_APPS_READ_ONLY=1` to switch off all changes. |
@@ -307,7 +327,10 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 28 tools
+    server.py          the 33 tools
+    office.py          office memory: standards in force (defaults + office + project)
+    office_default.json  the built-in default standards
+    journal.py         safety net: automatic backups, change history, undo
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start

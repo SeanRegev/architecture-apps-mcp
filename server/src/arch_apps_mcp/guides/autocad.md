@@ -32,7 +32,8 @@ out
 ## Changing
 
 ```lisp
-; make the standard layers (name, ACI colour)
+; make the standard layers (name, ACI colour). These are the defaults: use the names and
+; colours from office_standards when the office has its own.
 (foreach l '(("A-WALL-EXT" 7) ("A-WALL-INT" 8) ("A-DOOR" 6) ("A-DOOR-FRAME" 6)
              ("A-WINDOW" 5) ("A-STAIR" 3) ("A-FURN" 30) ("A-TEXT" 2) ("A-DIM" 1))
   (command "_.-LAYER" "_M" (car l) "_C" (cadr l) (car l) ""))

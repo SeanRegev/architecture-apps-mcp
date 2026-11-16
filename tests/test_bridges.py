@@ -569,7 +569,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 28 and "autocad_end_live" in tools and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
+    assert len(tools) == 33 and "autocad_end_live" in tools and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text
@@ -662,7 +662,8 @@ def test_guides_and_instructions():
     import asyncio
     from arch_apps_mcp import server
     text = server.mcp.instructions
-    for must in ("apps_status", "open_app", "allow_delete", "capture", "A-WALL-EXT", "Hebrew", "app_guide"):
+    for must in ("apps_status", "open_app", "allow_delete", "capture", "A-WALL-EXT", "Hebrew", "app_guide",
+                 "office_standards", "undo_last_change", "only_reads"):
         assert must in text, must
     for topic in ("autocad", "rhino", "revit", "adobe", "setup"):
         assert len(server.app_guide(topic)) > 500

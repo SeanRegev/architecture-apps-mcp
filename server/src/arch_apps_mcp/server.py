@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import time
 from pathlib import Path
 from typing import Literal
@@ -14,7 +15,7 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, journal, launcher, office, revit, rhino, versions
+from . import adobe, autocad, compare, installer, journal, launcher, office, revit, rhino, versions
 from . import util
 from .util import BridgeError, guard, log
 
@@ -258,6 +259,18 @@ def save_version(app: AppName, label: str) -> dict:
     out = versions.snapshot(app, path, label.strip() or "saved by the user")
     log(app, "save_version", f"{path}: {label}")
     return out
+
+
+@tool(read_only=True, title="Compare two versions")
+def compare_versions(older: int, newer: int = -1, file_path: str = "", app: AppName | None = None) -> list:
+    """What changed between two versions of a file: the differences in words (objects added or
+    removed per layer and type, layers, pages, element counts) and one picture with the older
+    version, the newer one, and the changes in red. newer=-1 means the latest version. The
+    picture is also saved in the versions folder so the user can open it. Describe the main
+    changes in a few plain sentences; the red panel is only reliable when the view didn't move."""
+    out, img = compare.compare(_document(file_path, app), older, None if newer < 0 else newer)
+    text = json.dumps(out, ensure_ascii=False, indent=1)
+    return [text, Image(data=img, format="png")] if img else [text]
 
 
 @tool(title="Restore a version")

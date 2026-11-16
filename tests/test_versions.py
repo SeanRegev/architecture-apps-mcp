@@ -21,6 +21,18 @@ def isolated(tmp_path, monkeypatch):
     journal._SESSION_IDS.clear()
 
 
+def _png(walls: int, size=(400, 250)) -> bytes:
+    import io
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(im)
+    for i in range(walls % 6):
+        d.rectangle([20 + i * 40, 40, 40 + i * 40, 200], fill="black")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
 @pytest.fixture
 def model(tmp_path, monkeypatch):
     """A saved Rhino model whose 'open state' the fake Rhino writes into each snapshot."""
@@ -33,6 +45,9 @@ def model(tmp_path, monkeypatch):
     def fake_snapshot(path):
         Path(path).write_bytes(state["content"])
     monkeypatch.setitem(versions.SNAPSHOTTERS, "rhino", fake_snapshot)
+    from arch_apps_mcp import compare
+    monkeypatch.setitem(compare.SUMMARIZERS, "rhino", lambda: {"total": len(state["content"])})
+    monkeypatch.setitem(compare.PICTURERS, "rhino", lambda: _png(len(state["content"])))
     for app in journal.PATH_GETTERS:
         monkeypatch.setitem(journal.PATH_GETTERS, app, lambda app=app: str(doc) if app == "rhino" else "")
     return doc, state
@@ -117,7 +132,7 @@ def test_change_tool_keeps_a_version_with_the_label(model, monkeypatch):
     doc, state = model
     monkeypatch.setattr(rhino, "call", lambda op, timeout=120, **kw: state.update(content=b"layers") or {"result": None})
     out = server.rhino_run_python("rs.AddLayer('A-WALL-EXT')", label="הוספתי שכבות")
-    assert out["safety"]["version"] == {"n": 1, "status": "saved"}
+    assert out["safety"]["version"] == {"n": 1, "status": "saved"}  # with summary and picture
     assert ".archapps-versions" in out["safety"]["backup"]  # version 0 is the backup
     assert journal.recent()[0]["label"] == "הוספתי שכבות"
     assert server.versions_list(app="rhino")["versions"][0]["label"] == "הוספתי שכבות"
@@ -154,3 +169,87 @@ def test_snapshot_scripts_reach_the_apps(tmp_path, monkeypatch):
     assert sent["autocad"].startswith('(command "_.-WBLOCK" "') and sent["autocad"].count('"*"') == 1
     assert "\\" not in sent["autocad"]
     assert "saveACopy" in sent["indesign"] and "saveAs" in sent["photoshop"] and ", true," in sent["photoshop"]
+
+
+# ------------------------------------------------------------ comparing versions
+def test_each_version_keeps_a_summary_and_a_picture(model):
+    doc, state = model
+    journal.before_change("rhino")  # version 0, described before the change
+    state["content"] = b"with walls"
+    versions.snapshot("rhino", str(doc), "drew walls")
+    items = versions.load_index(str(doc))
+    folder = versions.folder_for(str(doc))
+    assert [i["summary"]["total"] for i in items] == [len(b"saved by the user"), len(b"with walls")]
+    assert [i["picture"] for i in items] == ["v0000.png", "v0001.png"]
+    assert all((folder / i["picture"]).is_file() for i in items)
+    assert versions.listing(str(doc))["versions"][0]["has_picture"] is True
+
+
+def test_compare_in_words_and_picture(model):
+    from arch_apps_mcp import compare
+    doc, state = model
+    journal.before_change("rhino")
+    state["content"] = b"abc"
+    versions.snapshot("rhino", str(doc), "first")
+    state["content"] = b"abcd"
+    versions.snapshot("rhino", str(doc), "second")
+    out, img = compare.compare(str(doc), 0)  # against the latest
+    assert out["older"]["n"] == 0 and out["newer"]["n"] == 2 and out["between"] == [{"n": 1, "label": "first"}]
+    assert out["differences"] == [f"total: {len(b'saved by the user')} → 4 (-{len(b'saved by the user') - 4})"]
+    assert img[:8] == b"\x89PNG\r\n\x1a\n" and Path(out["picture"]).is_file()
+    assert out["changed_area"].endswith("% of the picture")
+    out2, _ = compare.compare(str(doc), 2, 1)  # order doesn't matter
+    assert (out2["older"]["n"], out2["newer"]["n"]) == (1, 2)
+    with pytest.raises(BridgeError, match="no version 7"):
+        compare.compare(str(doc), 7)
+    with pytest.raises(BridgeError, match="two different"):
+        compare.compare(str(doc), 2, 2)
+
+
+def test_compare_without_pictures_or_summaries(model, monkeypatch):
+    from arch_apps_mcp import compare
+    doc, state = model
+    monkeypatch.setenv("ARCH_APPS_VERSION_PICTURES", "0")
+    monkeypatch.setitem(compare.SUMMARIZERS, "rhino", lambda: (_ for _ in ()).throw(BridgeError("busy")))
+    state["content"] = b"1"
+    out = versions.snapshot("rhino", str(doc), "one")
+    assert out["status"] == "saved" and "no content summary" in out["note"]
+    state["content"] = b"2"
+    versions.snapshot("rhino", str(doc), "two")
+    res, img = compare.compare(str(doc), 1, 2)
+    assert img is None and "not available" in res["picture"] and "note" in res
+
+
+def test_diff_in_plain_words():
+    from arch_apps_mcp.compare import diff
+    a = {"total": 10, "by_layer": {"A-WALL-EXT": 4, "A-DOOR": 2}, "layers": ["0", "A-WALL-EXT", "A-DOOR"],
+         "by_category": {"Doors": 5}, "pages": 2}
+    b = {"total": 13, "by_layer": {"A-WALL-EXT": 6, "A-TEXT": 1}, "layers": ["0", "A-WALL-EXT", "A-TEXT"],
+         "by_category": {"Doors": 5}, "pages": 3}
+    lines = diff(a, b)
+    assert lines[0] == "total: 10 → 13 (+3)"
+    assert "by layer · A-WALL-EXT: 4 → 6 (+2)" in lines and "by layer · A-DOOR: 2 → 0 (-2)" in lines
+    assert "layers added: A-TEXT" in lines and "layers removed: A-DOOR" in lines and "pages: 2 → 3 (+1)" in lines
+    assert not any("Doors" in l for l in lines)
+    assert diff(a, None) == [] and diff(a, a) == []
+
+
+def test_side_by_side_marks_changes_only_when_framed_alike():
+    from arch_apps_mcp.compare import side_by_side
+    _, share = side_by_side(_png(2), _png(4), "v1", "v2")
+    assert 0 < share < 0.5
+    _, share = side_by_side(_png(2), _png(4, size=(300, 300)), "v1", "v2")
+    assert share is None
+
+
+def test_compare_tool_returns_words_and_picture(model):
+    import asyncio
+    from arch_apps_mcp import server
+    doc, state = model
+    journal.before_change("rhino")
+    state["content"] = b"new state"
+    versions.snapshot("rhino", str(doc), "changed")
+    res = asyncio.run(server.mcp.call_tool("compare_versions", {"older": 0, "app": "rhino"}))
+    content = res.content if hasattr(res, "content") else res[0]
+    assert [c.type for c in content] == ["text", "image"]
+    assert '"newer"' in content[0].text

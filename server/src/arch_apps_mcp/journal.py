@@ -93,7 +93,7 @@ def before_change(app: str) -> dict:
         return pre
     try:
         if versions.enabled():  # version 0 in the versions folder is the backup
-            pre["backup"] = versions.ensure_original(path)
+            pre["backup"] = versions.ensure_original(path, app)
         else:
             pre["backup"] = util.backup_file(path)["backup"]
         _BACKED_UP[path] = pre["backup"]

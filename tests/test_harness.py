@@ -165,7 +165,7 @@ def test_undo_rhino_directly(open_doc, monkeypatch):
     second = journal.record(journal.before_change("rhino"), "rhino_run_python", "two", "rhino-undo")
     out = journal.undo("rhino")
     assert out["status"] == "undone in Rhino" and out["change"]["id"] == second["id"]
-    assert sent == [("command", {"command": "_Undo"})]
+    assert [x for x in sent if x[0] == "command"] == [("command", {"command": "_Undo"})]
     assert journal.undo()["change"]["id"] == first["id"]
     assert [i["undone"] for i in journal.recent()] == [True, True]
     with pytest.raises(BridgeError, match="no change"):

@@ -31,7 +31,8 @@
         "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}",
         "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}",
         "ARCH_APPS_AUTO_BACKUP": "${user_config.auto_backup}",
-        "ARCH_APPS_VERSIONS": "${user_config.keep_versions}"
+        "ARCH_APPS_VERSIONS": "${user_config.keep_versions}",
+        "ARCH_APPS_VERSION_PICTURES": "${user_config.version_pictures}"
       }
     }
   },
@@ -83,6 +84,10 @@
     {
       "name": "save_version",
       "description": "Keep a version of the file open in app right now, with a name the user gives"
+    },
+    {
+      "name": "compare_versions",
+      "description": "What changed between two versions of a file: the differences in words (objects added or"
     },
     {
       "name": "restore_version",
@@ -228,6 +233,13 @@
       "type": "boolean",
       "title": "Keep versions",
       "description": "After every change Claude makes, a version of the file is kept in a .archapps-versions folder next to it, so you can go back to any step.",
+      "default": true,
+      "required": false
+    },
+    "version_pictures": {
+      "type": "boolean",
+      "title": "Pictures with versions",
+      "description": "Keep a picture of the screen with each version, so Claude can show you what changed between versions. Switch off to make changes a little faster.",
       "default": true,
       "required": false
     },

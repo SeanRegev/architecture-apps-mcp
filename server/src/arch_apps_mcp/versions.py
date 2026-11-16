@@ -113,15 +113,38 @@ def _prune(document: str, items: list[dict]) -> None:
         if victim is None:
             break
         items.remove(victim)
-        try:
-            (folder_for(document) / victim["file"]).unlink()
-        except OSError:
-            pass
+        for name in (victim["file"], victim.get("picture")):
+            if name:
+                try:
+                    (folder_for(document) / name).unlink()
+                except OSError:
+                    pass
 
 
 # ------------------------------------------------------------------ taking snapshots
-def ensure_original(document: str) -> str:
-    """Version 0: the saved file as it was before Claude's first change. Returns its path."""
+def _attach(document: str, n: int, app: str) -> list[str]:
+    """Store a content summary and a picture of what is open now with version n."""
+    from . import compare
+    if not app:
+        return []
+    summary, picture, notes = compare.describe_open_document(app)
+    items = load_index(document)
+    entry = next((i for i in items if i["n"] == n), None)
+    if entry is None:
+        return notes
+    if summary is not None:
+        entry["summary"] = summary
+    if picture:
+        name = f"v{n:04d}.png"
+        (folder_for(document) / name).write_bytes(picture)
+        entry["picture"] = name
+    _save_index(document, items)
+    return notes
+
+
+def ensure_original(document: str, app: str = "") -> str:
+    """Version 0: the saved file as it was before Claude's first change. Returns its path.
+    With app, also keeps a summary and a picture of what is open now (before the change)."""
     items = load_index(document)
     first = next((i for i in items if i["n"] == 0), None)
     folder = folder_for(document)
@@ -138,6 +161,7 @@ def ensure_original(document: str) -> str:
         "size_bytes": dst.stat().st_size, "sha1": _sha1(dst),
     }
     _save_index(document, [entry] + [i for i in items if i["n"] != 0])
+    _attach(document, 0, app)
     return str(dst)
 
 
@@ -207,14 +231,22 @@ def snapshot(app: str, document: str, label: str, change_id: str | None = None) 
             if not cands:
                 raise BridgeError(f"The app didn't write the version file {target.name}.")
             target = cands[-1]
-        return _add(document, n, target, label, app, "open document", change_id)
+        return _with_extras(document, app, _add(document, n, target, label, app, "open document", change_id))
     n, name = _new_name(items, Path(document).suffix)
     target = folder / name
     shutil.copy2(Path(document).expanduser(), target)
-    out = _add(document, n, target, label, app, "saved file", change_id)
+    out = _with_extras(document, app, _add(document, n, target, label, app, "saved file", change_id))
     if out["status"] == "unchanged since this version":
         out["note"] = (f"{app.capitalize()} keeps versions of the saved file: save the file in the app, "
                        "then a new version can be kept.")
+    return out
+
+
+def _with_extras(document: str, app: str, out: dict) -> dict:
+    if out.get("status") == "saved":
+        notes = _attach(document, out["n"], app)
+        if notes:
+            out["note"] = "; ".join(notes)
     return out
 
 
@@ -238,7 +270,7 @@ def listing(document: str) -> dict:
         "versions_folder": str(folder),
         "versions": [
             {k: i.get(k) for k in ("n", "time", "label", "app", "kind", "size_bytes")}
-            | {"available": (folder / i["file"]).is_file()}
+            | {"available": (folder / i["file"]).is_file(), "has_picture": bool(i.get("picture"))}
             for i in reversed(items)
         ],
     }

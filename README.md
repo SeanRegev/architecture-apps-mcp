@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-36-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-37-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -87,6 +87,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 | **Look only** | Claude can read your files but never change them. |
 | **Back up before changes** | On by default. Before Claude's first change to a saved file, a copy is kept. |
 | **Keep versions** | On by default. A version of the file after every change, in `.archapps-versions/` next to it (the newest 50, plus the original). |
+| **Pictures with versions** | On by default. A picture of the screen with each version, for comparing versions. Switch off to make changes a little faster. |
 | **AutoCAD for Mac: end live mode after** | Seconds without work before AutoCAD is given back to you automatically (default 90). |
 
 <details>
@@ -177,7 +178,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-36 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+37 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -199,6 +200,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `versions_list` | Every version kept of a file: number, time and what changed |
 | `save_version` | Keep a version now, with a name ("before the client meeting") |
 | `restore_version` | Bring back an earlier version as a new file next to the original |
+| `compare_versions` | What changed between two versions: in words, and one picture with the changes in red |
 
 ### AutoCAD
 | Tool | What it does |
@@ -266,7 +268,7 @@ Claude reads your office's standards before every task: 1 unit = 1 cm, print sca
 | 💬 **Says what will change** | One line before any change; a preview (first 10 + count) before batch changes. |
 | 🚫 **Deletes are blocked** | Scripts that look like they delete, purge or close without saving are refused until you say yes. |
 | 🖼️ **Checks its work** | After each change Claude takes a picture and reads a summary of what was added, changed or removed. |
-| 🕓 **Versions** | Like commits in git: after every change, a version of the file is kept next to it in `.archapps-versions/`, named by what changed. Ask for the versions and go back to any of them; it comes back as a new file, nothing is overwritten. |
+| 🕓 **Versions** | Like commits in git: after every change, a version of the file is kept next to it in `.archapps-versions/`, named by what changed. Ask for the versions and go back to any of them; it comes back as a new file, nothing is overwritten. Ask "what changed since v2?" for a comparison picture. |
 | 💾 **Backups** | Automatic: before Claude's first change to a saved file, the file as you saved it is kept (as version 0, or a `_backup` copy when versions are off). |
 | ↩️ **Undo** | Ask Claude to undo its last change. Rhino and AutoCAD for Windows are undone directly; Revit, Adobe and AutoCAD for Mac changes are one Ctrl/Cmd+Z, and Claude tells you which. |
 | 🗂️ **Change history** | Every change is listed in `ArchApps/logs/changes.jsonl` with its file and backup; ask Claude "what did you change?". |
@@ -337,6 +339,7 @@ server/                the MCP server (Python)
     office_default.json  the built-in default standards
     journal.py         safety net: automatic backups, change history, undo
     versions.py        versions of a file after every change (snapshots, list, restore)
+    compare.py         what's in each version (summary + picture) and what changed between two
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start

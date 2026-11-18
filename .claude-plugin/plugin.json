@@ -1,6 +1,6 @@
 {
   "name": "architecture-apps",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Connects Claude to the architecture apps open on your computer: AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop.",
   "author": { "name": "Sean Regev" },
   "repository": "https://github.com/SeanRegev/architecture-apps-mcp",

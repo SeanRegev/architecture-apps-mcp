@@ -5,7 +5,7 @@
   "display_name": "Architecture Apps",
   "version": "0.7.4",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
-  "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
+  "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. It follows your office's standards (layers, scales, fonts), backs up your file before its first change, keeps a history of every change, and can undo. Deleting anything needs your yes.",
   "author": {
     "name": "Sean Regev"
   },
@@ -30,7 +30,8 @@
         "ARCH_APPS_READ_ONLY": "${user_config.read_only}",
         "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}",
         "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}",
-        "ARCH_APPS_GLOW": "${user_config.autocad_glow}"
+        "ARCH_APPS_GLOW": "${user_config.autocad_glow}",
+        "ARCH_APPS_AUTO_BACKUP": "${user_config.auto_backup}"
       }
     }
   },
@@ -54,6 +55,26 @@
     {
       "name": "backup_file",
       "description": "Copy a saved file next to itself with a timestamp (name_backup-YYYYMMDD-HHMMSS.ext)."
+    },
+    {
+      "name": "office_standards",
+      "description": "The office's drawing standards: units, print scale and sheet, layer names and colours,"
+    },
+    {
+      "name": "office_update",
+      "description": "Save a change to the standards when the user states one (\"we print at 1:50\", \"our text"
+    },
+    {
+      "name": "office_remember",
+      "description": "Keep one short line the office wants followed every time, such as \"title block always"
+    },
+    {
+      "name": "recent_changes",
+      "description": "What Claude changed lately, newest first: time, app, file, what was run, the backup made"
+    },
+    {
+      "name": "undo_last_change",
+      "description": "Undo Claude's most recent change (in one app, or the latest overall). Rhino and AutoCAD on"
     },
     {
       "name": "autocad_info",
@@ -186,6 +207,13 @@
       "title": "Look only",
       "description": "Claude can read your files but never change them.",
       "default": false,
+      "required": false
+    },
+    "auto_backup": {
+      "type": "boolean",
+      "title": "Back up before changes",
+      "description": "Before Claude's first change to a saved file, a copy is kept next to it (name_backup-date.ext).",
+      "default": true,
       "required": false
     },
     "autocad_idle_seconds": {

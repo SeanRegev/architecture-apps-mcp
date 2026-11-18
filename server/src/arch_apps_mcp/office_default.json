@@ -1,0 +1,51 @@
+{
+  "office": {
+    "name": "",
+    "language": "he",
+    "country": "IL"
+  },
+  "units": {
+    "drawing_unit": "cm",
+    "draw_at_real_size": true
+  },
+  "print": {
+    "default_scale": "1:100",
+    "sheet": "A3",
+    "orientation": "landscape",
+    "exports_next_to_source": true
+  },
+  "layers": [
+    {"name": "A-WALL-EXT", "color": 7, "use": "exterior walls, solid black fill"},
+    {"name": "A-WALL-INT", "color": 8, "use": "interior walls, ANSI31 hatch"},
+    {"name": "A-DOOR", "color": 6, "use": "door leaf and swing arc"},
+    {"name": "A-DOOR-FRAME", "color": 6, "use": "door frames"},
+    {"name": "A-WINDOW", "color": 5, "use": "windows with glass lines"},
+    {"name": "A-STAIR", "color": 3, "use": "stairs"},
+    {"name": "A-FURN", "color": 30, "use": "furniture"},
+    {"name": "A-TEXT", "color": 2, "use": "text and labels"},
+    {"name": "A-DIM", "color": 1, "use": "dimensions (lines + ticks + text)"}
+  ],
+  "drawing": {
+    "exterior_walls": "solid black fill",
+    "interior_walls": "ANSI31 hatch",
+    "doors": "frame, leaf and swing arc filling the opening exactly",
+    "windows": "glass lines",
+    "dimensions": "no DIMENSION objects in delivered drawings: draw lines + ticks + text"
+  },
+  "text": {
+    "autocad_font": "Arial",
+    "hebrew_in_autocad": "stored in visual order (reversed for display)",
+    "hebrew_in_illustrator_indesign": "right-to-left paragraph text",
+    "hebrew_in_revit": "as typed"
+  },
+  "title_block": {
+    "block_name": "",
+    "fields": ["project", "client", "drawing", "scale", "date", "sheet_number", "drawn_by"]
+  },
+  "boards": {
+    "sheets": ["A3", "A2"],
+    "fonts": ["Assistant", "Heebo"],
+    "style": "clean and simple, one or two fonts, no glows or gradients"
+  },
+  "notes": []
+}

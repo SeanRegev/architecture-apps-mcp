@@ -52,6 +52,9 @@ def apps(tmp_path, monkeypatch):
                  "end_live", "open_file"):
         monkeypatch.setattr(autocad, name, rec(f"autocad.{name}", {"ok": name}))
     monkeypatch.setattr(autocad, "capture", rec("autocad.capture", b"PNG-acad"))
+    # The safety net sets an undo mark before each AutoCAD change (Windows); not an app call here.
+    monkeypatch.setattr(autocad, "set_undo_mark", lambda: autocad.IS_WIN)
+    monkeypatch.setattr(autocad, "undo_to_mark", lambda: {"changes": {}})
     monkeypatch.setattr(rhino, "call", rec("rhino.call", rhino_call))
     monkeypatch.setattr(revit, "call", rec("revit.call", revit_call))
     monkeypatch.setattr(adobe, "info", rec("adobe.info", {"name": "board.ai"}))
@@ -248,7 +251,11 @@ def test_revit_tools(apps):
 def test_adobe_tools(apps):
     calls, _ = apps
     assert server.adobe_info("illustrator") == {"name": "board.ai"}
-    assert server.adobe_run_script("indesign", "return 7;") == {"result": 7}
+    out = server.adobe_run_script("indesign", "return 7;")
+    assert out["result"] == 7
+    # A change to an unsaved document: recorded in the history, nothing to back up yet.
+    assert out["safety"]["change_id"] and out["safety"]["backup"] is None
+    assert "hasn't been saved" in out["safety"]["backup_note"]
     assert server.adobe_capture("illustrator", "Artboard 1").data == b"PNG-adobe"
     assert server.adobe_open("photoshop", "/x/site.psd") == {"opened": "board.ai"}
     log = activity()

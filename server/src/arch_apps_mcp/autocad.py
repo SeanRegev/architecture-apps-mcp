@@ -160,6 +160,32 @@ def run_commands(commands: list[str]) -> dict:
     return {"sent": len(commands), "changes": changes(before, _counts(d))}
 
 
+# Undo marks (Windows): a mark is set before each change, so UNDO Back returns to the state just
+# before it, including any views or pictures taken since. Only when undo is fully on (UNDOCTL),
+# so the command never asks a question.
+_UNDO_ON = '(= 1 (logand (getvar "UNDOCTL") 3))'
+UNDO_MARK = f'(if {_UNDO_ON} (command "_.UNDO" "_M")) '
+UNDO_BACK = f'(if {_UNDO_ON} (command "_.UNDO" "_B")) '
+
+
+def set_undo_mark() -> bool:
+    """Windows: set an undo mark before a change. Returns False where undo marks aren't used."""
+    if not IS_WIN:
+        return False
+    d = _doc()
+    _retry(lambda: d.SendCommand(UNDO_MARK))
+    return True
+
+
+def undo_to_mark() -> dict:
+    if not IS_WIN:
+        raise BridgeError("Automatic undo isn't available in AutoCAD for Mac.")
+    d = _doc()
+    before = _counts(d)
+    _retry(lambda: d.SendCommand(UNDO_BACK))
+    return {"changes": changes(before, _counts(d))}
+
+
 def _lisp_wrapper(code: str, out: Path) -> str:
     out_s = str(out).replace("\\", "/")
     return (

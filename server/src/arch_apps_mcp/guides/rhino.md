@@ -42,7 +42,7 @@ After any geometry change call `rhino_capture_view` and look. To frame it first:
 ## Changing
 
 ```python
-# standard layers with colours
+# standard layers with colours (defaults; use the names from office_standards)
 import System.Drawing as SD
 for name, rgb in [("A-WALL-EXT", (0, 0, 0)), ("A-WALL-INT", (120, 120, 120)),
                   ("A-DOOR", (200, 0, 200)), ("A-WINDOW", (0, 120, 255)), ("A-FURN", (255, 140, 0))]:

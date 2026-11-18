@@ -192,7 +192,7 @@
       "type": "number",
       "title": "AutoCAD for Mac: give AutoCAD back after (seconds)",
       "description": "When Claude has no more work for this long, AutoCAD goes back to you by itself. Raise it if you often have to type claude again between Claude's steps.",
-      "default": 60,
+      "default": 600,
       "min": 5,
       "max": 3600,
       "required": false

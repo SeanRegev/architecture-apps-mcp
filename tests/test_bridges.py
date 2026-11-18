@@ -790,7 +790,7 @@ def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch)
 def test_autocad_mac_idle_setting(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path)
     autocad_mac.write_settings()
-    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "60"
+    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "600"
     monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "45")
     autocad_mac.write_settings()
     assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "45"

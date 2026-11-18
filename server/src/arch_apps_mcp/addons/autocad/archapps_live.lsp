@@ -72,12 +72,12 @@
   )
 )
 
-;; Live mode ends by itself after a short time without work from Claude (default 60 s;
+;; Live mode ends by itself after a short time without work from Claude (default 600 s;
 ;; Claude writes the user's setting to idle.txt).
 (defun aa-idle-days (/ v)
   (setq v (aa-first-line (strcat *aa-dir* "idle.txt")))
   (setq v (if v (atof v) 0.0))
-  (if (< v 5.0) (setq v 60.0))
+  (if (< v 5.0) (setq v 600.0))
   (/ v 86400.0)
 )
 
@@ -138,7 +138,7 @@
 
 ;; Live mode runs as an AutoCAD script that repeats itself (archapps_live.scr):
 ;; AutoCAD stays responsive and redraws between steps. It ends when Claude finishes,
-;; after a few seconds without work (idle.txt, default 60 s), or when the user presses a key.
+;; after a few seconds without work (idle.txt, default 600 s), or when the user presses a key.
 (defun c:CLAUDE (/ scr f)
   (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt"))
         *aa-last-work* (getvar "DATE")

@@ -41,7 +41,7 @@ def test_live_loop_text():
     assert "(setq *aa-wait-start* (aa-ms))" in live and "(< (- now *aa-wait-start*) 300)" in live
     for snippet in ('(aa-write (strcat "job-" id ".busy") "1")', '"live.log"', '"stopped.txt"',
                     '"key pressed"', '"no work from Claude for a few seconds"', '"the Stop button"',
-                    '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 60.0))"):
+                    '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 600.0))"):
         assert snippet in live, snippet
     # what the user reads in AutoCAD: friendly, no capitals shouting, no setup jargon
     printed = [l for l in live.splitlines() if "(princ \"\\n" in l]

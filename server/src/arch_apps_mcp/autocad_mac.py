@@ -5,7 +5,7 @@ in AutoCAD. That starts a self-repeating AutoCAD script (archapps_live.scr) whic
 a few times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
 A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
-(stop.txt), after a few seconds without jobs (idle.txt, default 60 s), or when the user
+(stop.txt), after a few seconds without jobs (idle.txt, default 10 minutes), or when the user
 presses a key. While it runs, a blue glow around AutoCAD shows it (glow.py).
 
 Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
@@ -40,9 +40,9 @@ def folder() -> Path:
 
 def idle_seconds() -> int:
     try:
-        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "60")))
+        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "600")))
     except ValueError:
-        v = 60
+        v = 600
     return max(5, min(v, 3600))
 
 

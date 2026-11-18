@@ -52,6 +52,9 @@ def apps(tmp_path, monkeypatch):
                  "end_live", "open_file"):
         monkeypatch.setattr(autocad, name, rec(f"autocad.{name}", {"ok": name}))
     monkeypatch.setattr(autocad, "capture", rec("autocad.capture", b"PNG-acad"))
+    # The safety net sets an undo mark before each AutoCAD change (Windows); not an app call here.
+    monkeypatch.setattr(autocad, "set_undo_mark", lambda: autocad.IS_WIN)
+    monkeypatch.setattr(autocad, "undo_to_mark", lambda: {"changes": {}})
     monkeypatch.setattr(rhino, "call", rec("rhino.call", rhino_call))
     monkeypatch.setattr(revit, "call", rec("revit.call", revit_call))
     monkeypatch.setattr(adobe, "info", rec("adobe.info", {"name": "board.ai"}))

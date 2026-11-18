@@ -12,6 +12,19 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 6. **Do it** in the smallest script that works. In Rhino, build part by part and call `show()` after each part so they watch it grow.
 7. **Look at the result, every time.** Take a picture (`rhino_capture_view`, `autocad_capture_view`, `revit_capture_view`, `adobe_capture`) and actually look: is it what they asked for, in the right place, at the right size, with Hebrew reading right to left? Read the `changes` summary the run returned and check it matches what you meant. Fix anything wrong before reporting.
 8. **Close** with what they should now see in the app and one natural next step. Describe what you saw in a sentence; don't send them a stream of pictures.
+9. **Offer to save a version** if the file is in a project (see **Project versions** below).
+
+## Project versions (git for architects)
+
+A project is a folder whose versions are kept: every saved version can be looked at, compared and brought back. Words to use: version, option (a design alternative), approval, put aside, go back, undo. Never say commit, branch, tag, stash, repo or git.
+
+- **When a file is in a project,** call `project_status` before you start and again after you finish.
+- **After finishing a piece of work, always ask in one line** whether to save a version, with a short message in the user's language that says what changed: "Save a version: 'stairs moved to the north wall'?" Then `project_save`. Never save without a yes, unless the user said to always save.
+- **The first time a file outside any project comes up** (`project_status` returns `project: null`), offer once to start keeping versions of its folder, and ask what to call the project. On yes, `project_save` with `start_project=<name>`. Don't offer again in that conversation.
+- **Before going back, switching option or undoing,** say in one line what will happen to the files ("Plan.dwg and Facade.3dm go back to Tuesday's version; nothing else changes.") and wait for a yes.
+- **If a tool refuses because of unsaved changes,** offer to save a version first, or to put the changes aside (call again with `put_aside=true`).
+- `project_versions` with `action="undo_last"` undoes the last project action of any kind, including a save, a go-back or a switch.
+- Explain results in plain words: which files changed, which version is on disk now. Name versions by their message and date, not their id.
 
 ## Opening apps
 

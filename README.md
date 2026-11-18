@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-29-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-33-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -178,7 +178,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-29 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+33 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -228,6 +228,14 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `adobe_run_script` | Run a script in the chosen app and get the result back |
 | `adobe_capture` | Picture of the image, artboard or page |
 | `adobe_open` | Open SVG, PDF, AI, PSD, PNG, INDD, IDML… |
+
+### Project versions
+| Tool | What it does |
+|---|---|
+| `project_status` | Is this file in a project, and what changed since the last saved version |
+| `project_history` | Saved versions, changes between versions, design options, approvals, put-aside changes |
+| `project_save` | Save a version with a short message (and start tracking a folder as a project) |
+| `project_versions` | Go back to a version, undo one, start or switch design options, approve, put aside, undo the last action |
 
 ### Built-in know-how
 
@@ -312,7 +320,7 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 29 tools
+    server.py          the 33 tools
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start
@@ -321,6 +329,7 @@ server/                the MCP server (Python)
     glow.py            the blue frame around each app while Claude works in it (Mac and Windows)
     rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
+    project.py         project versions ("git for architects"): one hidden history per project folder
     util.py            delete guard, activity log, backups
     addons/            built add-ons, ready to install
       rhino/           ArchApps.rhp + the bridge script it starts

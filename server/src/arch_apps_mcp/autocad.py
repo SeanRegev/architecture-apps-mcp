@@ -2,7 +2,7 @@
 
 Windows: talks to the running AutoCAD through its COM automation interface.
 Mac: AutoCAD can't be controlled from outside, so it works through live mode
-(see autocad_mac.py): the user types CLAUDE once per drawing.
+(see autocad_mac.py): the user types claude in AutoCAD.
 """
 from __future__ import annotations
 
@@ -49,6 +49,8 @@ def _app():
 
 def _doc():
     app = _app()
+    from . import glow
+    glow.mark_active()  # the blue frame shows while Claude works in AutoCAD
     try:
         if _retry(lambda: app.Documents.Count) == 0:
             raise BridgeError("AutoCAD is open but no drawing is open.")
@@ -242,6 +244,22 @@ def capture(zoom_extents: bool = False) -> bytes:
     run_lisp(code, timeout=90)
     from .util import take_image
     return take_image(str(png), prefix_fallback=False)
+
+
+def check_connection() -> dict:
+    """Plain-words diagnosis of the AutoCAD connection, with the line to tell the user."""
+    if not IS_WIN:
+        return mac.check_connection()
+    st = running()
+    if st["connected"]:
+        try:
+            _doc()
+            return {"status": "Connected: Claude can work in AutoCAD now.", "version": st.get("version"), "tell_user": None}
+        except BridgeError as e:
+            return {"status": "AutoCAD is open but not ready.", "problem": str(e),
+                    "tell_user": "Open a drawing in AutoCAD (or press Esc once if a command is running), then tell me."}
+    return {"status": "Not connected.", "problem": st.get("note"),
+            "tell_user": "Open AutoCAD with your drawing, then tell me. (AutoCAD LT can't be connected.)"}
 
 
 def end_live() -> dict:

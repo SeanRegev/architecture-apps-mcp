@@ -40,8 +40,14 @@ MAC_PATTERNS = {
 WAIT = {"revit": 240, "autocad": 120, "rhino": 90, "illustrator": 90, "indesign": 90, "photoshop": 90}
 
 
+def _app_part(path: str) -> str:
+    """The app's own folders (e.g. "Rhino 7/System/Rhino.exe"): only there does a number mean
+    the version. Higher folders can hold any digits (a user name, a temporary folder)."""
+    return "/".join(Path(path.replace("\\", "/")).parts[-3:])
+
+
 def _version_key(path: str) -> tuple:
-    nums = [int(n) for n in re.findall(r"\d+", path)]
+    nums = [int(n) for n in re.findall(r"\d+", _app_part(path))]
     return tuple(nums) if nums else (0,)
 
 
@@ -73,7 +79,7 @@ def find(app: str, version: str = "") -> list[str]:
     found = [m for m in {m for p in pats for m in glob.glob(p)} if _is_main_app(m)]
     found.sort(key=lambda m: (_version_key(m), _prefer_folder_match(m)), reverse=True)
     if version:
-        found = [f for f in found if re.search(rf"(?<!\d){re.escape(version)}(?!\d)", f)]
+        found = [f for f in found if re.search(rf"(?<!\d){re.escape(version)}(?!\d)", _app_part(f))]
     return found
 
 

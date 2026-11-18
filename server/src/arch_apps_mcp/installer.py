@@ -302,7 +302,7 @@ def install_stop_app() -> str | None:
     target = apps / STOP_APP_NAME
     stop_file = str(home("autocad") / "stop.txt").replace('"', '\\"')
     script = (
-        f'do shell script "printf stop > " & quoted form of "{stop_file}"\n'
+        f'do shell script "printf app > " & quoted form of "{stop_file}"\n'
         'display notification "AutoCAD is yours again." with title "Claude live mode stopped"'
     )
     marker = target / "Contents" / "Resources" / ".archapps"

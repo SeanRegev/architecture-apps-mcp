@@ -122,9 +122,9 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
                 break
             time.sleep(3)
         out["setup"] = setup
-        out["status"] = ("started. When the drawing is open, ask the user to type CLAUDE in AutoCAD's "
-                         "command line and press Enter; then Claude can work live. If AutoCAD says CLAUDE "
-                         "is unknown, ask them to open a new or other drawing (File > New) and try again.")
+        out["status"] = ("started. When the drawing is open and you have AutoCAD work to do, ask the user "
+                         "in one line: \"Click in AutoCAD, type claude and press Enter.\" If that doesn't "
+                         "work, call autocad_check_connection.")
         return out
     ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
     if ok:
@@ -154,7 +154,7 @@ def backup_file(path: str) -> dict:
 @tool(read_only=True)
 def autocad_info() -> dict:
     """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts.
-    On a Mac this needs live mode (the user types CLAUDE in AutoCAD once per drawing)."""
+    On a Mac this needs live mode (the user types claude in AutoCAD)."""
     return autocad.info()
 
 
@@ -185,7 +185,7 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
 def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int = 60) -> dict:
     """Run AutoLISP in the active drawing and return the value of the last form, plus a
     `changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.
-    Mac: needs live mode (the user types CLAUDE once per drawing); plain AutoLISP only, no
+    Mac: needs live mode (the user types claude in AutoCAD); plain AutoLISP only, no
     vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
@@ -200,11 +200,22 @@ def autocad_capture_view(zoom_extents: bool = False) -> Image:
     return Image(data=autocad.capture(zoom_extents), format="png")
 
 
+@tool(read_only=True, title="Check the AutoCAD connection")
+def autocad_check_connection() -> dict:
+    """Why Claude can or can't work in AutoCAD right now, in plain words, and the one line to say
+    to the user (tell_user; null when all is well). Use it whenever an AutoCAD tool fails or the
+    user says the connection doesn't work, instead of guessing. On a Mac it also repairs Claude's
+    part in AutoCAD when it is missing, outdated or points at the wrong folder, and shows why live
+    mode last stopped."""
+    return autocad.check_connection()
+
+
 @tool(title="End AutoCAD live mode")
 def autocad_end_live() -> dict:
-    """Mac: end live mode so the user gets AutoCAD back. Call it when you have finished the AutoCAD
-    work for this request (after the final picture), before your closing message. Nothing in the
-    drawing changes. On Windows it does nothing."""
+    """Mac: hand AutoCAD back to the user (ends live mode; the blue glow fades). Call it as the last
+    AutoCAD step of every reply that used AutoCAD, and at once when the user says stop. Then tell
+    them in a few words that AutoCAD is theirs again. Nothing in the drawing changes. On Windows it
+    does nothing."""
     log("autocad", "end_live")
     return autocad.end_live()
 

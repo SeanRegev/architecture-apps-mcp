@@ -357,7 +357,13 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-54 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+With test coverage (which lines of the server the tests run):
+
+```
+uv run --no-project --with ./server --with pytest --with pytest-cov python -m pytest tests -q --cov
+```
+
+152 tests, 94% coverage. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux; the run's summary shows coverage per system and for all three together, and the check fails if total coverage drops below 90%. Fake AutoCAD and Adobe apps stand in for Windows COM, so the Windows paths are tested on every system. Only the two loops that draw the blue frame on screen are left out (checked by eye). A second workflow builds the C# add-ons.
 
 </details>
 

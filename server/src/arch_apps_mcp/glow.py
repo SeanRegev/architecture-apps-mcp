@@ -262,7 +262,7 @@ class _Alive:
 
 
 # ------------------------------------------------------------------ helper: Mac
-def run_mac(home: Path) -> None:
+def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked by eye on a Mac)
     import objc  # noqa: F401  (pyobjc, installed on Mac)
     import Quartz
     from AppKit import (NSApplication, NSBezierPath, NSButton, NSColor, NSInsetRect, NSMakeRect,
@@ -394,7 +394,7 @@ def run_mac(home: Path) -> None:
 
 
 # ------------------------------------------------------------------ helper: Windows
-def run_win(home: Path) -> None:
+def run_win(home: Path) -> None:  # pragma: no cover  (draws on screen: checked by eye on Windows)
     import ctypes
     import tkinter as tk
     from ctypes import wintypes

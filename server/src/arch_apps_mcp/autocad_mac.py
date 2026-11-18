@@ -5,8 +5,13 @@ in AutoCAD. That starts a self-repeating AutoCAD script (archapps_live.scr) whic
 a few times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
 A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
-(stop.txt), after a few seconds without jobs (idle.txt, default 10 s), or when the user
+(stop.txt), after a while without jobs (idle.txt, default 10 minutes), or when the user
 presses a key. While it runs, a blue glow around AutoCAD shows it (glow.py).
+
+Every job resets that wait. Between Claude's steps a health check (a tiny job) runs every
+30 seconds, so live mode stays on while Claude works on a big project. The checks stop when
+Claude calls end_live(), when live mode ends (Esc, Stop), or two hours after Claude's last
+real step, so AutoCAD can never stay locked for good.
 
 Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
 live.log (what live mode did), stopped.txt (why it last stopped).
@@ -16,12 +21,17 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
 
 from .util import BridgeError, home
 
+KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode is on
+KEEPALIVE_MAX = 2 * 3600.0      # health checks stop this long after Claude's last real step
+_lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
+_keep = {"thread": None, "last_step": 0.0, "last_check": None}
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
 LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
@@ -40,9 +50,9 @@ def folder() -> Path:
 
 def idle_seconds() -> int:
     try:
-        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "10")))
+        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "600")))
     except ValueError:
-        v = 10
+        v = 600
     return max(5, min(v, 3600))
 
 
@@ -167,7 +177,52 @@ def pairs_to_dict(pairs) -> dict:
 
 # ------------------------------------------------------------------ running jobs
 def run(code: str, timeout: float = 60) -> dict:
-    """Run AutoLISP in the drawing while live mode is on. Returns result and counts before/after."""
+    """Run AutoLISP in the drawing while live mode is on. Returns result and counts before/after.
+    Every step resets live mode's wait, and starts the health checks that keep it on."""
+    with _lock:
+        out = _run(code, timeout)
+    _keep["last_step"] = time.time()
+    _start_keepalive()
+    return out
+
+
+def health_check(timeout: float = 20) -> bool:
+    """A tiny job: tells whether AutoCAD answers, and resets live mode's wait."""
+    if not _lock.acquire(blocking=False):
+        return True  # a real step is running right now, which says the same
+    try:
+        _run("T", timeout)
+        _keep["last_check"] = time.time()
+        return True
+    except BridgeError:
+        return False
+    finally:
+        _lock.release()
+
+
+def _keepalive_loop() -> None:
+    while True:
+        time.sleep(KEEPALIVE_EVERY)
+        if time.time() - _keep["last_step"] > KEEPALIVE_MAX or not is_live():
+            break  # Claude finished long ago, or AutoCAD is the user's again
+        health_check()  # a failed check (a dialog open, say) is tried again next time
+    _keep["thread"] = None
+
+
+def _start_keepalive() -> None:
+    t = _keep["thread"]
+    if t is None or not t.is_alive():
+        _keep["thread"] = threading.Thread(target=_keepalive_loop, name="autocad-keepalive", daemon=True)
+        _keep["thread"].start()
+
+
+def keepalive_state() -> dict:
+    t, last = _keep["thread"], _keep["last_check"]
+    return {"health_checks": "on, every 30 s" if t is not None and t.is_alive() else "off",
+            "last_health_check_seconds_ago": None if last is None else round(time.time() - last)}
+
+
+def _run(code: str, timeout: float = 60) -> dict:
     write_settings()
     if not is_live():
         raise BridgeError(LIVE_HINT)
@@ -287,6 +342,7 @@ def log_tail(lines: int = 8) -> list[str]:
 
 def end_live(wait: float = 5.0) -> dict:
     """Ask AutoCAD to leave live mode, so the user has AutoCAD back."""
+    _keep["last_step"] = 0.0  # no more health checks
     if not is_live():
         return {"live_mode": "already off"}
     (folder() / "stop.txt").write_text("claude\n", encoding="utf-8")
@@ -387,6 +443,7 @@ def check_connection(repair: bool = True) -> dict:
         "live_mode": "on" if live else "off",
         "last_heard_from_autocad": None if age is None else f"{age:.0f} s ago",
         "last_stop": last_stop_reason(),
+        **keepalive_state(),
         "recent_events": log_tail(),
         "folder": str(folder()),
     }

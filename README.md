@@ -85,8 +85,8 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
-| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 10). Raise it if you often have to type `claude` again between Claude's steps. |
-| **Blue frame around AutoCAD** | On by default. A pulsing light-blue frame around AutoCAD while Claude works in it (on a Mac with a Stop button). |
+| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 600, that is 10 minutes). Raise it if you often have to type `claude` again between Claude's steps. |
+| **Blue frame while Claude works** | On by default. A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button. |
 
 <details>
 <summary><b>Optional: the plugin</b></summary>
@@ -134,7 +134,7 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. When Claude has work to do in AutoCAD, it asks you: click in AutoCAD, type `claude` and press Enter. Claude then reads the drawing, makes changes you watch appear, and takes pictures.
 
-While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. If Claude has no more work for a few seconds (10 by default, a setting), AutoCAD goes back to you by itself.
+While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself after 10 minutes without work from Claude (a setting). Every step Claude takes resets that wait, and so does a health check Claude runs every 30 seconds between steps, so AutoCAD stays with Claude during long jobs on big projects. The checks stop two hours after Claude's last step, so AutoCAD is never locked for good.
 
 To take over yourself at any moment:
 - press **Esc** or any key in AutoCAD, or
@@ -243,6 +243,7 @@ The connection carries its own instructions, so Claude always works the same way
 
 | | |
 |---|---|
+| 🔵 **You see when Claude works** | A pulsing light-blue frame glows around the app Claude is working in, on Mac and Windows. Press **Stop** on it and Claude stops working in that app and waits for you. |
 | 👀 **Reads first** | Claude inspects the file and confirms it is the one you mean. |
 | 💬 **Says what will change** | One line before any change; a preview (first 10 + count) before batch changes. |
 | 🚫 **Deletes are blocked** | Scripts that look like they delete, purge or close without saving are refused until you say yes. |
@@ -317,7 +318,7 @@ server/                the MCP server (Python)
     installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation (Windows)
     autocad_mac.py     live mode for AutoCAD for Mac
-    glow.py            the blue frame around AutoCAD while Claude works (Mac and Windows)
+    glow.py            the blue frame around each app while Claude works in it (Mac and Windows)
     rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
     util.py            delete guard, activity log, backups

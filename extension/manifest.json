@@ -192,15 +192,15 @@
       "type": "number",
       "title": "AutoCAD for Mac: give AutoCAD back after (seconds)",
       "description": "When Claude has no more work for this long, AutoCAD goes back to you by itself. Raise it if you often have to type claude again between Claude's steps.",
-      "default": 10,
+      "default": 600,
       "min": 5,
       "max": 3600,
       "required": false
     },
     "autocad_glow": {
       "type": "boolean",
-      "title": "Blue frame around AutoCAD",
-      "description": "A pulsing light-blue frame around the AutoCAD window while Claude works in it. On a Mac it has a Stop button.",
+      "title": "Blue frame while Claude works",
+      "description": "A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button.",
       "default": true,
       "required": false
     }

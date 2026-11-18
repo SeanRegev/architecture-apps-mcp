@@ -149,8 +149,10 @@ def run_jsx(app: str, code: str, timeout: float = 120):
     if not is_running(app):
         raise _not_open(spec)
     script = wrap(code)
+    from . import glow
     try:
-        raw = _run_windows(spec, script) if IS_WIN else _run_mac(spec, script, timeout)
+        with glow.working(app.strip().lower()):  # the blue frame shows around the app while Claude works
+            raw = _run_windows(spec, script) if IS_WIN else _run_mac(spec, script, timeout)
     except BridgeError:
         raise
     except subprocess.TimeoutExpired:

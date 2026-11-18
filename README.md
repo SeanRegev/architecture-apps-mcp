@@ -134,7 +134,7 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. When Claude has work to do in AutoCAD, it asks you: click in AutoCAD, type `claude` and press Enter. Claude then reads the drawing, makes changes you watch appear, and takes pictures.
 
-While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. If Claude has no more work for 10 minutes (a setting), or you press Esc, AutoCAD goes back to you by itself.
+While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself after 10 minutes without work from Claude (a setting). Every step Claude takes resets that wait, and so does a health check Claude runs every 30 seconds between steps, so AutoCAD stays with Claude during long jobs on big projects. The checks stop two hours after Claude's last step, so AutoCAD is never locked for good.
 
 To take over yourself at any moment:
 - press **Esc** or any key in AutoCAD, or

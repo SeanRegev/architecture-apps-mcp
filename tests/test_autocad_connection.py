@@ -23,6 +23,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(glow, "ensure_running", lambda: False)  # no helper processes in tests
+    monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS"):
         monkeypatch.delenv(v, raising=False)
     yield
@@ -40,7 +41,7 @@ def test_live_loop_text():
     # the wait is measured right around DELAY, so a key press anywhere in it is noticed
     assert "(setq *aa-wait-start* (aa-ms))" in live and "(< (- now *aa-wait-start*) 300)" in live
     for snippet in ('(aa-write (strcat "job-" id ".busy") "1")', '"live.log"', '"stopped.txt"',
-                    '"key pressed"', '"no work from Claude for a few seconds"', '"the Stop button"',
+                    '"key pressed"', '"no work from Claude for a while"', '"the Stop button"',
                     '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 600.0))"):
         assert snippet in live, snippet
     # what the user reads in AutoCAD: friendly, no capitals shouting, no setup jargon
@@ -180,10 +181,10 @@ def test_check_when_connected(support):
 
 def test_check_when_off_explains_and_gives_the_one_line(support):
     support.install()
-    (folder() / "stopped.txt").write_text("no work from Claude for a few seconds")
+    (folder() / "stopped.txt").write_text("no work from Claude for a while")
     out = autocad.check_connection()
     assert out["live_mode"] == "off" and out["tell_user"] == "Click in AutoCAD, type claude and press Enter."
-    assert out["why_it_stopped"] == "no work from Claude for a few seconds"
+    assert out["why_it_stopped"] == "no work from Claude for a while"
     assert "no APPLOAD, no terminal" in out["if_typing_claude_does_nothing"]
 
 
@@ -292,3 +293,59 @@ def test_rulebook():
         text = g.read_text(encoding="utf-8")
         assert "type CLAUDE" not in text and "type `CLAUDE`" not in text, g.name
     assert "APPLOAD" not in autocad_mac.ASK_USER and autocad_mac.ASK_USER.islower() is False
+
+
+# ------------------------------------------------------------ health checks keep live mode on
+def test_health_checks_keep_live_mode_on_and_stop_when_they_should(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.5)
+    monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
+    jobs = []
+    real_run = autocad_mac._run
+    monkeypatch.setattr(autocad_mac, "_run", lambda code, timeout=60: jobs.append(code) or real_run(code, timeout))
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)                     # a real step starts the checks
+        time.sleep(1.0)
+        checks = [c for c in jobs if c == "T"]
+        assert len(checks) >= 2                                   # each check is a job: the wait resets
+        assert autocad_mac.keepalive_state()["health_checks"] == "on, every 30 s"
+        autocad_mac.end_live(wait=2)                              # Claude finished: checks stop
+        time.sleep(0.6)
+        n = len(jobs)
+        time.sleep(0.6)
+        assert len(jobs) == n and autocad_mac.keepalive_state()["health_checks"] == "off"
+    finally:
+        fake.stop()
+
+
+def test_health_checks_stop_when_the_user_takes_autocad_back(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
+    monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)
+        fake.stop()                                               # Esc: live mode ends
+        (folder() / "live.txt").unlink()
+        time.sleep(1.0)
+        assert autocad_mac.keepalive_state()["health_checks"] == "off"
+    finally:
+        fake.stop()
+
+
+def test_health_checks_end_two_hours_after_the_last_step(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.5)
+    monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)
+        autocad_mac._keep["last_step"] = time.time() - autocad_mac.KEEPALIVE_MAX - 1
+        time.sleep(0.8)
+        assert autocad_mac.keepalive_state()["health_checks"] == "off"
+    finally:
+        fake.stop()
+
+
+def test_health_check_never_cuts_into_a_running_step():
+    with autocad_mac._lock:                                       # a real step is running
+        assert autocad_mac.health_check() is True                 # skipped, no second job sent
+    assert not (folder() / "pending.txt").exists()

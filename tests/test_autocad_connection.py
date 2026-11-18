@@ -69,9 +69,10 @@ class FakeAutoCAD:
         while self.on:
             stop = self.d / "stop.txt"
             if stop.exists():
-                (self.d / "stopped.txt").write_text({"claude": "Claude finished"}.get(stop.read_text().strip(), "x"))
-                stop.unlink()
-                (self.d / "live.txt").unlink(missing_ok=True)
+                why = self.retry(lambda: stop.read_text().strip())
+                (self.d / "stopped.txt").write_text({"claude": "Claude finished"}.get(why, "x"))
+                self.retry(lambda: stop.unlink(missing_ok=True))
+                self.retry(lambda: (self.d / "live.txt").unlink(missing_ok=True))
                 self.on = False
                 return
             if self.beat:
@@ -85,6 +86,16 @@ class FakeAutoCAD:
                 (self.d / f"job-{jid}.tmp").write_text("(T (1 1) (2 1))")
                 os.replace(self.d / f"job-{jid}.tmp", self.d / f"job-{jid}.result.txt")
             time.sleep(0.05)
+
+    @staticmethod
+    def retry(fn):
+        """Windows briefly locks a file the test is writing at the same moment: try again."""
+        for _ in range(50):
+            try:
+                return fn()
+            except PermissionError:
+                time.sleep(0.02)
+        return fn()
 
     def stop(self):
         self.on = False

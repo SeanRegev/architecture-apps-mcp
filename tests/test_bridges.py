@@ -426,10 +426,19 @@ def mac_autocad(tmp_path, monkeypatch):
         "ssget": '(10 10 (("LINE" . 8) ("ARC" . 2)) (("A-WALL-EXT" . 10)))',
     }
 
+    def gone(f):
+        """Delete f, retrying while Windows still has it open (the test writes it at the same moment)."""
+        for _ in range(50):
+            try:
+                f.unlink(missing_ok=True)
+                return
+            except PermissionError:
+                time.sleep(0.02)
+
     def loop():
         while state["on"]:
             if (d / "stop.txt").exists():          # aa-tick: stop requested -> aa-stopped
-                (d / "stop.txt").unlink(); (d / "live.txt").unlink(missing_ok=True)
+                gone(d / "stop.txt"); gone(d / "live.txt")
                 state["on"] = False
                 break
             (d / "live.txt").write_text("x")

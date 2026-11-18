@@ -151,8 +151,10 @@ def support(tmp_path, monkeypatch):
 
     def install(dir_text=None):
         block = installer.autocad_block()
-        if dir_text:
-            block = block.replace(str(folder()).rstrip("/") + "/", dir_text)
+        if dir_text:  # the block holds the folder with forward slashes, on every system
+            mine = str(folder()).replace("\\", "/").rstrip("/") + "/"
+            assert mine in block
+            block = block.replace(mine, dir_text)
         (sup / "acaddoc.lsp").write_text(block, encoding="utf-8")
         (sup / "archapps_live.scr").write_text("x")
     return types.SimpleNamespace(dir=sup, install=install, repaired=repaired)

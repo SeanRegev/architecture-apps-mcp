@@ -676,7 +676,7 @@ def test_guides_and_instructions():
 
 def test_find_apps_windows(tmp_path, monkeypatch):
     from arch_apps_mcp import launcher
-    pf = tmp_path / "PF"
+    pf = tmp_path / "x7c8z2024" / "PF"   # digits above the app folders must not count as a version
     for rel in (r"Autodesk/Revit 2024/Revit.exe", r"Autodesk/Revit 2026/Revit.exe", r"Rhino 7/System/Rhino.exe",
                 r"Rhino 8/System/Rhino.exe", r"Adobe/Adobe Photoshop 2025/Photoshop.exe"):
         f = pf / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("")

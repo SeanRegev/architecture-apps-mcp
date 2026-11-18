@@ -7,10 +7,54 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      COVERAGE_FILE: .coverage.${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: uv run --no-project --with ./server --with pytest python -m pytest tests -q
+      - run: uv run --no-project --with ./server --with pytest --with pytest-cov python -m pytest tests -q --cov --cov-report=
+      - name: Coverage on ${{ matrix.os }}
+        shell: bash
+        run: |
+          {
+            echo "## Test coverage on ${{ matrix.os }}"
+            uv run --no-project --with coverage coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.os }}
+          path: .coverage.${{ matrix.os }}
+          include-hidden-files: true
+          retention-days: 7
+
+  coverage:
+    # Adds the Mac, Windows and Linux runs together: each one tests that system's own code.
+    # Fails if total coverage drops below the minimum, so new code comes with tests.
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - name: Total coverage (all systems)
+        run: |
+          uv run --no-project --with coverage coverage combine .coverage.*
+          {
+            echo "## Test coverage, all systems together"
+            uv run --no-project --with coverage coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-project --with coverage coverage html -d coverage-report
+          uv run --no-project --with coverage coverage report --fail-under=90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage-report
+          retention-days: 14

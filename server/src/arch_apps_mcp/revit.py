@@ -20,7 +20,11 @@ NOT_RUNNING = (
 
 
 def call(op: str, payload: dict | None = None, timeout: float = 180) -> dict:
-    return socket_call(PORT, dict(payload or {}, op=op), timeout, NOT_RUNNING, "Revit")
+    if op == "status":  # only checking the connection: no blue frame
+        return socket_call(PORT, dict(payload or {}, op=op), timeout, NOT_RUNNING, "Revit")
+    from . import glow
+    with glow.working("revit"):  # the blue frame shows around Revit while Claude works in it
+        return socket_call(PORT, dict(payload or {}, op=op), timeout, NOT_RUNNING, "Revit")
 
 
 def running() -> dict:

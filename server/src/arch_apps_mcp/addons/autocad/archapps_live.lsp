@@ -1,11 +1,18 @@
 ;; >>> ArchApps for Claude (added automatically; it is replaced on updates, edit outside these lines)
-;; Type CLAUDE in AutoCAD to let Claude work in this drawing live. Press Esc to stop.
+;; Type claude in AutoCAD to let Claude work in this drawing live. Press Esc (or any key) to stop.
 ;; Uses only AutoLISP that AutoCAD for Mac supports (no vla-/vlax-/vlr- functions).
 (setq *aa-dir* "{DIR}")
 
 (defun aa-write (name text / f)
   (if (setq f (open (strcat *aa-dir* name) "w"))
     (progn (princ text f) (close f))
+  )
+)
+
+(defun aa-log (msg / f)
+  ;; A short log of what live mode did, so Claude can explain a problem in plain words.
+  (if (setq f (open (strcat *aa-dir* "live.log") "a"))
+    (progn (princ (strcat (rtos (getvar "CDATE") 2 6) " " msg "\n") f) (close f))
   )
 )
 
@@ -44,6 +51,8 @@
 )
 
 (defun aa-run (id / src res before after f)
+  ;; The busy file tells Claude the job is running, however long it takes.
+  (aa-write (strcat "job-" id ".busy") "1")
   (setq src (aa-read-all (strcat *aa-dir* "job-" id ".lsp")))
   (setq before (list (aa-entity-count) (aa-layer-count)))
   (setq res (vl-catch-all-apply
@@ -53,8 +62,9 @@
   (if (setq f (open (strcat *aa-dir* "job-" id ".tmp") "w"))
     (progn
       (if (vl-catch-all-error-p res)
-        (progn (princ "ERROR: " f) (princ (vl-catch-all-error-message res) f))
-        (prin1 (list res before after) f)
+        (progn (princ "ERROR: " f) (princ (vl-catch-all-error-message res) f)
+               (aa-log (strcat "job " id " error: " (vl-catch-all-error-message res))))
+        (progn (prin1 (list res before after) f) (aa-log (strcat "job " id " done")))
       )
       (close f)
       (vl-file-rename (strcat *aa-dir* "job-" id ".tmp") (strcat *aa-dir* "job-" id ".result.txt"))
@@ -62,79 +72,97 @@
   )
 )
 
-;; Live mode ends by itself after a short time without work from Claude (default 90 s;
+;; Live mode ends by itself after a short time without work from Claude (default 600 s;
 ;; Claude writes the user's setting to idle.txt).
 (defun aa-idle-days (/ v)
   (setq v (aa-first-line (strcat *aa-dir* "idle.txt")))
   (setq v (if v (atof v) 0.0))
-  (if (< v 20.0) (setq v 90.0))
+  (if (< v 5.0) (setq v 600.0))
   (/ v 86400.0)
 )
 
 (defun aa-stopped ()
   (vl-file-delete (strcat *aa-dir* "live.txt"))
   (setvar "CMDECHO" 1)
-  (princ "\nClaude live mode stopped. AutoCAD is yours again. Type CLAUDE to start it again.")
+  (princ "\nClaude is done. AutoCAD is yours again.")
   (princ)
 )
 
-(defun aa-stop-now (/ scr)
+(defun aa-stop-now (why / scr)
   ;; Starting another script ends the repeating one; that script only prints the goodbye.
+  (aa-log (strcat "stopped: " why))
+  (aa-write "stopped.txt" why)
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
+  (setq *aa-stopping* T)
   (if (setq scr (findfile "archapps_stop.scr"))
     (command "_.SCRIPT" scr)
     (aa-stopped)
   )
 )
 
-;; Esc on Mac cuts the script's DELAY short instead of stopping the script. A wait that
-;; ended much earlier than 500 ms therefore means the user pressed a key: give AutoCAD back.
+;; A key press (Esc or any other) on Mac cuts the script's DELAY short instead of stopping
+;; the script. aa-tick notes the time just before the wait and aa-after-wait checks right
+;; after it: a wait much shorter than asked means the user pressed a key, so AutoCAD goes
+;; back to them at once.
 (defun aa-ms () (getvar "MILLISECS"))
 
-(defun aa-esc-pressed (/ now)
+(defun aa-after-wait (/ now)
   (setq now (aa-ms))
-  (and now *aa-prev-ms* (< (- now *aa-prev-ms*) 350))
-)
-
-(defun aa-tick (/ id)
-  (if (aa-esc-pressed) (progn (setq *aa-prev-ms* nil) (aa-stop-now)) (aa-tick-work))
+  (if (and (not *aa-stopping*) now *aa-wait-start* (< (- now *aa-wait-start*) 300))
+    (aa-stop-now "key pressed")
+  )
   (princ)
 )
 
-(defun aa-tick-work (/ id)
-  (aa-write "live.txt" (rtos (getvar "DATE") 2 8))
+(defun aa-tick ()
+  (setq *aa-wait-start* nil)
+  (if (not *aa-stopping*) (aa-tick-work))
+  (princ)
+)
+
+(defun aa-tick-work (/ id why)
+  (aa-write "live.txt" (strcat "2 " (rtos (getvar "DATE") 2 8)))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
   (if (and id (/= id "") (/= id *aa-last*))
     (progn (setq *aa-last* id) (aa-run id) (setq *aa-last-work* (getvar "DATE")) (redraw))
   )
-  (if (or (findfile (strcat *aa-dir* "stop.txt"))
-          (> (- (getvar "DATE") *aa-last-work*) *aa-idle-days*))
-    (aa-stop-now)
-    (setq *aa-prev-ms* (aa-ms))
+  (cond
+    ((setq why (aa-first-line (strcat *aa-dir* "stop.txt")))
+     (aa-stop-now (if (= why "app") "the Stop Claude app" (if (= why "button") "the Stop button" "Claude finished"))))
+    ((> (- (getvar "DATE") *aa-last-work*) *aa-idle-days*)
+     (aa-stop-now "no work from Claude for a while"))
+    (T (setq *aa-wait-start* (aa-ms)))
   )
   (princ)
 )
 
 ;; Live mode runs as an AutoCAD script that repeats itself (archapps_live.scr):
 ;; AutoCAD stays responsive and redraws between steps. It ends when Claude finishes,
-;; after a short idle time (idle.txt, default 90 s), or with Esc.
-(defun c:CLAUDE (/ scr)
+;; after a while without work (idle.txt, default 600 s; Claude's health checks every 30 s count as work), or when the user presses a key.
+(defun c:CLAUDE (/ scr f)
   (setq *aa-last* (aa-first-line (strcat *aa-dir* "pending.txt"))
         *aa-last-work* (getvar "DATE")
         *aa-idle-days* (aa-idle-days)
-        *aa-prev-ms* nil)
+        *aa-wait-start* nil
+        *aa-stopping* nil)
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
+  (vl-file-delete (strcat *aa-dir* "stopped.txt"))
+  (if (setq f (open (strcat *aa-dir* "live.log") "w")) (close f))
   (if (setq scr (findfile "archapps_live.scr"))
     (progn
+      (aa-log (strcat "started in " (getvar "DWGNAME")))
       (setvar "CMDECHO" 0)
-      (princ "\nClaude live mode is on: Claude's changes appear here as they happen. It ends by itself when Claude is done (or press Esc).")
+      (princ "\nClaude is working in this drawing. Press Esc (or any key) to take over.")
       (command "_.SCRIPT" scr)
     )
-    (princ "\nArchApps: archapps_live.scr is missing. Restart Claude to repair the setup.")
+    (progn
+      (aa-log "archapps_live.scr missing")
+      (princ "\nClaude can't start here yet: part of its setup is missing. Tell Claude, it will repair it.")
+    )
   )
   (princ)
 )
 
-(princ "\nArchApps: type CLAUDE to let Claude work in this drawing.")
+(princ "\nClaude is ready: type claude to let it work in this drawing.")
 (princ)
 ;; <<< ArchApps for Claude

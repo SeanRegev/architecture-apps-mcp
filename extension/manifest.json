@@ -199,8 +199,8 @@
     },
     "autocad_glow": {
       "type": "boolean",
-      "title": "Blue frame around AutoCAD",
-      "description": "A pulsing light-blue frame around the AutoCAD window while Claude works in it. On a Mac it has a Stop button.",
+      "title": "Blue frame while Claude works",
+      "description": "A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button.",
       "default": true,
       "required": false
     }

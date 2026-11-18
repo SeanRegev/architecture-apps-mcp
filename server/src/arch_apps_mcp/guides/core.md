@@ -30,6 +30,12 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 - If a tool says the app is busy, ask the user to press Esc or answer the dialog in the app, then retry once.
 - If `apps_status` shows `read_only_mode: true`, only look; say that changes are switched off in the extension's settings.
 
+## The blue frame and the Stop button
+
+While Claude works in any of the apps, a pulsing light-blue frame glows around that app's window, with a small *Claude is working in Rhino · Stop* button at the top. It fades a few seconds after Claude's last step in that app. Mention it once, the first time you work in an app in a conversation: "You'll see a blue frame around Rhino while I work; press Stop on it any time."
+
+If a tool says **the user pressed Stop**, stop working in that app at once: no retry, no other tool for that app. Say in one line that you stopped and what was done so far, and wait for the user. Continue only when they say so.
+
 ## Platform limits to state plainly
 
 - Revit exists only on Windows (2023-2026 supported).
@@ -49,7 +55,7 @@ This connection reaches the architecture apps on the user's computer: AutoCAD, R
 
 How Claude works with AutoCAD, every time. Follow these exactly.
 
-**What the user sees.** While Claude works in AutoCAD, a pulsing light-blue frame glows around the AutoCAD window (on a Mac with a small *Stop* button at the top). It fades the moment AutoCAD is theirs again. Mention it the first time: "You'll see a blue frame around AutoCAD while I work."
+**What the user sees.** While Claude works in AutoCAD, a pulsing light-blue frame glows around the AutoCAD window, with a small *Stop* button at the top. It fades the moment AutoCAD is theirs again. Mention it the first time: "You'll see a blue frame around AutoCAD while I work."
 
 **Check, never guess.**
 - Don't ask the user to do anything with AutoCAD before you have AutoCAD work to do. Not at the start of a chat, not "just in case".

@@ -86,7 +86,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
 | **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 10). Raise it if you often have to type `claude` again between Claude's steps. |
-| **Blue frame around AutoCAD** | On by default. A pulsing light-blue frame around AutoCAD while Claude works in it (on a Mac with a Stop button). |
+| **Blue frame while Claude works** | On by default. A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button. |
 
 <details>
 <summary><b>Optional: the plugin</b></summary>
@@ -243,6 +243,7 @@ The connection carries its own instructions, so Claude always works the same way
 
 | | |
 |---|---|
+| 🔵 **You see when Claude works** | A pulsing light-blue frame glows around the app Claude is working in, on Mac and Windows. Press **Stop** on it and Claude stops working in that app and waits for you. |
 | 👀 **Reads first** | Claude inspects the file and confirms it is the one you mean. |
 | 💬 **Says what will change** | One line before any change; a preview (first 10 + count) before batch changes. |
 | 🚫 **Deletes are blocked** | Scripts that look like they delete, purge or close without saving are refused until you say yes. |
@@ -317,7 +318,7 @@ server/                the MCP server (Python)
     installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation (Windows)
     autocad_mac.py     live mode for AutoCAD for Mac
-    glow.py            the blue frame around AutoCAD while Claude works (Mac and Windows)
+    glow.py            the blue frame around each app while Claude works in it (Mac and Windows)
     rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
     util.py            delete guard, activity log, backups

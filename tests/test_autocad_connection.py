@@ -209,18 +209,28 @@ def test_check_when_autocad_never_set_up(monkeypatch):
     assert "settings folder wasn't found" in out["problem"] and "Open AutoCAD" in out["tell_user"]
 
 
-# ------------------------------------------------------------ the blue glow
+# ------------------------------------------------------------ the blue glow (AutoCAD; all apps: test_glow.py)
 def test_glow_shows_while_claude_works(tmp_path):
-    d = tmp_path
+    home = tmp_path
+    (home / "autocad").mkdir()
+    (home / "glow").mkdir()
+    d = home / "autocad"
     now = time.time()
-    assert not glow.should_show(d, "mac", now)
+    assert not glow.should_show(home, "autocad", "mac", now)
     (d / "live.txt").write_text("2 1")
-    assert glow.should_show(d, "mac", time.time())
-    assert not glow.should_show(d, "mac", time.time() + 10)
+    assert glow.should_show(home, "autocad", "mac", time.time())
+    assert not glow.should_show(home, "autocad", "mac", time.time() + 10)
     (d / "job-ab.busy").write_text("1")                   # a long job keeps it on
-    assert glow.should_show(d, "mac", time.time() + 10)
-    (d / "active.txt").write_text("x")
-    assert glow.should_show(d, "win", time.time() + 5) and not glow.should_show(d, "win", time.time() + 20)
+    assert glow.should_show(home, "autocad", "mac", time.time() + 10)
+    (home / "glow" / "active-autocad.txt").write_text("x")
+    assert glow.should_show(home, "autocad", "win", time.time() + 5)
+    assert not glow.should_show(home, "autocad", "win", time.time() + 20)
+
+
+def test_glow_stop_button_on_mac_ends_live_mode(tmp_path):
+    (tmp_path / "autocad").mkdir()
+    glow.press_stop(tmp_path, "autocad", "mac")
+    assert (tmp_path / "autocad" / "stop.txt").read_text() == "button\n"   # read by AutoCAD itself
 
 
 def test_glow_drawing_math():
@@ -240,11 +250,11 @@ def test_glow_helper_started_once(monkeypatch):
     cmd, kw = spawned[0]
     assert cmd[1:4] == ["-m", "arch_apps_mcp.glow", "--home"] and kw["start_new_session"]
     assert g.ensure_running() is False and len(spawned) == 1          # not again right away
-    (folder() / g.ALIVE_FILE).write_text("1")
+    (util.home("glow") / g.ALIVE_FILE).write_text("1")
     monkeypatch.setattr(g, "_last_spawn", 0.0)
     assert g.ensure_running() and len(spawned) == 1                   # already running
     monkeypatch.setenv("ARCH_APPS_GLOW", "false")
-    (folder() / g.ALIVE_FILE).unlink()
+    (util.home("glow") / g.ALIVE_FILE).unlink()
     assert g.ensure_running() is False and len(spawned) == 1          # switched off
 
 
@@ -254,18 +264,19 @@ def test_glow_on_windows_marks_activity(monkeypatch):
     monkeypatch.setattr(g, "platform", lambda: "win")
     calls = []
     monkeypatch.setattr(g, "ensure_running", lambda: calls.append(1) or True)
+    marker = util.home("glow") / "active-autocad.txt"
     g.mark_active()
-    assert (folder() / "active.txt").exists() and calls
+    assert marker.exists() and calls
     monkeypatch.setattr(g, "platform", lambda: "mac")
-    (folder() / "active.txt").unlink()
+    marker.unlink()
     g.mark_active()                                                   # only Windows needs it
-    assert not (folder() / "active.txt").exists()
+    assert not marker.exists()
 
 
 def test_glow_helper_exits_cleanly_where_there_is_nothing_to_draw(tmp_path, monkeypatch):
     monkeypatch.setattr(glow, "platform", lambda: None)
     assert glow.main(["--home", str(tmp_path)]) == 0
-    assert not (tmp_path / "autocad" / glow.ALIVE_FILE).exists()
+    assert not (tmp_path / "glow" / glow.ALIVE_FILE).exists()
 
 
 # ------------------------------------------------------------ the rules Claude follows

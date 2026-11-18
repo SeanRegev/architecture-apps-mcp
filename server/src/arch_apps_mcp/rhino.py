@@ -20,7 +20,11 @@ NOT_RUNNING = (
 
 
 def call(op: str, timeout: float = 120, **params) -> dict:
-    return socket_call(PORT, dict(params, op=op), timeout, NOT_RUNNING, "Rhino")
+    if op == "ping":  # only checking the connection: no blue frame
+        return socket_call(PORT, dict(params, op=op), timeout, NOT_RUNNING, "Rhino")
+    from . import glow
+    with glow.working("rhino"):  # the blue frame shows around Rhino while Claude works in it
+        return socket_call(PORT, dict(params, op=op), timeout, NOT_RUNNING, "Rhino")
 
 
 def running() -> dict:

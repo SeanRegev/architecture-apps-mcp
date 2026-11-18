@@ -1,3 +1,4 @@
 (aa-tick)
-_.DELAY 500
+_.DELAY 400
+(aa-after-wait)
 _.RSCRIPT

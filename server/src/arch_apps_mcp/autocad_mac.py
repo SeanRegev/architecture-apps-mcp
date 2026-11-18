@@ -1,11 +1,15 @@
 """AutoCAD for Mac: live mode.
 
-AutoCAD for Mac can't be controlled by other programs. Instead, the user types CLAUDE
-once per drawing. That starts a self-repeating AutoCAD script (archapps_live.scr) which,
-several times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
+AutoCAD for Mac can't be controlled by other programs. Instead, the user types claude
+in AutoCAD. That starts a self-repeating AutoCAD script (archapps_live.scr) which,
+a few times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
 A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
-(stop.txt), after a short idle time without jobs (idle.txt, default 90 s), or with Esc.
+(stop.txt), after a few seconds without jobs (idle.txt, default 10 s), or when the user
+presses a key. While it runs, a blue glow around AutoCAD shows it (glow.py).
+
+Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
+live.log (what live mode did), stopped.txt (why it last stopped).
 """
 from __future__ import annotations
 
@@ -18,15 +22,15 @@ from pathlib import Path
 
 from .util import BridgeError, home
 
-HEARTBEAT_SECONDS = 4.0
+HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
+LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
+ASK_USER = "Click in AutoCAD, type claude and press Enter."
 LIVE_HINT = (
-    "AutoCAD for Mac lets Claude in only while live mode is on. Don't try to turn it on yourself "
-    "(no computer use or keyboard control). Ask the user to click in the "
-    "AutoCAD window, type CLAUDE in the command line and press Enter (once per drawing). They "
-    "then watch Claude's changes appear; it ends by itself shortly after Claude's work stops. If AutoCAD "
-    "says CLAUDE is an unknown command, the drawing was opened before Claude set it up: ask them "
-    "to close and reopen the drawing (and click Always Load if AutoCAD asks about acaddoc.lsp)."
+    "AutoCAD isn't letting Claude in right now (live mode is off). Ask the user exactly this, as one "
+    f"short line, then try again: \"{ASK_USER}\" Don't turn it on yourself, don't write commands in "
+    "capitals, and don't suggest APPLOAD, the terminal or any other setup step. If it still doesn't "
+    "work, call autocad_check_connection and follow what it says."
 )
 
 
@@ -36,10 +40,10 @@ def folder() -> Path:
 
 def idle_seconds() -> int:
     try:
-        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "90")))
+        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "10")))
     except ValueError:
-        v = 90
-    return max(20, min(v, 3600))
+        v = 10
+    return max(5, min(v, 3600))
 
 
 def write_settings() -> None:
@@ -50,12 +54,25 @@ def write_settings() -> None:
         pass
 
 
-def is_live() -> bool:
-    f = folder() / "live.txt"
+def heartbeat_age() -> float | None:
+    """Seconds since live mode last said it was alive, or None if it never did."""
     try:
-        return time.time() - f.stat().st_mtime < HEARTBEAT_SECONDS
+        return time.time() - (folder() / "live.txt").stat().st_mtime
     except OSError:
-        return False
+        return None
+
+
+def job_running() -> bool:
+    return any(folder().glob("job-*.busy"))
+
+
+def is_live() -> bool:
+    age = heartbeat_age()
+    alive = (age is not None and age < HEARTBEAT_SECONDS) or job_running()
+    if alive:
+        from . import glow
+        glow.ensure_running()
+    return alive
 
 
 def strip_comments(code: str) -> str:
@@ -168,19 +185,22 @@ def run(code: str, timeout: float = 60) -> dict:
             if attempt == 19:
                 raise
             time.sleep(0.05)
+    busy = d / f"job-{job}.busy"
     end = time.time() + timeout
     while time.time() < end:
         if result.exists():
             break
-        if not is_live():
+        if not busy.exists() and not is_live():
             time.sleep(0.5)
-            if not result.exists() and not is_live():
-                raise BridgeError("Live mode stopped in AutoCAD before Claude's change ran. " + LIVE_HINT)
+            if not result.exists() and not busy.exists() and not is_live():
+                raise BridgeError("AutoCAD was handed back to the user before this step ran "
+                                  f"({last_stop_reason() or 'live mode ended'}). " + LIVE_HINT)
         time.sleep(0.1)
     else:
-        raise BridgeError("AutoCAD didn't answer in time. It may be showing a dialog; ask the user to check AutoCAD.")
+        raise BridgeError("AutoCAD didn't answer in time. It may be showing a message or dialog: ask the "
+                          "user to look at AutoCAD and close it, then try again.")
     text = result.read_text(encoding="utf-8", errors="replace")
-    for f in (src, result):
+    for f in (src, result, busy):
         try:
             f.unlink()
         except OSError:
@@ -251,11 +271,25 @@ def entities(layer: str = "", limit: int = 20000) -> dict:
             "by_type": pairs_to_dict(bt), "by_layer": pairs_to_dict(bl)}
 
 
+def last_stop_reason() -> str | None:
+    try:
+        return (folder() / "stopped.txt").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def log_tail(lines: int = 8) -> list[str]:
+    try:
+        return (folder() / "live.log").read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    except OSError:
+        return []
+
+
 def end_live(wait: float = 5.0) -> dict:
     """Ask AutoCAD to leave live mode, so the user has AutoCAD back."""
     if not is_live():
         return {"live_mode": "already off"}
-    (folder() / "stop.txt").write_text("stop\n", encoding="utf-8")
+    (folder() / "stop.txt").write_text("claude\n", encoding="utf-8")
     end = time.time() + wait
     while time.time() < end:
         if not (folder() / "live.txt").exists():
@@ -264,8 +298,9 @@ def end_live(wait: float = 5.0) -> dict:
     return {"live_mode": "stopping; it ends within a few seconds"}
 
 
-def autocad_window_id() -> int | None:
-    """The main AutoCAD window (largest, on screen), without needing extra permissions."""
+def autocad_window() -> tuple[int, dict] | None:
+    """The main AutoCAD window (largest, on screen) and its bounds (X, Y, Width, Height, top-left
+    origin), without needing extra permissions."""
     try:
         import Quartz  # pyobjc, installed on Mac only
     except ImportError:
@@ -281,8 +316,13 @@ def autocad_window_id() -> int | None:
         b = w.get("kCGWindowBounds", {})
         a = float(b.get("Width", 0)) * float(b.get("Height", 0))
         if a > area:
-            best, area = int(w.get("kCGWindowNumber")), a
+            best, area = (int(w.get("kCGWindowNumber")), {k: float(b.get(k, 0)) for k in ("X", "Y", "Width", "Height")}), a
     return best
+
+
+def autocad_window_id() -> int | None:
+    w = autocad_window()
+    return w[0] if w else None
 
 
 def capture(zoom_extents: bool = False, app_path: str | None = None) -> Path:
@@ -313,3 +353,77 @@ def capture(zoom_extents: bool = False, app_path: str | None = None) -> Path:
             "Privacy & Security > Screen & System Audio Recording, then try again."
         )
     return png
+
+
+# ------------------------------------------------------------------ checking the connection
+def _setup_state() -> list[dict]:
+    """Each AutoCAD settings folder: is Claude's part installed, and does it use Claude's folder?"""
+    from . import installer
+    want = str(folder()).rstrip("/") + "/"
+    out = []
+    for d in installer._autocad_support_dirs():
+        f = d / "acaddoc.lsp"
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        m = re.search(r'\(setq \*aa-dir\* "([^"]*)"\)', text)
+        out.append({
+            "autocad": installer._autocad_version(d),
+            "installed": installer.BEGIN in text and (d / "archapps_live.scr").exists(),
+            "same_folder": bool(m) and m.group(1) == want.replace("\\", "/"),
+            "current": "aa-after-wait" in text,
+        })
+    return out
+
+
+def check_connection(repair: bool = True) -> dict:
+    """Why Claude can or can't work in AutoCAD for Mac right now, in plain words, with the one
+    line to tell the user. Repairs Claude's setup in AutoCAD when it is missing or outdated."""
+    write_settings()
+    age = heartbeat_age()
+    live = is_live()
+    out: dict = {
+        "live_mode": "on" if live else "off",
+        "last_heard_from_autocad": None if age is None else f"{age:.0f} s ago",
+        "last_stop": last_stop_reason(),
+        "recent_events": log_tail(),
+        "folder": str(folder()),
+    }
+    setup = _setup_state()
+    out["setup"] = setup
+    if not setup:
+        out["problem"] = "AutoCAD's settings folder wasn't found, so Claude's part isn't installed yet."
+        out["tell_user"] = "Open AutoCAD with a drawing, then tell me and I'll finish the setup."
+        if repair:
+            from . import installer
+            out["repair"] = installer.install_autocad_mac()
+        return out
+    broken = [s for s in setup if not (s["installed"] and s["same_folder"] and s["current"])]
+    if broken and repair:
+        from . import installer
+        out["repair"] = installer.install_autocad_mac()
+        out["problem"] = ("Claude's part in AutoCAD was missing, outdated or pointed at another folder. "
+                          "It has been repaired; drawings that were already open still use the old one.")
+        out["tell_user"] = "Close the drawing in AutoCAD and open it again, then type claude and press Enter."
+        return out
+    if live:
+        try:
+            first = (folder() / "live.txt").read_text(encoding="utf-8").split(" ", 1)[0]
+        except OSError:
+            first = ""
+        if first != LIVE_VERSION and not job_running():
+            out["problem"] = "This drawing was opened before Claude's part was updated."
+            out["tell_user"] = "Close the drawing in AutoCAD and open it again, then type claude and press Enter."
+            return out
+        out["status"] = "Connected: Claude can work in AutoCAD now."
+        out["tell_user"] = None
+        return out
+    out["status"] = "Not connected: AutoCAD has live mode off, which is normal between tasks."
+    if out["last_stop"]:
+        out["why_it_stopped"] = out["last_stop"]
+    out["tell_user"] = ASK_USER
+    out["if_typing_claude_does_nothing"] = (
+        "If AutoCAD says the command is unknown, ask them to close and reopen the drawing (and click "
+        "Always Load if AutoCAD asks about loading a file). Nothing else: no APPLOAD, no terminal.")
+    return out

@@ -29,7 +29,8 @@
       "env": {
         "ARCH_APPS_READ_ONLY": "${user_config.read_only}",
         "ARCH_APPS_ASK_BEFORE_OPENING": "${user_config.ask_before_opening}",
-        "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}"
+        "ARCH_APPS_AUTOCAD_IDLE_SECONDS": "${user_config.autocad_idle_seconds}",
+        "ARCH_APPS_GLOW": "${user_config.autocad_glow}"
       }
     }
   },
@@ -79,8 +80,12 @@
       "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing."
     },
     {
+      "name": "autocad_check_connection",
+      "description": "Why Claude can or can't work in AutoCAD right now, in plain words, and the one line to say"
+    },
+    {
       "name": "autocad_end_live",
-      "description": "Mac: end live mode so the user gets AutoCAD back. Call it when you have finished the AutoCAD"
+      "description": "Mac: hand AutoCAD back to the user (ends live mode; the blue glow fades). Call it as the last"
     },
     {
       "name": "autocad_open",
@@ -185,11 +190,18 @@
     },
     "autocad_idle_seconds": {
       "type": "number",
-      "title": "AutoCAD for Mac: end live mode after (seconds)",
-      "description": "Live mode gives AutoCAD back to you by itself after this many seconds without work from Claude.",
-      "default": 90,
-      "min": 20,
+      "title": "AutoCAD for Mac: give AutoCAD back after (seconds)",
+      "description": "When Claude has no more work for this long, AutoCAD goes back to you by itself. Raise it if you often have to type claude again between Claude's steps.",
+      "default": 10,
+      "min": 5,
       "max": 3600,
+      "required": false
+    },
+    "autocad_glow": {
+      "type": "boolean",
+      "title": "Blue frame around AutoCAD",
+      "description": "A pulsing light-blue frame around the AutoCAD window while Claude works in it. On a Mac it has a Stop button.",
+      "default": true,
       "required": false
     }
   }

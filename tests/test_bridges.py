@@ -509,10 +509,11 @@ def test_autocad_mac_not_live(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path)
     monkeypatch.setattr(autocad, "IS_WIN", False)
     st = autocad.running()
-    assert st["connected"] is False and "CLAUDE" in st["note"]
-    with pytest.raises(BridgeError, match="type CLAUDE"):
+    assert st["connected"] is False and "type claude" in st["note"]
+    assert "APPLOAD" in st["note"] and "don't suggest APPLOAD" in st["note"]   # only as a "don't"
+    with pytest.raises(BridgeError, match="type claude"):
         autocad.info()
-    with pytest.raises(BridgeError, match="type CLAUDE"):
+    with pytest.raises(BridgeError, match="type claude"):
         autocad.capture()
 
 
@@ -535,10 +536,10 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     stop_app = str(t / "home" / "Applications" / "Stop Claude in AutoCAD.app")
     assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open",
                     "path": str(sup / "acaddoc.lsp"), "stop_app": stop_app}]
-    assert made[0][0] == "osacompile" and "stop.txt" in made[0][-1] and "printf stop" in made[0][-1]
+    assert made[0][0] == "osacompile" and "stop.txt" in made[0][-1] and "printf app" in made[0][-1]
     text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")
     assert text.startswith('(load "my-tools.lsp")') and "defun c:CLAUDE" in text
-    assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 500\n_.RSCRIPT\n"
+    assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 400\n(aa-after-wait)\n_.RSCRIPT\n"
     assert "while T" not in text   # never a blocking loop: live mode is a repeating script
     assert (sup / "archapps_stop.scr").read_text() == "(aa-stopped)\n"
     assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
@@ -569,7 +570,7 @@ def test_server_lists_tools_over_stdio():
     tools, status, blocked = asyncio.run(go())
     assert {"apps_status", "backup_file", "autocad_run_lisp", "rhino_run_python", "rhino_capture_view",
             "revit_query", "revit_set_parameters", "revit_run_python", "adobe_run_script"} <= tools
-    assert len(tools) == 28 and "autocad_end_live" in tools and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
+    assert len(tools) == 29 and "autocad_check_connection" in tools and "autocad_end_live" in tools and "autocad_read_result" not in tools and {"install_addons", "autocad_capture_view", "revit_capture_view", "adobe_capture", "open_app", "app_guide"} <= tools
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))
     assert not err(status) and '"rhino"' in status.content[0].text
     assert err(blocked) and "allow_delete" in blocked.content[0].text
@@ -780,12 +781,12 @@ def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch)
 def test_autocad_mac_idle_setting(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path)
     autocad_mac.write_settings()
-    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "90"
+    assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "10"
     monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "45")
     autocad_mac.write_settings()
     assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "45"
-    monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "5")      # too short: clamped
-    assert autocad_mac.idle_seconds() == 20
+    monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "2")      # too short: clamped
+    assert autocad_mac.idle_seconds() == 5
     live = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
     assert "idle.txt" in live and "(/ 10.0 1440.0)" not in live and lisp_balanced(live)
-    assert "MILLISECS" in live and "aa-esc-pressed" in live      # Esc detection
+    assert "MILLISECS" in live and "aa-after-wait" in live      # a key press gives AutoCAD back

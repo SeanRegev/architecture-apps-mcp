@@ -4,10 +4,8 @@ Full AutoCAD on Windows or Mac (not LT). Prefer `autocad_run_lisp`: it returns t
 
 ## Mac: live mode
 
-On a Mac every AutoCAD tool works only while **live mode** is on: the user types `CLAUDE` in AutoCAD's command line. While it is on, Claude's changes appear as they run and the user can't draw. End every reply that used AutoCAD with `autocad_end_live` to give AutoCAD back. Live mode also ends by itself about 90 seconds after the last change (a setting); the user can also stop it with the *Stop Claude in AutoCAD* app or Esc; next time, ask them to type CLAUDE again. Do the work in quick, consecutive steps.
+On a Mac every AutoCAD tool works only while **live mode** is on: the user types `claude` in AutoCAD and a blue frame glows around AutoCAD while Claude works. Follow **The AutoCAD connection: rules** in the main instructions exactly: check by calling a tool, ask in one line ("Click in AutoCAD, type claude and press Enter."), use `autocad_check_connection` when it still fails, and end every reply that used AutoCAD with `autocad_end_live`. Live mode hands AutoCAD back by itself after a few seconds without work, so do the work in quick, consecutive steps.
 
-- If a tool says live mode is off, ask in one line: "Click in AutoCAD and type CLAUDE, then Enter." Then retry.
-- If AutoCAD says CLAUDE is unknown, the drawing was opened before setup: ask them to close and reopen it (and to click **Always Load** if AutoCAD asks about acaddoc.lsp).
 - **Plain AutoLISP only.** AutoCAD for Mac has no `vla-`, `vlax-` or `vlr-` functions and no `vl-load-com`. Use `entget`/`entmod`/`entmake`, `tblnext`/`tblsearch`, `ssget`, `command`, `getvar`/`setvar`. `vl-catch-all-apply`, `vl-file-*`, `vl-string-*` and `vl-directory-files` are fine.
 - The job runs as one expression: don't leave a `(command ...)` waiting for input (finish every prompt, use `""` for Enter), and don't use `getpoint`/`entsel` (no one is there to click).
 - Pictures show just the AutoCAD window and need macOS Screen Recording permission for Claude once.

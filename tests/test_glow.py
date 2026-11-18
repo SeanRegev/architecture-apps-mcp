@@ -46,8 +46,8 @@ def test_frame_shows_while_a_call_runs_and_a_few_seconds_after(g, app):
         assert g.should_show(home, app, "win", time.time() + 600)         # a long call keeps it on
     assert g.started
     assert not list(util.home("glow").glob("busy-*"))                     # cleaned up after the call
-    assert g.should_show(home, app, "win", time.time() + 3)
-    assert not g.should_show(home, app, "win", time.time() + 10)
+    assert g.should_show(home, app, "win", time.time() + 50)
+    assert not g.should_show(home, app, "win", time.time() + 70)
 
 
 def test_marker_left_over_from_a_crash_is_ignored(g):

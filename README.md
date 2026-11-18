@@ -85,7 +85,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
-| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 10). Raise it if you often have to type `claude` again between Claude's steps. |
+| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 60). Raise it if you often have to type `claude` again between Claude's steps. |
 | **Blue frame while Claude works** | On by default. A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button. |
 
 <details>
@@ -134,7 +134,7 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. When Claude has work to do in AutoCAD, it asks you: click in AutoCAD, type `claude` and press Enter. Claude then reads the drawing, makes changes you watch appear, and takes pictures.
 
-While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. If Claude has no more work for a few seconds (10 by default, a setting), AutoCAD goes back to you by itself.
+While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. If Claude has no more work for a minute (60 seconds by default, a setting), AutoCAD goes back to you by itself.
 
 To take over yourself at any moment:
 - press **Esc** or any key in AutoCAD, or

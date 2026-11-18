@@ -13,7 +13,7 @@ Every frame has a small button at the top, "Claude is working in Rhino · Stop":
 When the frame shows:
 - AutoCAD on a Mac: while live mode is on (live.txt heartbeat, or a job running).
 - Everything else: while a call to the app is running (busy-<app>-*.txt, see working()) and for
-  a few seconds after the last one (active-<app>.txt), so a run of quick steps glows steadily.
+  a minute after the last one (active-<app>.txt), so it stays on while Claude thinks between steps.
 
 The server starts the helper when needed (ensure_running); it ends itself after two minutes
 without work. Switch it off with ARCH_APPS_GLOW=false ("Blue frame while Claude works" setting).
@@ -31,7 +31,7 @@ from pathlib import Path
 
 COLOR = (0.36, 0.78, 1.0)       # light blue, as RGB 0..1
 COLOR_HEX = "#5CC7FF"
-SHOW_FOR = 6.0                  # seconds the frame stays after Claude's last call to an app
+SHOW_FOR = 60.0                 # seconds the frame stays after Claude's last call to an app
 MAC_AUTOCAD_SHOW_FOR = 3.0      # AutoCAD on a Mac: seconds after the last live-mode heartbeat
 BUSY_MAX = 30 * 60.0            # a busy marker older than this is left over from a crash
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop

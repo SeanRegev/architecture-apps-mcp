@@ -41,7 +41,7 @@ def test_live_loop_text():
     assert "(setq *aa-wait-start* (aa-ms))" in live and "(< (- now *aa-wait-start*) 300)" in live
     for snippet in ('(aa-write (strcat "job-" id ".busy") "1")', '"live.log"', '"stopped.txt"',
                     '"key pressed"', '"no work from Claude for a few seconds"', '"the Stop button"',
-                    '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 10.0))"):
+                    '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 60.0))"):
         assert snippet in live, snippet
     # what the user reads in AutoCAD: friendly, no capitals shouting, no setup jargon
     printed = [l for l in live.splitlines() if "(princ \"\\n" in l]
@@ -223,8 +223,8 @@ def test_glow_shows_while_claude_works(tmp_path):
     (d / "job-ab.busy").write_text("1")                   # a long job keeps it on
     assert glow.should_show(home, "autocad", "mac", time.time() + 10)
     (home / "glow" / "active-autocad.txt").write_text("x")
-    assert glow.should_show(home, "autocad", "win", time.time() + 5)
-    assert not glow.should_show(home, "autocad", "win", time.time() + 20)
+    assert glow.should_show(home, "autocad", "win", time.time() + 50)
+    assert not glow.should_show(home, "autocad", "win", time.time() + 70)
 
 
 def test_glow_stop_button_on_mac_ends_live_mode(tmp_path):

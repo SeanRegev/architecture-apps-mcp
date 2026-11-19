@@ -240,8 +240,17 @@ class FakeRhino:
             self.scripts.append(params.get("command", ""))
             return {"ran": True, "history": ""}
         if op == "open":
-            self.ops.append(f"open:{params.get('path')}")
-            return {"opened": params.get("path")}
+            # Like Rhino for Windows: opening a file that is open (and saved) loads a fresh copy.
+            path = params.get("path")
+            self.ops.append(f"open:{path}")
+            old = [d for d in self.docs if d.Path == str(path) and not d.closed and not d.Modified]
+            for d in old:
+                d.closed = True
+            if old:
+                fresh = self.add(path)
+                if self.active in old:
+                    self.active = fresh
+            return {"opened": path}
         if op == "python":
             mods = self._modules()
             ns = {"Rhino": mods["Rhino"], "rs": mods["rhinoscriptsyntax"], "sc": mods["scriptcontext"],
@@ -869,13 +878,23 @@ def test_reload_reopens_a_changed_file_that_is_open(apps, proj):
 def test_reload_closes_without_saving_a_file_that_no_longer_exists(apps, proj):
     apps.acad_on()
     (proj / "extra.dwg").write_bytes(b"extra")
-    d = apps.autocad.add(proj / "extra.dwg", saved=False)
+    d = apps.autocad.add(proj / "extra.dwg", saved=True)
     (proj / "extra.dwg").unlink()
     out = apps_sync.reload_documents(str(proj), ["extra.dwg"])
     assert out["closed"] == [{"app": "autocad", "path": "extra.dwg"}]
     assert out["reloaded"] == []
     assert d.saves == 0 and not (proj / "extra.dwg").exists()  # not written back by a save
     assert d not in apps.autocad.docs and not d.closed_with
+
+
+def test_reload_never_discards_unsaved_work_in_an_app(apps, proj):
+    apps.acad_on()
+    (proj / "extra.dwg").write_bytes(b"extra")
+    d = apps.autocad.add(proj / "extra.dwg", saved=False)
+    (proj / "extra.dwg").unlink()
+    out = apps_sync.reload_documents(str(proj), ["extra.dwg"])
+    assert out["closed"] == [] and [f["path"] for f in out["failed"]] == ["extra.dwg"]
+    assert d in apps.autocad.docs and d.saves == 0  # still open, nothing lost, nothing written
 
 
 def test_reload_ignores_files_that_are_not_open(apps, proj):

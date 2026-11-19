@@ -182,7 +182,8 @@ def test_save_blocked_in_read_only_mode(engine, monkeypatch):
 def test_versions_maps_each_action(engine, kw, expect):
     calls, _ = engine
     assert server.project_versions("/p", **kw) == {"fn": expect[0]}
-    assert calls == [expect]
+    # with put_aside the tool first reads the status (files put aside get reloaded in the apps)
+    assert [c for c in calls if c[0] != "status"] == [expect]
     assert f"| project | {kw['action']}" in activity()
 
 

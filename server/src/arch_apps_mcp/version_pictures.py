@@ -1,7 +1,7 @@
 """A small picture with every version (Phase 2, mission 2C).
 
-When a version is saved, each document that is open in an app, belongs to the project and changed
-in that version gets a picture taken with the app's existing capture code:
+When a version is saved, each document that is open in an app, belongs to the project, changed
+in that version AND is the app's active document (a capture shows what is on screen) gets a picture taken with the app's existing capture code:
   rhino.call("capture", width=..., height=...)  -> {"path": png}
   autocad.capture(zoom_extents=False) -> png bytes   (Mac needs live mode; skip when off)
   revit.call("capture", {"view": "", "size": ...})  (see server.revit_capture_view for the shape)

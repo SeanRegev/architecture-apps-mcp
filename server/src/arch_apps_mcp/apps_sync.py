@@ -752,7 +752,8 @@ def _reload_reason(app: str, rel: str, why: str | None, error: str | None) -> st
 
 def reload_documents(root: str, files: list[str]) -> dict:
     """After `files` changed on disk: reopen each one that is open in an app so it shows the new
-    content; a file that no longer exists is closed in its app (without saving).
+    content; a file that no longer exists is closed in its app (without saving). A document with
+    unsaved changes is never closed or reopened (that would lose work): it goes in "failed".
     -> {"reloaded": [{"app", "path"}], "closed": [{"app", "path"}],
         "failed": [{"app", "path", "reason"}], "skipped": [{"app", "reason"}]}"""
     out: dict = {"reloaded": [], "closed": [], "failed": [], "skipped": []}

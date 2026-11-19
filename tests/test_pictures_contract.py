@@ -65,6 +65,11 @@ def apps(proj, tmp_path, monkeypatch):
         if app in st["fail"]:
             raise st["fail"][app]
 
+    def active(app):
+        """The app's active document = the last one of that app in st["open"] (absolute path)."""
+        docs = [d for d in st["open"] if d["app"] == app]
+        return str(proj / docs[-1]["path"]) if docs else "(not saved yet)"
+
     def write_png(name, data):
         p = shots / f"{name}-{len(st['asked'])}.png"
         p.write_bytes(data)
@@ -78,6 +83,8 @@ def apps(proj, tmp_path, monkeypatch):
             data = st["pngs"].get("rhino") or png(w, h, 10)
             st["last_rhino"] = data
             return {"path": write_png("rhino", data), "view": "Perspective"}
+        if op == "info":
+            return {"path": active("rhino")}
         failing("rhino")
         return {"result": None, "output": "", "changes": {}}
 
@@ -92,6 +99,8 @@ def apps(proj, tmp_path, monkeypatch):
             failing("revit")
             s = (payload or {}).get("size") or 800
             return {"path": write_png("revit", st["pngs"].get("revit") or png(s, s // 2, 30))}
+        if op == "info":
+            return {"path": active("revit")}
         failing("revit")
         return {"result": None, "output": "", "changes": {}}
 
@@ -106,6 +115,9 @@ def apps(proj, tmp_path, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", True)
     monkeypatch.setattr(revit, "call", revit_call)
     monkeypatch.setattr(adobe, "capture", adobe_capture)
+    # A picture shows the app's ACTIVE document, so only that one is pictured (contract).
+    monkeypatch.setattr(autocad, "info", lambda: {"path": active("autocad")})
+    monkeypatch.setattr(adobe, "info", lambda app: {"path": active(app)})
     monkeypatch.setattr(adobe, "is_running", lambda app: True)
     return st
 

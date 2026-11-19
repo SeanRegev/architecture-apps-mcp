@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import apps_sync, project, server, util, version_pictures  # noqa: E402
+from arch_apps_mcp import apps_sync, project, server, storage_pack, util, version_pictures  # noqa: E402
 from arch_apps_mcp.util import BridgeError  # noqa: E402
 
 ENGINE = ("status", "init", "commit", "log", "diff", "restore", "revert", "branches", "create_branch",
@@ -40,6 +40,7 @@ def engine(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_sync, "unsaved_documents", lambda root, files=None: [])
     monkeypatch.setattr(apps_sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
     monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(storage_pack, "maybe_compact", lambda path, *a, **k: None)
     return calls, state
 
 

@@ -16,7 +16,7 @@ except ImportError:  # mcp 1.x
 
 from . import adobe, apps_sync, autocad, installer, launcher, project, revit, rhino
 from . import project_folder as folders
-from . import version_pictures
+from . import storage, storage_pack, storage_thin, version_pictures
 from . import util
 from .util import BridgeError, guard, log
 
@@ -388,9 +388,9 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
 
 
 # ---------------------------------------------------------------- project versions
-HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations"]
+HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations", "storage"]
 VersionAction = Literal["restore", "undo_version", "new_option", "switch_option", "delete_option",
-                        "approve", "put_aside", "bring_back", "undo_last"]
+                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy"]
 
 
 def _project_folder(path: str) -> str:
@@ -434,7 +434,8 @@ def project_history(path: str, show: HistoryView = "versions", old: str = "", ne
     changes: which files differ between version `old` (default the last one) and `new` (default
       the files on disk now);
     options: the design options and which one is current; approvals: approved versions;
-    put_aside: changes put aside; operations: recent project actions (what undo_last would undo).
+    put_aside: changes put aside; operations: recent project actions (what undo_last would undo);
+    storage: how much space the history takes, with a tip when it can shrink.
     A version is named by its short id, an option or approval name, "HEAD" (last) or "HEAD~1"."""
     if show == "versions":
         result = project.log(path, limit=limit, file=file, ref=old)
@@ -448,6 +449,8 @@ def project_history(path: str, show: HistoryView = "versions", old: str = "", ne
         result = project.stash_list(path)
     elif show == "operations":
         result = project.operations(path, limit)
+    elif show == "storage":
+        result = storage.usage(path)
     else:
         raise BridgeError(f"Unknown show={show!r}. Use one of: {', '.join(HistoryView.__args__)}.")
     return {show: result}
@@ -488,7 +491,12 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
         return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
     apps = apps_sync.save_documents(root, files)
     saved = project.commit(path, message, files)
-    return {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    try:
+        compacted = storage_pack.maybe_compact(path)  # None when not needed
+    except Exception:  # noqa: BLE001 - the version is saved; compacting can wait for next time
+        compacted = None
+    return {**out, "compacted": compacted} if compacted else out
 
 
 def _pictures_for(root: str, saved: dict) -> dict:
@@ -507,6 +515,7 @@ _NEEDS = {
     "switch_option": ("name", "the name of the option to switch to"),
     "delete_option": ("name", "the name of the option to delete"),
     "approve": ("name", "a name for the approval, e.g. \"client approved 3 Dec\""),
+    "tidy": ("version", "the token from action='plan_tidy' (ask the user first)"),
 }
 
 
@@ -522,7 +531,10 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     approve: give `version` (default the last) the permanent name `name`, optional `message`;
     put_aside: put all unsaved changes aside (`message` optional); bring_back: bring back put-aside
       set number `version` (default 0 = newest);
-    undo_last: undo the last project action of any kind.
+    undo_last: undo the last project action of any kind;
+    plan_tidy: what thinning old in-between versions would free (changes nothing; named approvals,
+      option tips and recent versions keep everything). Show the summary and ask: it can't be undone;
+    tidy: do it, with the plan's token in `version`, then compact the history.
     If unsaved changes are in the way the tool refuses: offer to save a version first, or call again
     with put_aside=true (restore, undo_version, switch_option)."""
     need = _NEEDS.get(action)
@@ -599,6 +611,11 @@ def _version_action(path, action, version, name, files, message, put_aside, inde
         return project.stash_pop(path, index)  # index checked by project_versions
     if action == "undo_last":
         return project.undo_last_operation(path)
+    if action == "plan_tidy":
+        return storage_thin.plan_thin(path)
+    if action == "tidy":
+        done = storage_thin.apply_thin(path, version)
+        return {**done, "compacted": storage_pack.compact(path)}
     raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(VersionAction.__args__)}.")
 
 

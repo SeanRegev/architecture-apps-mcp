@@ -14,7 +14,7 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, launcher, revit, rhino
+from . import adobe, autocad, installer, launcher, project, revit, rhino
 from . import util
 from .util import BridgeError, guard, log
 
@@ -358,6 +358,162 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
     """Open a file (SVG, PDF, AI, PSD, PNG, INDD, IDML ...) in Illustrator, InDesign or Photoshop."""
     log(app, "open", path)
     return {"opened": adobe.open_file(app, path)}
+
+
+# ---------------------------------------------------------------- project versions
+HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations"]
+VersionAction = Literal["restore", "undo_version", "new_option", "switch_option", "delete_option",
+                        "approve", "put_aside", "bring_back", "undo_last"]
+
+
+def _project_folder(path: str) -> str:
+    """The folder that would be tracked for `path`: the path itself if it is a folder, else its folder."""
+    p = Path(path).expanduser().resolve()
+    return str(p if p.is_dir() else p.parent)
+
+
+def _project_writes(action: str, path: str, details: str = "") -> None:
+    """Block project changes in read-only mode, then write the call to the activity log."""
+    if util.read_only():
+        raise BridgeError(
+            "This connection is in read-only mode (ARCH_APPS_READ_ONLY is set), so versions can't be "
+            "saved or restored. project_status and project_history still work."
+        )
+    log("project", action, f"{path}\n{details}")
+
+
+@tool(read_only=True)
+def project_status(path: str) -> dict:
+    """Is this file or folder in a tracked project, and what changed since the last saved version?
+    Returns project name, current option, last version, added/changed/deleted files, clean, large
+    files, number of put-aside sets. Not in a project -> {"project": null, "folder", "hint"}."""
+    if project.find_project(path) is None:
+        folder = _project_folder(path)
+        return {
+            "project": None,
+            "folder": folder,
+            "hint": ("Not tracked yet. Offer once to keep versions of this folder as a project and ask "
+                     "for a name; on yes call project_save with start_project=<name>."),
+        }
+    return project.status(path)
+
+
+@tool(read_only=True)
+def project_history(path: str, show: HistoryView = "versions", old: str = "", new: str = "",
+                    file: str = "", limit: int = 20) -> dict:
+    """Look back in a project. show:
+    versions (default): saved versions, newest first (file= only those that touched it; old= start
+      from that version or option);
+    changes: which files differ between version `old` (default the last one) and `new` (default
+      the files on disk now);
+    options: the design options and which one is current; approvals: approved versions;
+    put_aside: changes put aside; operations: recent project actions (what undo_last would undo).
+    A version is named by its short id, an option or approval name, "HEAD" (last) or "HEAD~1"."""
+    if show == "versions":
+        result = project.log(path, limit=limit, file=file, ref=old)
+    elif show == "changes":
+        result = project.diff(path, old or "HEAD", new)
+    elif show == "options":
+        result = project.branches(path)
+    elif show == "approvals":
+        result = project.tags(path)
+    elif show == "put_aside":
+        result = project.stash_list(path)
+    elif show == "operations":
+        result = project.operations(path, limit)
+    else:
+        raise BridgeError(f"Unknown show={show!r}. Use one of: {', '.join(HistoryView.__args__)}.")
+    return {show: result}
+
+
+@tool(title="Save a version")
+def project_save(path: str, message: str, files: list[str] | None = None, start_project: str = "") -> dict:
+    """Save a version of the project: all changes, or only `files` (relative to the project folder).
+    message: short, in the user's language, says what changed ("stairs moved to the north wall").
+    Only after the user said yes. start_project=<name> first starts tracking the folder as a project
+    when it isn't one yet (the user chose the name)."""
+    if not message.strip():
+        raise BridgeError("A version needs a short message saying what changed. Propose one to the user.")
+    _project_writes("save", path, f"{message}\nfiles: {files or 'all'}\nstart_project: {start_project}")
+    root = project.find_project(path)
+    if root is not None and start_project.strip():
+        raise BridgeError(
+            f"This folder is already part of the project '{project.status(path)['project']}' "
+            f"(folder: {root}), so its versions are kept there and a project can't start inside it. "
+            "Tell the user, and save the version in that project (call again without start_project) "
+            "only if they agree."
+        )
+    if root is None:
+        if not start_project.strip():
+            raise BridgeError(
+                "This folder isn't a tracked project yet. Ask the user in one line whether to start keeping "
+                "versions of it and what to call the project, then call again with start_project=<name>."
+            )
+        started = project.init(_project_folder(path), start_project.strip())
+        try:
+            saved = project.commit(path, message, files)
+        except project.ProjectError as e:
+            return {"started": started, "saved": None,
+                    "note": f"The project was started, but no version was saved yet: {e}"}
+        return {"started": started, "saved": saved}
+    return project.commit(path, message, files)
+
+
+_NEEDS = {
+    "restore": ("version", "which version to go back to"),
+    "undo_version": ("version", "which saved version to undo"),
+    "new_option": ("name", "a name for the new option"),
+    "switch_option": ("name", "the name of the option to switch to"),
+    "delete_option": ("name", "the name of the option to delete"),
+    "approve": ("name", "a name for the approval, e.g. \"client approved 3 Dec\""),
+}
+
+
+@tool(title="Go back, options and approvals")
+def project_versions(path: str, action: VersionAction, version: str = "", name: str = "",
+                     files: list[str] | None = None, message: str = "", put_aside: bool = False) -> dict:
+    """Change which version of the project is on disk. Say in one line what will happen to the files
+    and get a yes first. action:
+    restore: files as they were in `version` (only `files`, or all); shows up as unsaved changes;
+    undo_version: undo one saved `version` as a new version, keeping later work;
+    new_option: start design option `name` (from `version`, default the current one) and switch to it;
+    switch_option: files become option `name`; delete_option: remove option `name`;
+    approve: give `version` (default the last) the permanent name `name`, optional `message`;
+    put_aside: put all unsaved changes aside (`message` optional); bring_back: bring back put-aside
+      set number `version` (default 0 = newest);
+    undo_last: undo the last project action of any kind.
+    If unsaved changes are in the way the tool refuses: offer to save a version first, or call again
+    with put_aside=true (restore, undo_version, switch_option)."""
+    need = _NEEDS.get(action)
+    if need and not (version if need[0] == "version" else name).strip():
+        raise BridgeError(f"{action} needs {need[0]}: {need[1]}.")
+    if action == "bring_back":
+        try:
+            index = int(version or 0)
+        except ValueError:
+            raise BridgeError("bring_back takes the number of the put-aside set in version (0 = newest); "
+                              "see project_history(show='put_aside').") from None
+    _project_writes(action, path, f"version: {version}  name: {name}  files: {files or 'all'}  "
+                                  f"put_aside: {put_aside}\n{message}")
+    if action == "restore":
+        return project.restore(path, version, files, put_aside)
+    if action == "undo_version":
+        return project.revert(path, version, put_aside)
+    if action == "new_option":
+        return project.create_branch(path, name, from_ref=version)
+    if action == "switch_option":
+        return project.switch(path, name, put_aside)
+    if action == "delete_option":
+        return project.delete_branch(path, name)
+    if action == "approve":
+        return project.tag(path, name, ref=version, message=message)
+    if action == "put_aside":
+        return project.stash_save(path, message)
+    if action == "bring_back":
+        return project.stash_pop(path, index)
+    if action == "undo_last":
+        return project.undo_last_operation(path)
+    raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(VersionAction.__args__)}.")
 
 
 def main() -> None:

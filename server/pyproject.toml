@@ -5,6 +5,7 @@ description = "One MCP server that connects Claude to AutoCAD, Rhino, Revit, Ill
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "mcp==2.3.0",
+    "dulwich==1.2.21",
     "pywin32==312; sys_platform == 'win32'",
     "pyobjc-framework-Quartz==13.0; sys_platform == 'darwin'",
 ]

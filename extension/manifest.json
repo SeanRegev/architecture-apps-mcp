@@ -166,6 +166,10 @@
     {
       "name": "project_versions",
       "description": "Go back to a version, undo one, start or switch design options, approve, put changes aside, undo."
+    },
+    {
+      "name": "project_folder",
+      "description": "Check a folder before it becomes a project and arrange a proper project folder, with a plan shown first."
     }
   ],
   "keywords": [

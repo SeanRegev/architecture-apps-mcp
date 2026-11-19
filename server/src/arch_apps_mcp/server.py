@@ -14,7 +14,9 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, launcher, project, revit, rhino
+from . import adobe, apps_sync, autocad, installer, launcher, project, revit, rhino
+from . import project_folder as folders
+from . import version_pictures
 from . import util
 from .util import BridgeError, guard, log
 
@@ -50,6 +52,23 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None):
         return mcp.tool(annotations=hints)(wrapper)
 
     return register(fn) if fn is not None else register
+
+
+# ---------------------------------------------------------------- before a change (Phase 2B)
+def _before_change(app: str) -> dict | None:
+    """Save a version of the active document before the AI's first change to it (if it's in a
+    project). Never blocks the change: any problem means no automatic version."""
+    try:
+        return apps_sync.version_before_change(app)
+    except Exception:  # noqa: BLE001 - versioning must never stop the user's work
+        return None
+
+
+def _with_auto(result, auto: dict | None):
+    """Add the automatic version note to a tool result."""
+    if auto and isinstance(result, dict):
+        result = {**result, "auto_version": auto}
+    return result
 
 
 # ---------------------------------------------------------------- general
@@ -178,7 +197,8 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
     body = "\n".join(commands)
     guard("autocad", body, allow_delete)
     log("autocad", "run_commands", body)
-    return autocad.run_commands(commands)
+    auto = _before_change("autocad")
+    return _with_auto(autocad.run_commands(commands), auto)
 
 
 @tool
@@ -189,7 +209,8 @@ def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int
     vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
-    return autocad.run_lisp(code, timeout_seconds)
+    auto = _before_change("autocad")
+    return _with_auto(autocad.run_lisp(code, timeout_seconds), auto)
 
 
 @tool(read_only=True)
@@ -248,7 +269,8 @@ def rhino_run_python(code: str, allow_delete: bool = False, timeout_seconds: int
     The whole run is one Undo step."""
     guard("rhino", code, allow_delete)
     log("rhino", "run_python", code)
-    return rhino.call("python", timeout=timeout_seconds, code=code)
+    auto = _before_change("rhino")
+    return _with_auto(rhino.call("python", timeout=timeout_seconds, code=code), auto)
 
 
 @tool
@@ -256,7 +278,8 @@ def rhino_run_command(command: str, allow_delete: bool = False) -> dict:
     """Run a Rhino command line (macro), e.g. "_-Layer _New Walls _Enter". Returns the command history text."""
     guard("rhino", command, allow_delete)
     log("rhino", "run_command", command)
-    return rhino.call("command", command=command)
+    auto = _before_change("rhino")
+    return _with_auto(rhino.call("command", command=command), auto)
 
 
 @tool(read_only=True)
@@ -296,10 +319,12 @@ def revit_set_parameters(changes: list[dict], dry_run: bool = True) -> dict:
     changes: [{"id": 12345, "parameter": "Fire Rating", "value": "60"}, ...].
     dry_run=true (default) only returns the preview (old -> new). Show the user the first 10
     and the count, get a yes, then call again with dry_run=false."""
+    auto = None
     if not dry_run:
         guard("revit", "", False)
         log("revit", "set_parameters", repr(changes))
-    return revit.call("set_parameters", {"changes": changes, "dry_run": dry_run})
+        auto = _before_change("revit")
+    return _with_auto(revit.call("set_parameters", {"changes": changes, "dry_run": dry_run}), auto)
 
 
 @tool
@@ -311,9 +336,10 @@ def revit_run_python(
     wrap the code in one transaction (rolled back on error); leave it empty for read-only code."""
     guard("revit", code, allow_delete, writes=bool(transaction_name))
     log("revit", f"run_python [{transaction_name or 'read'}]", code)
-    return revit.call(
+    auto = _before_change("revit") if transaction_name else None
+    return _with_auto(revit.call(
         "run", {"code": code, "transaction": transaction_name}, timeout=timeout_seconds
-    )
+    ), auto)
 
 
 @tool(read_only=True)
@@ -341,7 +367,8 @@ def adobe_run_script(
     (plain objects, arrays, strings and numbers). No alert()/confirm() dialogs: they block the app."""
     guard("adobe", code, allow_delete)
     log(app, "run_script", code)
-    return {"result": adobe.run_jsx(app, code, timeout_seconds)}
+    auto = _before_change(app)
+    return _with_auto({"result": adobe.run_jsx(app, code, timeout_seconds)}, auto)
 
 
 @tool(read_only=True)
@@ -449,14 +476,28 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
                 "This folder isn't a tracked project yet. Ask the user in one line whether to start keeping "
                 "versions of it and what to call the project, then call again with start_project=<name>."
             )
-        started = project.init(_project_folder(path), start_project.strip())
+        folder = _project_folder(path)
+        started = project.init(folder, start_project.strip())
+        root = started.get("root", folder)
+        apps = apps_sync.save_documents(root, files)
         try:
             saved = project.commit(path, message, files)
         except project.ProjectError as e:
-            return {"started": started, "saved": None,
+            return {"started": started, "saved": None, "apps": apps,
                     "note": f"The project was started, but no version was saved yet: {e}"}
-        return {"started": started, "saved": saved}
-    return project.commit(path, message, files)
+        return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    apps = apps_sync.save_documents(root, files)
+    saved = project.commit(path, message, files)
+    return {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+
+
+def _pictures_for(root: str, saved: dict) -> dict:
+    """Pictures of the open documents that changed in a just-saved version (never fails the save)."""
+    changed = sorted(set(saved.get("added", [])) | set(saved.get("changed", [])))
+    try:
+        return version_pictures.capture_for_version(root, saved["id"], changed)
+    except Exception as e:  # noqa: BLE001 - the version is saved; a picture is a bonus
+        return {"pictures": [], "skipped": [{"file": f, "reason": str(e)} for f in changed]}
 
 
 _NEEDS = {
@@ -495,6 +536,44 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
                               "see project_history(show='put_aside').") from None
     _project_writes(action, path, f"version: {version}  name: {name}  files: {files or 'all'}  "
                                   f"put_aside: {put_aside}\n{message}")
+    root = project.find_project(path)
+    if root is not None and action in _CHANGES_FILES:
+        open_unsaved = apps_sync.unsaved_documents(root)
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(
+                f"Open in an app with unsaved changes: {names}. Those changes would be lost. Ask the user "
+                "to save the document (or say how to keep it), save a version if they want, then try again."
+            )
+    result = _version_action(path, action, version, name, files, message, put_aside, index if action ==
+                             "bring_back" else 0)
+    if root is not None and action in _CHANGES_FILES:
+        touched = _files_touched(result)
+        if touched:
+            result = {**result, "apps": apps_sync.reload_documents(root, touched)}
+    return result
+
+
+# Actions that write or delete project files on disk (open documents must be saved, then reloaded).
+_CHANGES_FILES = {"restore", "undo_version", "switch_option", "new_option", "put_aside", "bring_back",
+                  "undo_last"}
+
+
+def _files_touched(result: dict) -> list[str]:
+    """Files an engine result says were written or deleted on disk."""
+    out: set[str] = set()
+    for key in ("restored", "deleted", "written", "files_changed", "files"):
+        v = result.get(key)
+        if isinstance(v, list):
+            out.update(x for x in v if isinstance(x, str))
+    commit = result.get("commit")
+    if isinstance(commit, dict):
+        for key in ("added", "changed", "deleted"):
+            out.update(commit.get(key, []))
+    return sorted(out)
+
+
+def _version_action(path, action, version, name, files, message, put_aside, index) -> dict:
     if action == "restore":
         return project.restore(path, version, files, put_aside)
     if action == "undo_version":
@@ -510,10 +589,47 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     if action == "put_aside":
         return project.stash_save(path, message)
     if action == "bring_back":
-        return project.stash_pop(path, index)
+        return project.stash_pop(path, index)  # index checked by project_versions
     if action == "undo_last":
         return project.undo_last_operation(path)
     raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(VersionAction.__args__)}.")
+
+
+FolderAction = Literal["check", "plan", "apply", "undo"]
+
+
+@tool(title="Arrange the project folder")
+def project_folder(path: str, action: FolderAction = "check", name: str = "",
+                   files: list[str] | None = None, plan_id: str = "") -> dict:
+    """Before starting a project, check that the folder is a good one, and arrange a proper project
+    folder when it isn't (Desktop, Downloads, a folder mixing several projects...). action:
+    check: is the folder of `path` a good project folder (risky?, how many files, suggested name);
+    plan: propose a new folder `name` and which files move in (`files`, default: the drawing and
+    what belongs to it). Files that may link to others are copied, not moved, so links never break.
+      Show the user the plan's summary and get a yes;
+    apply: carry out plan `plan_id` (only after a yes); undo: put everything back for `plan_id`.
+    After apply, start the project in the new folder with project_save(start_project=...)."""
+    if action == "check":
+        return folders.check_folder(path)
+    if action == "plan":
+        if not name.strip():
+            raise BridgeError("plan needs name: what to call the new project folder.")
+        return folders.plan(path, name.strip(), files)
+    if action in ("apply", "undo"):
+        if not plan_id.strip():
+            raise BridgeError(f"{action} needs plan_id: the id from action='plan'.")
+        _project_writes(f"folder_{action}", path, f"plan: {plan_id}")
+        if action == "undo":
+            return folders.undo_plan(plan_id)
+        plan = folders.load_plan(plan_id)
+        open_unsaved = [d for d in apps_sync.unsaved_documents(plan["source"])
+                        if d["path"] in set(plan["move"]) | {c["file"] for c in plan["copy"]}]
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(f"Open in an app with unsaved changes: {names}. Ask the user to save and "
+                              "close them first, then apply the plan.")
+        return folders.apply_plan(plan_id)
+    raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(FolderAction.__args__)}.")
 
 
 def main() -> None:

@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-33-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-34-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -178,7 +178,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-33 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+34 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -236,6 +236,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `project_history` | Saved versions, changes between versions, design options, approvals, put-aside changes |
 | `project_save` | Save a version with a short message (and start tracking a folder as a project) |
 | `project_versions` | Go back to a version, undo one, start or switch design options, approve, put aside, undo the last action |
+| `project_folder` | Check a folder before it becomes a project and arrange a proper project folder (shows the plan first; linked files are copied, not moved) |
 
 ### Built-in know-how
 
@@ -320,7 +321,7 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 33 tools
+    server.py          the 34 tools
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start

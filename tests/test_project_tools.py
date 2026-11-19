@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import project, server, util  # noqa: E402
+from arch_apps_mcp import apps_sync, project, server, util, version_pictures  # noqa: E402
 from arch_apps_mcp.util import BridgeError  # noqa: E402
 
 ENGINE = ("status", "init", "commit", "log", "diff", "restore", "revert", "branches", "create_branch",
@@ -35,6 +35,11 @@ def engine(tmp_path, monkeypatch):
 
     for name in ENGINE:
         monkeypatch.setattr(project, name, rec(name))
+    # Phase 2 app steps: no app open (the wiring is tested in test_phase2_wiring.py)
+    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(apps_sync, "unsaved_documents", lambda root, files=None: [])
+    monkeypatch.setattr(apps_sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     return calls, state
 
 
@@ -91,7 +96,8 @@ def test_history_unknown_view(engine):
 # ------------------------------------------------------------------ project_save
 def test_save_in_a_project(engine):
     calls, _ = engine
-    assert server.project_save("/p/plan.dwg", "stairs moved", ["plan.dwg"]) == {"fn": "commit"}
+    out = server.project_save("/p/plan.dwg", "stairs moved", ["plan.dwg"])
+    assert out["fn"] == "commit" and out["apps"] == {"saved": [], "failed": [], "skipped": []} and out["pictures"]["pictures"] == []
     assert calls == [("commit", ("/p/plan.dwg", "stairs moved", ["plan.dwg"]), {})]
     log = activity()
     assert "| project | save" in log and "stairs moved" in log and "plan.dwg" in log
@@ -128,7 +134,7 @@ def test_save_starts_the_project_then_saves(engine, tmp_path):
     out = server.project_save(str(d), "first version", start_project=" Villa ")
     assert calls == [("init", (str(d.resolve()), "Villa"), {}),
                      ("commit", (str(d), "first version", None), {})]
-    assert out == {"started": {"fn": "init"}, "saved": {"fn": "commit"}}
+    assert out["started"] == {"fn": "init"} and out["saved"] == {"fn": "commit"} and out["apps"] == {"saved": [], "failed": [], "skipped": []}
     assert "start_project:  Villa" in activity()
 
 

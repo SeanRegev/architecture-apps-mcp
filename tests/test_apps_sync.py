@@ -2,6 +2,7 @@
 against fake RhinoCommon / Revit API objects; AutoCAD is a fake COM object (Windows) or a fake
 live mode (Mac); Illustrator, InDesign and Photoshop answer like the real scripts would (and,
 when node is installed, the real ExtendScript runs against a fake Adobe DOM)."""
+import builtins
 import json
 import re
 import shutil
@@ -97,9 +98,13 @@ class FakeRhino:
         if self.fail:
             raise self.fail
         if op == "python":
-            ns = {"result": None}
-            with mock.patch.dict(sys.modules, {"Rhino": self.module()}):
-                exec(compile(kw["code"], "<claude>", "exec"), ns)
+            fake_rhino = self.module()
+
+            def imp(name, *a, **k):  # `import Rhino` gets the fake; sys.modules is left alone
+                return fake_rhino if name == "Rhino" else builtins.__import__(name, *a, **k)
+
+            ns = {"result": None, "__builtins__": {**builtins.__dict__, "__import__": imp}}
+            exec(compile(kw["code"], "<claude>", "exec"), ns)
             return {"result": ns["result"], "output": "", "changes": {}}
         if op == "info":
             return {"path": (self.active.Path if self.active and self.active.Path else "(not saved yet)")}
@@ -119,8 +124,9 @@ class FakeRhino:
 
 # ------------------------------------------------------------------ fake Revit (runs the real scripts)
 class VDoc:
-    def __init__(self, path, modified=False, linked=False, read_only=False):
+    def __init__(self, path, modified=False, linked=False, read_only=False, family=False):
         self.PathName, self.IsModified, self.IsLinked, self.IsReadOnly = path, modified, linked, read_only
+        self.IsFamilyDocument = family
         self.saves = 0
         self.fail_close = False
         self.owner = None
@@ -405,6 +411,7 @@ def test_open_documents_of_every_app_inside_the_project_only(apps, proj, tmp_pat
     apps.rhino.add("", modified=True, active=False)                      # never saved: ignored
     apps.revit.add(proj / "model.rvt", active=True)
     apps.revit.add(proj / "link.rvt", linked=True)                       # a link, not a document
+    apps.revit.add(proj / "door.rfa", modified=True, family=True)        # a family, not a project
     apps.acad.add(proj / "site.dwg", saved=False)
     apps.acad.add("", saved=False)                                       # Drawing1: never saved
     apps.adobe.add("photoshop", proj / "render.psd", unsaved=True)
@@ -816,10 +823,41 @@ def test_version_before_change_with_an_unchanged_file_does_nothing(apps, proj):
     project.commit(str(proj), "model")
     apps.revit.add(proj / "model.rvt", active=True)
     assert apps_sync.version_before_change("revit") is None
-    # the last version already holds what it was before the AI's first change: not again later
-    (proj / "model.rvt").write_bytes(b"m2 (claude)")
-    assert apps_sync.version_before_change("revit") is None
     assert _auto_versions(proj) == []
+    (proj / "model.rvt").write_bytes(b"m2 (user, saved in Revit)")
+    assert apps_sync.version_before_change("revit")["file"] == "model.rvt"
+    (proj / "model.rvt").unlink()                                          # deleted: nothing to keep
+    assert apps_sync.version_before_change("revit") is None
+
+
+def test_version_before_change_per_option(apps, proj):
+    apps.open.add("rhino")
+    apps.rhino.add(proj / "plans" / "ground.3dm")
+    (proj / "plans" / "ground.3dm").write_bytes(b"main change")
+    assert apps_sync.version_before_change("rhino")["file"] == "plans/ground.3dm"
+    project.create_branch(str(proj), "Option B")                          # from the automatic version
+    (proj / "plans" / "ground.3dm").write_bytes(b"option B change")
+    assert apps_sync.version_before_change("rhino")["file"] == "plans/ground.3dm"   # its own option
+    (proj / "plans" / "ground.3dm").write_bytes(b"option B more")
+    assert apps_sync.version_before_change("rhino") is None
+    project.commit(str(proj), "B saved by the user")
+    project.switch(str(proj), "main")
+    (proj / "plans" / "ground.3dm").write_bytes(b"main again")
+    assert apps_sync.version_before_change("rhino") is None                # main's entry was kept
+    assert apps_sync._base_version(proj) != "none"
+
+
+def test_only_automatic_versions_so_far(apps, tmp_path):
+    root = tmp_path / "Auto"
+    root.mkdir()
+    (root / "a.3dm").write_bytes(b"a")
+    project.init(str(root), "Auto")
+    apps.open.add("rhino")
+    apps.rhino.add(root / "a.3dm")
+    assert apps_sync.version_before_change("rhino")["file"] == "a.3dm"
+    assert apps_sync._base_version(root) == "none"
+    (root / "a.3dm").write_bytes(b"a2")
+    assert apps_sync.version_before_change("rhino") is None
 
 
 def test_version_before_change_in_a_project_without_versions(apps, tmp_path):

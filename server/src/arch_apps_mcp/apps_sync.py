@@ -330,7 +330,8 @@ import json
 _uid = uiapp.ActiveUIDocument
 _act = _uid.Document if _uid is not None else None
 def _docs():
-    return [_x for _x in uiapp.Application.Documents if not _x.IsLinked and _x.PathName]
+    return [_x for _x in uiapp.Application.Documents
+            if not _x.IsLinked and not _x.IsFamilyDocument and _x.PathName]
 """
 
 _RV_LIST = _RV_DOCS + """
@@ -802,14 +803,28 @@ def _auto_read(root: Path) -> dict:
         return {}
 
 
-def _auto_write(root: Path, branch: str, head: str | None, files: list[str]) -> None:
-    """Remember which files already had their automatic version since `head` on `branch`.
-    One entry per option; the key is option + the version it applies to."""
-    data = {k: v for k, v in _auto_read(root).items() if not k.startswith(branch + "@")}
-    data[f"{branch}@{head or 'none'}"] = sorted(set(files))
+def _auto_write(root: Path, key: str, files: list[str]) -> None:
+    """Remember which files already had their automatic version for `key` (option@base version).
+    Only the newest entry per option is kept."""
+    option = key.rsplit("@", 1)[0]
+    data = {k: v for k, v in _auto_read(root).items() if k.rsplit("@", 1)[0] != option}
+    data[key] = sorted(set(files))
     tmp = _auto_file(root).with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, _auto_file(root))
+
+
+def _is_auto(v: dict) -> bool:
+    return v.get("message", "").strip() == AUTO_MESSAGE or v.get("author") == AUTO_AUTHOR
+
+
+def _base_version(root: Path) -> str:
+    """Short id of the last version on the current option that wasn't made automatically
+    ("none" when there is none: no versions yet, or only automatic ones)."""
+    for v in project.log(str(root), limit=1000):
+        if not _is_auto(v):
+            return v["short"]
+    return "none"
 
 
 def version_before_change(app: str) -> dict | None:
@@ -840,17 +855,14 @@ def version_before_change(app: str) -> dict | None:
         if rel is None:
             return None
         st = project.status(str(root))
-        branch, head = st["branch"], st["head"]
-        done = _auto_read(root).get(f"{branch}@{head or 'none'}", [])
+        if rel not in st["added"] and rel not in st["changed"]:
+            return None  # same as the last version (or ignored): nothing to keep
+        key = f"{st['branch']}@{_base_version(root)}"
+        done = _auto_read(root).get(key, [])
         if rel in done:
             return None
-        if rel not in st["added"] and rel not in st["changed"]:
-            if rel in st.get("deleted", []) or not head:
-                return None  # ignored or not tracked: nothing to keep
-            _auto_write(root, branch, head, [*done, rel])  # the last version already holds it as it is
-            return None
         saved = project.commit(str(root), AUTO_MESSAGE, files=[rel], author=AUTO_AUTHOR)
-        _auto_write(root, branch, saved["short"], [*done, rel])
+        _auto_write(root, key, [*done, rel])
         return {"auto_version": saved["short"], "file": rel, "project": st["project"]}
     except Exception:  # noqa: BLE001 - versioning must never stop the user's work
         return None

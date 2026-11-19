@@ -526,3 +526,148 @@ def test_maybe_compact_never_raises(built, monkeypatch):
 
     monkeypatch.setattr(sp, "compact", boom)
     assert sp.maybe_compact(str(d), threshold_mb=0) is None
+
+
+# ------------------------------------------------------------------ the lean packed reader
+
+def hand_pack(pdir: Path, fmt, external: bytes | None = None):
+    """x = REF delta on y (y written later), y whole, z = OFS delta on x, w whole; optionally a
+    REF delta on an object in no pack of this folder."""
+    from dulwich.objects import Blob
+    from dulwich.pack import REF_DELTA, UnpackedObject, write_pack_data, write_pack_index
+    base = random.Random(4).randbytes(300_000)
+    y, x, z, w = (Blob.from_string(b) for b in (base + b"y", base + b"xx" + base[:5000],
+                                                   base[1000:] + b"xxz", b"standalone"))
+
+    def dl(a, b):
+        return [bytes(sp._delta(a.as_raw_string(), b.as_raw_string(), 10**9))]
+
+    recs = [UnpackedObject(REF_DELTA, delta_base=y.sha().digest(), decomp_chunks=dl(y, x),
+                           sha=x.sha().digest()),
+            UnpackedObject(3, decomp_chunks=[y.as_raw_string()], sha=y.sha().digest()),
+            UnpackedObject(3, delta_base=x.sha().digest(), decomp_chunks=dl(x, z),
+                           sha=z.sha().digest()),
+            UnpackedObject(3, decomp_chunks=[w.as_raw_string()], sha=w.sha().digest())]
+    objs = {"x": x, "y": y, "z": z, "w": w}
+    if external is not None:
+        e = Blob.from_string(external + b"e")
+        recs.append(UnpackedObject(REF_DELTA, delta_base=Blob.from_string(external).sha().digest(),
+                                   decomp_chunks=[bytes(sp._delta(external, e.data, 10**9))],
+                                   sha=e.sha().digest()))
+        objs["e"] = e
+    pdir.mkdir(parents=True, exist_ok=True)
+    with open(pdir / "pack-hand.pack", "wb") as f:
+        entries, checksum = write_pack_data(f.write, iter(recs), fmt, num_records=len(recs))
+    with open(pdir / "pack-hand.idx", "wb") as f:
+        write_pack_index(f, sorted((k, o, c) for k, (o, c) in entries.items()), checksum)
+    return objs
+
+
+def test_read_packed_resolves_ref_and_ofs_deltas(tmp_path):
+    from dulwich.object_format import DEFAULT_OBJECT_FORMAT as FMT
+    objdir = tmp_path / "objects"
+    assert sp.read_packed(objdir, "0" * 40, FMT) is None  # no pack folder at all
+    objs = hand_pack(objdir / "pack", FMT, external=b"elsewhere" * 100)
+    for k in "xyzw":
+        chunks = list(sp.read_packed(objdir, objs[k].id.decode(), FMT))
+        assert all(len(c) <= MB for c in chunks)
+        assert b"".join(chunks) == objs[k].as_raw_string(), k
+    assert sp.read_packed(objdir, "0" * 40, FMT) is None             # in no pack
+    assert sp.read_packed(objdir, objs["e"].id.decode(), FMT) is None  # base elsewhere: dulwich
+    # the one-object cache used when taking a pack apart in order
+    with sp._PackFile(str(objdir / "pack" / "pack-hand"), FMT) as pf:
+        pf.cache = (-1, 0, bytearray())
+        offs = sorted(off for _, off, _ in pf.idx.iterentries())
+        got = {}
+        for off in offs[:4]:
+            t, content = pf.resolve(off)
+            got[sp._sha(t, content)] = bytes(content)
+        assert set(got) == {objs[k].id.decode() for k in "xyzw"}
+        assert pf.resolve(offs[3])[1] == got[objs["w"].id.decode()]  # straight from the cache
+
+
+def test_read_packed_damaged_entries(tmp_path):
+    from dulwich.object_format import DEFAULT_OBJECT_FORMAT as FMT
+    objdir = tmp_path / "objects"
+    objs = hand_pack(objdir / "pack", FMT)
+    with sp._PackFile(str(objdir / "pack" / "pack-hand"), FMT) as pf:
+        off = pf.offset(objs["y"].sha().digest())
+        kind, size, base, start = pf.header(off)
+        assert (kind, base) == (3, None) and size == len(objs["y"].data)
+        with pytest.raises(ValueError, match="longer than it says"):
+            pf.inflate(start, size - 10)
+        with pytest.raises(ValueError, match="cut short"):
+            pf.inflate(start, size + 10)
+        with pytest.raises(ValueError, match="unexpected entry"):
+            pf.f = __import__("io").BytesIO(b"\x00" * 64)  # type 0 is no object
+            pf.header(0)
+    # a pack cut in the middle of an entry
+    data = (objdir / "pack" / "pack-hand.pack").read_bytes()
+    (objdir / "pack" / "pack-hand.pack").write_bytes(data[:len(data) // 3])
+    with pytest.raises(ValueError, match="cut short"):
+        b"".join(sp.read_packed(objdir, objs["y"].id.decode(), FMT))
+    # a loop of deltas
+    with sp._PackFile(str(objdir / "pack" / "pack-hand"), FMT) as pf:
+        pf.header = lambda off: (6, 1, 12 if off == 34 else 34, 0)
+        with pytest.raises(ValueError, match="loops"):
+            pf.chain(12)
+    # unreadable index: not handled here (dulwich decides)
+    (objdir / "pack" / "pack-hand.idx").write_bytes(b"junk")
+    assert sp.read_packed(objdir, objs["y"].id.decode(), FMT) is None
+
+
+def test_engine_reads_packed_versions_leanly_and_falls_back(tmp_path):
+    """Finding 3: restoring a packed version went through dulwich (~15x the file in memory).
+    Here the oldest of a few versions of a 20 MB drawing is restored in a fresh process."""
+    import sys
+    import textwrap
+    d = tmp_path / "big"
+    d.mkdir()
+    r = random.Random(3)
+    data = noise(1, 20 * MB)
+    (d / "model.3dm").write_bytes(data)
+    pj.init(str(d), "Big")
+    first = pj.commit(str(d), "v0")["id"]
+    for i in range(3):
+        data = edit(data, r)
+        (d / "model.3dm").write_bytes(data)
+        pj.commit(str(d), f"v{i + 1}")
+    sp.compact(str(d))
+    assert sp.loose_bytes(str(d)) == 0
+    # VmHWM: the peak of this process alone (ru_maxrss can carry the parent's peak over exec)
+    script = textwrap.dedent(f"""
+        import os
+        from arch_apps_mcp import project
+
+        def hwm():
+            if not os.path.exists("/proc/self/status"):
+                return 0
+            for line in open("/proc/self/status"):
+                if line.startswith("VmHWM"):
+                    return int(line.split()[1]) // 1024
+        start = hwm()
+        project.restore({str(d)!r}, {first!r})
+        print(start, hwm())
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    start_mb, peak_mb = map(int, out.stdout.split())
+    if start_mb:  # Linux: measured
+        assert peak_mb - start_mb < 3 * 20 + 20, (start_mb, peak_mb)
+        assert peak_mb < 3 * 20 + 100, (start_mb, peak_mb)
+    assert (d / "model.3dm").read_bytes() == bytes(noise(1, 20 * MB))
+    pj.undo_last_operation(str(d))
+    assert (d / "model.3dm").read_bytes() == bytes(data)
+
+
+def test_engine_falls_back_to_dulwich_and_pack_open_errors(built, monkeypatch, tmp_path):
+    d, expected = built
+    sp.compact(str(d))
+    monkeypatch.setattr(sp, "read_packed", lambda *a: None)  # e.g. a base in another pack
+    check_versions(d, expected)
+    monkeypatch.undo()
+    from dulwich.object_format import DEFAULT_OBJECT_FORMAT as FMT
+    (stem,) = [p.with_suffix("") for p in packs(d)]
+    shutil.copy(str(stem) + ".idx", tmp_path / "lonely.idx")
+    with pytest.raises(OSError):
+        sp._PackFile(str(tmp_path / "lonely"), FMT)

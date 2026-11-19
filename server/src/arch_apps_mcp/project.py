@@ -42,7 +42,7 @@ IMPLEMENTATION NOTES
     lock           present while a write operation runs (older than _LOCK_STALE s = stale)
   Blobs are written and read with our own streaming code (loose objects, zlib level 1, 1 MiB
   chunks) so a 500 MB drawing is never held in memory; dulwich handles trees, commits, tags and
-  refs. Nothing is ever packed.
+  refs. storage_pack may pack them later; packed blobs are read with its lean reader.
   Option/approval names may contain spaces and any letters: in the ref name every character that
   is not a letter, digit, "-" or "_" is %-encoded (e.g. "Option B" -> refs/heads/Option%20B).
   Names are compared without regard to upper/lower case (Windows and macOS file systems).
@@ -641,6 +641,11 @@ class _Proj:
     def _blob_chunks(self, sha: str):
         loose = self._loose(sha)
         if not loose.exists():  # packed (storage_pack), or thinned away (storage_thin)
+            from . import storage_pack  # (it imports this module)
+            chunks = storage_pack.read_packed(self.objdir, sha, self.repo.object_format)
+            if chunks is not None:  # lean: ~2x the file in memory (dulwich takes ~15x)
+                yield from chunks
+                return
             if sha.encode() not in self.repo.object_store:
                 raise ProjectError(CONTENT_THINNED)
             yield from self.obj(sha.encode()).as_raw_chunks()

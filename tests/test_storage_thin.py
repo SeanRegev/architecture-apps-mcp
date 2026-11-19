@@ -11,6 +11,7 @@ import json
 import os
 import random
 import time
+import zlib
 from pathlib import Path
 
 import pytest
@@ -507,63 +508,77 @@ def fmt(tmp_path):
         r.close()
 
 
-def test_rewrite_pack_drops_a_delta_base(tmp_path, fmt):
-    pdir = tmp_path / "pack"
-    objs = _make_pack(pdir, fmt)
-    st._rewrite_pack(pdir, "pack-hand", {objs["y"].id.decode()}, fmt)
-    got = _read_pack(pdir, fmt)
-    assert set(got) == {objs[k].id for k in "xzw"}
+def _read_loose(objdir: Path) -> dict[bytes, bytes]:
+    out = {}
+    for sub in objdir.iterdir():
+        if len(sub.name) == 2:
+            for f in sub.iterdir():
+                raw = zlib.decompress(f.read_bytes())
+                out[(sub.name + f.name).encode()] = raw[raw.index(b"\0") + 1:]
+    return out
+
+
+def test_loosen_pack_drops_a_delta_base(tmp_path, fmt):
+    objdir = tmp_path / "objects"
+    objs = _make_pack(objdir / "pack", fmt)
+    st._loosen_pack(objdir, "pack-hand", {objs["y"].id.decode()}, fmt)
+    got = _read_loose(objdir)
+    assert set(got) == {objs[k].id for k in "xzw"}  # y (a delta base) is gone, x and z resolved
     assert all(got[objs[k].id] == objs[k].as_raw_string() for k in "xzw")
-    assert not (pdir / "pack-hand.pack").exists() and not (pdir / "pack-hand.idx").exists()
-    (stem,) = [f.stem for f in pdir.glob("*.pack")]
-    with Pack(str(pdir / stem), object_format=fmt) as pk:
-        types = {pk.index.object_offset(objs[k].sha().digest()): k for k in "xzw"}
-        kinds = {types[u.offset]: u.pack_type_num for u in pk.data.iter_unpacked()}
-    assert kinds["x"] == objs["x"].type_num  # its base went: stored whole
-    assert kinds["z"] == OFS_DELTA           # its base stays: still a difference
+    assert list((objdir / "pack").iterdir()) == []
 
 
-def test_rewrite_pack_keeps_ref_delta_and_drops_everything(tmp_path, fmt):
-    pdir = tmp_path / "pack"
-    objs = _make_pack(pdir, fmt)
-    st._rewrite_pack(pdir, "pack-hand", {objs["z"].id.decode()}, fmt)
-    got = _read_pack(pdir, fmt)
+def test_loosen_pack_ref_deltas_and_dropping_everything(tmp_path, fmt):
+    objdir = tmp_path / "objects"
+    objs = _make_pack(objdir / "pack", fmt)
+    st._loosen_pack(objdir, "pack-hand", {objs["z"].id.decode()}, fmt)
+    got = _read_loose(objdir)
     assert set(got) == {objs[k].id for k in "xyw"}
     assert got[objs["x"].id] == objs["x"].as_raw_string()
-    (stem,) = [f.stem for f in pdir.glob("*.pack")]
-    st._rewrite_pack(pdir, stem, {objs[k].id.decode() for k in "xyw"}, fmt)
-    assert list(pdir.iterdir()) == []
+    objdir2 = tmp_path / "o2"
+    _make_pack(objdir2 / "pack", fmt)
+    st._loosen_pack(objdir2, "pack-hand", {objs[k].id.decode() for k in "xyzw"}, fmt)
+    assert _read_loose(objdir2) == {} and list((objdir2 / "pack").iterdir()) == []
+    # a loose copy already there is kept as it is
+    objdir3 = tmp_path / "o3"
+    _make_pack(objdir3 / "pack", fmt)
+    st._write_loose(objdir3, 3, objs["w"].as_raw_string(), objs["w"].id.decode())
+    assert st._write_loose(objdir3, 3, objs["w"].as_raw_string(), objs["w"].id.decode()) is None
+    st._loosen_pack(objdir3, "pack-hand", set(), fmt)
+    assert len(_read_loose(objdir3)) == 4
 
 
-def test_rewrite_pack_failure_keeps_old_pack(tmp_path, fmt, monkeypatch):
-    pdir = tmp_path / "pack"
-    objs = _make_pack(pdir, fmt)
+def test_loosen_pack_failure_keeps_the_pack(tmp_path, fmt, monkeypatch):
+    objdir = tmp_path / "objects"
+    objs = _make_pack(objdir / "pack", fmt)
+    real, calls = st._write_loose, []
 
     def broken(*a, **k):
-        raise AssertionError("bad pack")
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        return real(*a, **k)
 
-    monkeypatch.setattr(st, "_verify", broken)
+    monkeypatch.setattr(st, "_write_loose", broken)
     with pytest.raises(ProjectError, match="didn't check out"):
-        st._rewrite_pack(pdir, "pack-hand", {objs["y"].id.decode()}, fmt)
-    assert sorted(f.name for f in pdir.iterdir()) == ["pack-hand.idx", "pack-hand.pack"]
-    assert len(_read_pack(pdir, fmt)) == 4
+        st._loosen_pack(objdir, "pack-hand", {objs["y"].id.decode()}, fmt)
+    assert sorted(f.name for f in (objdir / "pack").iterdir()) == ["pack-hand.idx", "pack-hand.pack"]
+    assert _read_loose(objdir) == {}  # what was written before the failure is gone again
+    assert len(_read_pack(objdir / "pack", fmt)) == 4
 
 
-def test_verify_catches_wrong_contents(tmp_path, fmt):
-    pdir = tmp_path / "pack"
-    objs = _make_pack(pdir, fmt)
-    with pytest.raises(ProjectError):
-        st._verify(pdir / "pack-hand.pack", pdir / "pack-hand.idx", {objs["y"].sha().digest()},
-                   fmt)
-    # an index entry whose contents don't hash to its id
+def test_loosen_pack_catches_wrong_contents(tmp_path, fmt):
+    objdir = tmp_path / "objects"
+    (objdir / "pack").mkdir(parents=True)
     a, b = _blob(b"aaa"), _blob(b"bbb")
     rec = UnpackedObject(a.type_num, decomp_chunks=[a.as_raw_string()], sha=b.sha().digest())
-    with open(pdir / "bad.pack", "wb") as f:
+    with open(objdir / "pack" / "pack-bad.pack", "wb") as f:
         entries, checksum = write_pack_data(f.write, iter([rec]), fmt, num_records=1)
-    with open(pdir / "bad.idx", "wb") as f:
+    with open(objdir / "pack" / "pack-bad.idx", "wb") as f:
         write_pack_index(f, sorted((k, v[0], v[1]) for k, v in entries.items()), checksum)
     with pytest.raises(ProjectError):
-        st._verify(pdir / "bad.pack", pdir / "bad.idx", {b.sha().digest()}, fmt)
+        st._loosen_pack(objdir, "pack-bad", set(), fmt)
+    assert (objdir / "pack" / "pack-bad.pack").exists() and _read_loose(objdir) == {}
 
 
 def test_failed_pack_rewrite_leaves_project_intact(tmp_path, clock, monkeypatch):
@@ -574,7 +589,7 @@ def test_failed_pack_rewrite_leaves_project_intact(tmp_path, clock, monkeypatch)
     def broken(*a, **k):
         raise AssertionError("disk full")
 
-    monkeypatch.setattr(st, "write_pack_data", broken)
+    monkeypatch.setattr(st, "_write_loose", broken)
     with pytest.raises(ProjectError, match="didn't check out"):
         st.apply_thin(str(s.d), plan["token"])
     monkeypatch.undo()
@@ -583,3 +598,66 @@ def test_failed_pack_rewrite_leaves_project_intact(tmp_path, clock, monkeypatch)
     check_kept_and_thinned(s, set())
     assert sorted(os.listdir(s.d / pj.REPO_DIR / "objects" / "pack")) == ["pack-test.idx",
                                                                          "pack-test.pack"]
+
+
+# ------------------------------------------------------------------ regressions (benchmark findings)
+
+def _edit(data: bytes, r: random.Random) -> bytes:
+    b = bytearray(data)
+    for _ in range(3):
+        p = r.randrange(len(b) - 3000)
+        b[p:p + 1500] = r.randbytes(1500)
+    p = r.randrange(len(b))
+    b[p:p] = r.randbytes(3000)
+    return bytes(b)
+
+
+def test_thinning_a_compacted_history_never_makes_it_bigger(tmp_path, clock):
+    """Finding 1+2: thinning packed contents grew the history (deltas rebuilt against far
+    bases) and reported 0 freed. Now: smaller, and freed_bytes is exactly the real change."""
+    from arch_apps_mcp import storage_pack
+    d = tmp_path / "p"
+    d.mkdir()
+    r = random.Random(5)
+    data = r.randbytes(400_000)
+    pj.init(str(d), "P")
+    saved = {}
+    for days in range(200, 0, -10):  # three versions a day: old in-between ones get thinned
+        for hour in (9, 12, 15):
+            clock.at(days, hour)
+            data = _edit(data, r)
+            (d / "model.3dm").write_bytes(data)
+            saved[pj.commit(str(d), f"day {days} {hour}h")["id"]] = data
+    clock.today()
+    storage_pack.compact(str(d))
+    objects = d / pj.REPO_DIR / "objects"
+    before = st._dir_size(objects)
+    plan = st.plan_thin(str(d))
+    assert plan["thin"]
+    done = st.apply_thin(str(d), plan["token"])
+    after = st._dir_size(objects)
+    assert after < before
+    # the real change, give or take the operation's own small undo record (snapshot, tree)
+    assert abs(done["freed_bytes"] - (before - after)) < 1024 and done["freed_bytes"] > 0
+    assert storage_pack.loose_bytes(str(d)) < 1000  # what stays was packed again (the log adds a tree)
+    gone = {t["id"] for t in plan["thin"]}
+    for cid, content in saved.items():
+        if cid in gone:
+            with pytest.raises(ProjectError):
+                pj.restore(str(d), cid)
+        else:
+            done_r = pj.restore(str(d), cid)
+            assert (d / "model.3dm").read_bytes() == content
+            if done_r["restored"]:
+                pj.undo_last_operation(str(d))
+
+
+def test_thin_reports_growth_honestly(tmp_path, clock, monkeypatch):
+    s = build(tmp_path, clock)
+    pack_everything(s.d)
+    plan = st.plan_thin(str(s.d))
+    sizes = iter([1000, 5000])
+    monkeypatch.setattr(st, "_dir_size", lambda d: next(sizes))
+    done = st.apply_thin(str(s.d), plan["token"])
+    assert done["freed_bytes"] == -4000
+    assert "took 3.9 KB more" in pj.operations(str(s.d), 1)[0]["summary"]

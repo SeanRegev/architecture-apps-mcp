@@ -11,7 +11,8 @@ unchanged).
 Link detection (heuristic, documented in code): a file of a type that can hold links
 (LINKING_TYPES) is treated as linking when its bytes mention the name of another file it would
 leave behind or take along (ASCII/UTF-8 and UTF-16LE), or for DXF when it has XREF/IMAGEDEF
-entries. When unsure: copy.
+entries. When unsure: copy. A file that a linking file which stays behind (copied or not
+included) points to is copied too, so the original's links keep working. files=[] is an error.
 
 CONTRACT. Paths returned are absolute for folders and relative to the source folder for files
 (forward slashes), sorted. Plans are stored in util.home("projects/plans") as JSON with an id.
@@ -523,6 +524,8 @@ def plan(path: str, name: str, files: list[str] | None = None) -> dict:
                            "in it. Choose another name.")
     pool, _ = _walk(source, skip=target)
     links = _Links(pool)
+    if files is not None and not files:
+        raise ProjectError("No files were chosen to move. Say which files belong to the project.")
     if files:
         chosen = _pick(source, pool, files)
     elif p.is_file():

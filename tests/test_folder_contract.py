@@ -202,7 +202,9 @@ def test_a_file_that_cannot_link_is_moved_even_if_it_mentions_a_name(downloads):
     p = pf.plan(str(downloads / "villa.dwg"), "Villa",
                 files=["villa.dwg", "villa_site.dwg", "villa.pdf"])
     assert "villa.pdf" in p["move"]  # .pdf is not a LINKING_TYPE
-    assert "villa_site.dwg" in p["move"]  # mentions nothing
+    # villa_site.dwg mentions nothing, but villa.dwg (copied, so it stays) xrefs it: it must stay
+    # too, as a copy, so the original villa.dwg's link keeps working.
+    assert "villa_site.dwg" in {c["file"] for c in p["copy"]} and "villa.dwg" in {c["file"] for c in p["copy"]}
 
 
 def test_a_linking_file_that_mentions_a_file_left_behind_is_copied(downloads):
@@ -218,7 +220,8 @@ def test_utf16le_link_names_are_detected(downloads):
                                             + b"\x00\x00" + blob("indd"))
     p = pf.plan(str(downloads / "layout.indd"), "Booklet", files=["layout.indd", "photo.jpg"])
     assert "layout.indd" in {c["file"] for c in p["copy"]}
-    assert "photo.jpg" in p["move"]
+    # the original layout stays and links photo.jpg, so the photo is copied too (link kept)
+    assert "photo.jpg" in {c["file"] for c in p["copy"]} and p["move"] == []
 
 
 def test_utf16le_hebrew_link_names_are_detected(home):

@@ -537,7 +537,11 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     _project_writes(action, path, f"version: {version}  name: {name}  files: {files or 'all'}  "
                                   f"put_aside: {put_aside}\n{message}")
     root = project.find_project(path)
+    aside: list[str] = []
     if root is not None and action in _CHANGES_FILES:
+        if put_aside:  # files put aside on the way go back to the last version on disk: reload them too
+            st = project.status(path)
+            aside = [f for k in ("added", "changed", "deleted") for f in st.get(k, [])]
         open_unsaved = apps_sync.unsaved_documents(root)
         if open_unsaved:
             names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
@@ -548,7 +552,7 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     result = _version_action(path, action, version, name, files, message, put_aside, index if action ==
                              "bring_back" else 0)
     if root is not None and action in _CHANGES_FILES:
-        touched = _files_touched(result)
+        touched = sorted(set(_files_touched(result)) | set(aside))
         if touched:
             result = {**result, "apps": apps_sync.reload_documents(root, touched)}
     return result
@@ -566,6 +570,9 @@ def _files_touched(result: dict) -> list[str]:
         v = result.get(key)
         if isinstance(v, list):
             out.update(x for x in v if isinstance(x, str))
+    stashed = result.get("put_aside")
+    if isinstance(stashed, dict):
+        out.update(x for x in stashed.get("files", []) if isinstance(x, str))
     commit = result.get("commit")
     if isinstance(commit, dict):
         for key in ("added", "changed", "deleted"):

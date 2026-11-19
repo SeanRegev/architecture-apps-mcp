@@ -373,14 +373,16 @@ def _history(p) -> tuple[dict[str, list[str]], dict[str, str]]:
     """({file: its distinct contents (blob ids), oldest first}, {blob id: newest file using it}),
     over every ref (options, approvals, put-aside changes, undo snapshots)."""
     store = p.repo.object_store
-    starts = []
-    for sha in p.repo.refs.as_dict().values():
+    starts, versions = [], []
+    for ref, sha in p.repo.refs.as_dict().items():
         with contextlib.suppress(KeyError):
             o = store[sha]
             while isinstance(o, Tag):
                 o = store[o.object[1]]
             if o.type_name == b"commit":
                 starts.append(o.id)
+                if ref.startswith((b"refs/heads/", b"refs/tags/")):
+                    versions.append(o.id)
     seqs: dict[str, list[str]] = {}
     seen: dict[str, set] = {}
     owner: dict[str, str] = {}
@@ -394,6 +396,12 @@ def _history(p) -> tuple[dict[str, list[str]], dict[str, str]]:
             if sha not in s:
                 s.add(sha)
                 seqs.setdefault(rel, []).append(sha)
+    # The name a content goes by: from the real versions (options, approvals), newest last; undo
+    # snapshots and put-aside changes (unordered among themselves) only name what nothing else uses.
+    if versions:
+        for entry in reversed(list(p.repo.get_walker(include=versions, order=ORDER_TOPO))):
+            for rel, sha in p.tree_files(entry.commit.tree).items():
+                owner[sha] = rel
     return seqs, owner
 
 
@@ -634,7 +642,7 @@ def compact(path: str, memory_mb: int = DEFAULT_MEMORY_MB) -> dict:
         "seconds": float}
     Errors: ProjectError (not a project, another operation is running)."""
     t0 = time.monotonic()
-    memory_mb = max(int(memory_mb), 16)
+    memory_mb = max(int(memory_mb), 1)
     with project._open(path, write=True) as p:
         objdir = p.objdir
         before = _tree_bytes(objdir)
@@ -665,7 +673,7 @@ def compact(path: str, memory_mb: int = DEFAULT_MEMORY_MB) -> dict:
 
 
 def _packable_loose_bytes(path: str, memory_mb: int) -> int:
-    big = max(int(memory_mb), 16) * _MB // 4
+    big = max(int(memory_mb), 1) * _MB // 4
     total = 0
     for f in _loose(_objdir(path)).values():
         with contextlib.suppress(OSError, ValueError):

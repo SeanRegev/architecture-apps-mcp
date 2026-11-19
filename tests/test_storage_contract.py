@@ -436,8 +436,10 @@ def test_maybe_compact_never_raises_and_loses_nothing_with_a_damaged_stray_objec
 
 # ================================================================== thin (storage_thin)
 
-THINNED = {"w1", "w2", "d2", "auto50"}
-KEPT = {"first", "w3", "b1", "s1", "s2", "d1", "d3", "r1", "r2", "auto3", "tip"}
+# Day/week rules apply per option: Option B's history is first, w1, w2, b1, so w2 is the newest
+# version of week W on Option B and is kept (it's where the option started).
+THINNED = {"w1", "d2", "auto50"}
+KEPT = {"first", "w2", "w3", "b1", "s1", "s2", "d1", "d3", "r1", "r2", "auto3", "tip"}
 
 
 def build_aged_history(tmp_path, clock) -> Hist:
@@ -585,8 +587,8 @@ def test_apply_thin_frees_space(aged):
     out = storage_thin.apply_thin(aged.r, plan["token"])
     assert out["freed_bytes"] > 0
     assert objects_bytes(aged.r) < before
-    # 4 unique 30 KB random drawings were only needed by thinned versions
-    assert before - objects_bytes(aged.r) >= 3 * 30 * 1024
+    # 3 unique 30 KB random drawings were only needed by thinned versions (w1, d2, auto50)
+    assert before - objects_bytes(aged.r) >= 2 * 30 * 1024
 
 
 def test_thinned_version_keeps_its_record_in_the_history(aged):
@@ -733,9 +735,9 @@ def test_plan_thin_with_a_custom_policy(tmp_path, clock):
     plan = storage_thin.plan_thin(h.r, policy)
     assert plan["policy"] == policy
     # d2 (40 d) and the automatic version (50 d) are now inside "keep everything"
-    assert thinned_names(h, [t["id"] for t in plan["thin"]]) == {"w1", "w2"}
+    assert thinned_names(h, [t["id"] for t in plan["thin"]]) == {"w1"}  # w2: Option B's week
     storage_thin.apply_thin(h.r, plan["token"])
-    assert thinned_names(h, storage_thin.thinned(h.r)) == {"w1", "w2"}
+    assert thinned_names(h, storage_thin.thinned(h.r)) == {"w1"}
     assert_restores(h, ["d2", "auto50", "w3", "first"], h.head_files())
 
 
@@ -745,7 +747,9 @@ def test_plan_thin_with_a_weekly_only_policy_thins_more(tmp_path, clock):
     policy = {"keep_all_days": 2, "daily_until_days": 2, "snapshot_days": 30}
     plan = storage_thin.plan_thin(h.r, policy)
     thin = thinned_names(h, [t["id"] for t in plan["thin"]])
-    assert {"w1", "w2", "d2", "auto50", "auto3"} <= thin
+    # (auto3 is 3 days old: a recent undo step still holds its contents, so it stays complete;
+    # w2 is the newest of its week on Option B)
+    assert {"w1", "d2", "auto50"} <= thin
     assert not thin & {"first", "b1", "d1", "s1", "tip", "w3"}  # always-rules still hold
     storage_thin.apply_thin(h.r, plan["token"])
     assert_restores(h, ["first", "b1", "d1", "s1", "tip", "w3"], h.head_files())

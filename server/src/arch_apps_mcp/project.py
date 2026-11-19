@@ -712,6 +712,10 @@ class _Proj:
         """Change the folder: delete `deletes`, write `writes` ({file: blob id}). Returns the
         new disk map. On failure, files already changed are put back (all their old contents
         are in the repo: every operation snapshots the folder first)."""
+        # Check every needed content first (some may have been thinned): refuse before touching
+        # any file, so a refused operation changes nothing at all.
+        if any(disk.get(rel) != sha and not self.has(sha) for rel, sha in writes.items()):
+            raise ProjectError(CONTENT_THINNED)
         done: list[tuple[str, str | None]] = []
         try:
             for rel in deletes:

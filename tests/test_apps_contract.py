@@ -737,6 +737,9 @@ def test_adobe_app_running_but_not_answering_is_skipped(apps, proj):
 
 def test_mac_autocad_with_live_mode_off_is_skipped_with_plain_reason(apps, proj, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", False)
+    # On a real Mac without AutoCAD the harness can tell it isn't running (then it's silent);
+    # here AutoCAD may be open, so live mode off must be reported.
+    monkeypatch.setattr(apps_sync, "_autocad_surely_closed_on_mac", lambda: False)
     monkeypatch.setattr(autocad_mac, "is_live", lambda: False)
     out = apps_sync.open_documents(str(proj))
     hits = [s for s in out["skipped"] if s["app"] == "autocad"]

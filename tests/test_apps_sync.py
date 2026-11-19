@@ -598,6 +598,7 @@ def test_a_document_answered_twice_counts_once(apps, proj):
 # ------------------------------------------------------------------ AutoCAD on a Mac
 def test_mac_autocad_live_mode_off_is_skipped_with_a_reason(apps, proj, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", False)
+    monkeypatch.setattr(apps_sync, "_autocad_surely_closed_on_mac", lambda: False)  # AutoCAD may be open
     out = apps_sync.open_documents(str(proj))
     assert out["skipped"][0]["app"] == "autocad" and "live mode is off" in out["skipped"][0]["reason"]
     assert apps_sync.version_before_change("autocad") is None
@@ -618,6 +619,7 @@ def test_mac_autocad_not_running_at_all_is_skipped_silently(apps, proj, monkeypa
     assert apps_sync._autocad_surely_closed_on_mac() is False
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="simulates a Mac (Mac-style drawing paths)")
 def test_mac_autocad_in_live_mode(apps, proj, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", False)
     (proj / "site.dwg").write_bytes(b"s")

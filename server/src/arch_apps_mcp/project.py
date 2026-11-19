@@ -819,7 +819,7 @@ def _risky(disk: dict, head_files: dict, paths) -> list[str]:
 
 
 def _refuse(files: list[str]) -> ProjectError:
-    return ProjectError(f"These files have uncommitted changes that would be lost: {_list(files)}. "
+    return ProjectError(f"These files have changes that aren't saved in a version yet, and they would be lost: {_list(files)}. "
                         "Save a version first, or put the changes aside.")
 
 
@@ -1144,7 +1144,7 @@ def create_branch(path: str, name: str, from_ref: str = "", switch: bool = True)
             head_files = p.tracked(p.commit_files(head))
             dirty = _changed_paths(_changes(head_files, disk))
             if dirty:
-                raise ProjectError("You have uncommitted changes. Save a version or put them "
+                raise ProjectError("You have changes that aren't saved in a version yet. Save a version or put them "
                                    "aside before starting an option from another version: "
                                    f"{_list(dirty)}.")
             target = p.tracked(p.commit_files(start))
@@ -1276,7 +1276,7 @@ def stash_save(path: str, message: str = "") -> dict:
         disk = p.disk()
         dirty = _changed_paths(_changes(p.tracked(p.commit_files(head)), disk))
         if not dirty:
-            raise ProjectError("There are no uncommitted changes to put aside.")
+            raise ProjectError("There are no unsaved changes to put aside.")
         if head is None:
             raise ProjectError("Save a first version of the project before putting changes "
                                "aside.")

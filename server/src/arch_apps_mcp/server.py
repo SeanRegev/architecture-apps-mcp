@@ -435,7 +435,15 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
     if not message.strip():
         raise BridgeError("A version needs a short message saying what changed. Propose one to the user.")
     _project_writes("save", path, f"{message}\nfiles: {files or 'all'}\nstart_project: {start_project}")
-    if project.find_project(path) is None:
+    root = project.find_project(path)
+    if root is not None and start_project.strip():
+        raise BridgeError(
+            f"This folder is already part of the project '{project.status(path)['project']}' "
+            f"(folder: {root}), so its versions are kept there and a project can't start inside it. "
+            "Tell the user, and save the version in that project (call again without start_project) "
+            "only if they agree."
+        )
+    if root is None:
         if not start_project.strip():
             raise BridgeError(
                 "This folder isn't a tracked project yet. Ask the user in one line whether to start keeping "

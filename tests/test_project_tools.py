@@ -97,10 +97,12 @@ def test_save_in_a_project(engine):
     assert "| project | save" in log and "stairs moved" in log and "plan.dwg" in log
 
 
-def test_save_ignores_start_project_when_already_a_project(engine):
+def test_save_refuses_start_project_inside_an_existing_project(engine, monkeypatch):
     calls, _ = engine
-    server.project_save("/p", "first", start_project="Villa")
-    assert [c[0] for c in calls] == ["commit"]
+    monkeypatch.setattr(project, "status", lambda path: {"project": "Herzliya Villa"})
+    with pytest.raises(BridgeError, match="already part of the project 'Herzliya Villa'"):
+        server.project_save("/p/Sheets", "first", start_project="Villa")
+    assert calls == []  # nothing saved in the parent project
 
 
 def test_save_needs_a_message(engine):

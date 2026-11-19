@@ -447,7 +447,7 @@ def test_create_branch_variants(proj):
     r = pj.create_branch(str(proj), "later", switch=False)
     assert r["switched"] is False and pj.branches(str(proj))["current"] == "main"
     (proj / "plan.dwg").write_bytes(b"dirty")
-    with pytest.raises(ProjectError, match="uncommitted"):
+    with pytest.raises(ProjectError, match="aren.t saved in a version"):
         pj.create_branch(str(proj), "old", from_ref=first)
     (proj / "plan.dwg").write_bytes(b"v2")
     r = pj.create_branch(str(proj), "old", from_ref=first)
@@ -506,7 +506,7 @@ def test_lightweight_tag_from_other_tool(proj):
 # ------------------------------------------------------------------ put aside (stash)
 
 def test_stash_cycle(proj):
-    with pytest.raises(ProjectError, match="no uncommitted changes"):
+    with pytest.raises(ProjectError, match="no unsaved changes"):
         pj.stash_save(str(proj))
     with pytest.raises(ProjectError, match="Nothing has been put aside"):
         pj.stash_pop(str(proj))

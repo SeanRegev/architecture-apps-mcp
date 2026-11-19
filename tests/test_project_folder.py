@@ -2,6 +2,7 @@
 import errno
 import json
 import os
+import random
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,11 @@ def dwg(*mentions: str, utf16: bool = False) -> bytes:
         body += (len(m).to_bytes(2, "little") + m.encode("utf-16-le") if utf16
                  else bytes([len(m)]) + m.encode("utf-8")) + b"\x00\x07"
     return body + b"\x00" * 16
+
+
+def blob(n: int, seed: int = 1) -> bytes:
+    """Fixed binary content without dots, so it never looks like it names a file."""
+    return random.Random(seed).randbytes(n).replace(b".", b"#")
 
 
 def snapshot(folder: Path) -> dict:
@@ -416,8 +422,8 @@ def test_round_trip_byte_exact(home):
     d = home / "Desktop"
     w(d / "וילה הרצליה_v3.dwg", dwg("רקע מדידה.dwg"))
     w(d / "רקע מדידה.dwg", dwg())
-    w(d / "וילה הרצליה.pdf", os.urandom(5000))
-    w(d / "sub" / "photo.jpg", os.urandom(300))
+    w(d / "וילה הרצליה.pdf", blob(5000))
+    w(d / "sub" / "photo.jpg", blob(300))
     w(d / "unrelated.txt", "keep")
     before = snapshot(d)
     r = pf.plan(str(d / "וילה הרצליה_v3.dwg"), "וילה הרצליה", files=None)
@@ -555,8 +561,8 @@ def _exdev(monkeypatch):
 
 def test_cross_volume_round_trip(home, monkeypatch):
     d = home / "p"
-    w(d / "Villa.dwg", os.urandom(3000))
-    w(d / "Villa.pdf", os.urandom(10))
+    w(d / "Villa.dwg", blob(3000))
+    w(d / "Villa.pdf", blob(10))
     before = snapshot(d)
     monkeypatch.setattr(pf, "_CHUNK", 1000)
     r = pf.plan(str(d / "Villa.dwg"), "Villa")

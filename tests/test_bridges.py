@@ -441,9 +441,13 @@ def mac_autocad(tmp_path, monkeypatch):
                 gone(d / "stop.txt"); gone(d / "live.txt")
                 state["on"] = False
                 break
-            (d / "live.txt").write_text("x")
-            pend = d / "pending.txt"
-            jid = pend.read_text().strip() if pend.exists() else None
+            try:
+                (d / "live.txt").write_text("x")
+                pend = d / "pending.txt"
+                jid = pend.read_text().strip() if pend.exists() else None
+            except PermissionError:  # Windows: the server is replacing the file this moment; next tick
+                time.sleep(0.02)
+                continue
             if jid and jid != state["last"]:
                 state["last"] = jid
                 code = (d / f"job-{jid}.lsp").read_text(encoding="utf-8")

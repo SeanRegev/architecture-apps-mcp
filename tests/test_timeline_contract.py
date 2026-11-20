@@ -297,6 +297,9 @@ def test_pictures_listed_without_png_paths(branched, monkeypatch, tmp_path):
         return []
 
     _patch(monkeypatch, version_pictures, "pictures", fake_pictures)
+    # the timeline reads the index through version_pictures.stored(root, full id): fake it too
+    _patch(monkeypatch, version_pictures, "stored", lambda r, cid: fake_pictures(r, cid))
+    (Path(root) / ".archgit" / "pictures" / target).mkdir(parents=True, exist_ok=True)
     tl = timeline.timeline(str(root))
     v = by_message(tl)
     assert v["D main windows"]["pictures"] == [

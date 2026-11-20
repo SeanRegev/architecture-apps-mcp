@@ -17,7 +17,6 @@ still reaches (their option was deleted) sit on one extra lane after the options
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 from dulwich.diff_tree import tree_changes
@@ -68,16 +67,10 @@ def _changes(p, c: Commit) -> dict:
     return {k: sorted(v) for k, v in ch.items()}
 
 
-def _pictures(folder: Path) -> list[dict]:
-    """Like version_pictures.pictures, from the index only (no png path, no PNG bytes)."""
-    out = []
-    for e in version_pictures._read_index(folder):
-        name = str(e.get("png") or "")
-        if not re.fullmatch(r"\d+\.png", name) or not (folder / name).is_file():
-            continue
-        out.append({"file": e.get("file"), "app": e.get("app"),
-                    "width": e.get("width"), "height": e.get("height")})
-    return out
+def _pictures(root: str, commit_id: str) -> list[dict]:
+    """version_pictures.stored without the PNG path (the screen fetches pictures by version)."""
+    return [{"file": e.get("file"), "app": e.get("app"), "width": e.get("width"),
+             "height": e.get("height")} for e in version_pictures.stored(root, commit_id)]
 
 
 def _approvals(p) -> tuple[list[dict], dict[bytes, list[str]]]:
@@ -211,7 +204,7 @@ def timeline(path: str, limit: int = 60) -> dict:
                 "automatic": _is_auto(c),
                 "thinned": full in gone,
                 **_changes(p, c),
-                "pictures": _pictures(pic_root / full) if full in pic_dirs else [],
+                "pictures": _pictures(str(p.root), full) if full in pic_dirs else [],
             })
 
         return {

@@ -14,10 +14,23 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, apps_sync, autocad, installer, launcher, project, revit, rhino
+from . import (
+    adobe,
+    apps_sync,
+    autocad,
+    installer,
+    launcher,
+    project,
+    revit,
+    rhino,
+    storage,
+    storage_pack,
+    storage_thin,
+    timeline,
+    util,
+    version_pictures,
+)
 from . import project_folder as folders
-from . import storage, storage_pack, storage_thin, timeline, version_pictures
-from . import util
 from .util import BridgeError, guard, log
 
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]

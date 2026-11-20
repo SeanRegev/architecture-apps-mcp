@@ -200,11 +200,10 @@ def _version(path: str, ref: str) -> tuple[str, str]:
     return root, entries[0]["id"]
 
 
-def pictures(path: str, ref: str = "HEAD") -> list[dict]:
-    """Pictures stored for a version. -> [{"file", "app", "png": absolute path of the stored PNG,
-    "width", "height"}]  ([] when the version has none). Errors: ProjectError for an unknown ref."""
-    root, cid = _version(path, ref)
-    folder = _folder(root, cid)
+def stored(root: str, commit_id: str) -> list[dict]:
+    """Pictures stored for the full commit id `commit_id` of the project at `root`, from the index
+    only (no PNG is read). -> [{"file", "app", "png": absolute path, "width", "height"}]"""
+    folder = _folder(root, commit_id)
     out = []
     for e in _read_index(folder):
         name = str(e.get("png") or "")
@@ -213,6 +212,13 @@ def pictures(path: str, ref: str = "HEAD") -> list[dict]:
         out.append({"file": e.get("file"), "app": e.get("app"), "png": str(folder / name),
                     "width": e.get("width"), "height": e.get("height")})
     return out
+
+
+def pictures(path: str, ref: str = "HEAD") -> list[dict]:
+    """Pictures stored for a version. -> [{"file", "app", "png": absolute path of the stored PNG,
+    "width", "height"}]  ([] when the version has none). Errors: ProjectError for an unknown ref."""
+    root, cid = _version(path, ref)
+    return stored(root, cid)
 
 
 def picture_bytes(path: str, ref: str = "HEAD", file: str = "") -> bytes:

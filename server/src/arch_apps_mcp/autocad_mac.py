@@ -252,6 +252,11 @@ def _run(code: str, timeout: float = 60) -> dict:
                                   f"({last_stop_reason() or 'live mode ended'}). " + LIVE_HINT)
         time.sleep(0.1)
     else:
+        for f in (src, busy):  # a leftover busy file would keep the blue frame up
+            try:
+                f.unlink()
+            except OSError:
+                pass
         raise BridgeError("AutoCAD didn't answer in time. It may be showing a message or dialog: ask the "
                           "user to look at AutoCAD and close it, then try again.")
     text = result.read_text(encoding="utf-8", errors="replace")

@@ -20,9 +20,11 @@ without work. Switch it off with ARCH_APPS_GLOW=false ("Blue frame while Claude 
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -31,9 +33,17 @@ from pathlib import Path
 
 COLOR = (0.36, 0.78, 1.0)       # light blue, as RGB 0..1
 COLOR_HEX = "#5CC7FF"
-SHOW_FOR = 60.0                 # seconds the frame stays after Claude's last call to an app
+def _linger() -> float:
+    try:
+        return max(1.0, min(float(os.environ.get("ARCH_APPS_GLOW_LINGER", "8")), 120.0))
+    except ValueError:
+        return 8.0
+
+
+LINGER = _linger()              # seconds the frame stays after Claude's last call (bridges thinking)
 MAC_AUTOCAD_SHOW_FOR = 3.0      # AutoCAD on a Mac: seconds after the last live-mode heartbeat
-BUSY_MAX = 30 * 60.0            # a busy marker older than this is left over from a crash
+BUSY_MAX = 10 * 60.0            # a busy marker without an owner older than this is left over
+JOB_MAX = 15 * 60.0             # AutoCAD on a Mac: a job busy file older than this is left over
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop
 EXIT_AFTER = 120.0              # the helper ends after this long with nothing to show
 ALIVE_FILE = "glow.alive"
@@ -91,6 +101,63 @@ def _touch(path: Path) -> None:
         pass
 
 
+def _mark(path: Path) -> None:
+    """Like _touch, but records which server wrote the marker (its PID comes first)."""
+    try:
+        path.write_text(f"{os.getpid()} {time.time()}", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def pid_alive(pid: int) -> bool:
+    """True while that process exists. No extra dependencies."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5  # access denied: it exists
+        try:
+            code = wintypes.DWORD()
+            if not k.GetExitCodeProcess(h, ctypes.byref(code)):
+                return True
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _owner(path: Path) -> int | None:
+    """PID that wrote a marker: from busy-<app>-<pid>-<id>.txt, or the file's first word."""
+    parts = path.stem.split("-")
+    if parts[0] == "busy" and len(parts) >= 4 and parts[2].isdigit():
+        return int(parts[2])
+    try:
+        first = path.read_text(encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        return None
+    return int(first) if first.isdigit() else None
+
+
+def _owned_by_live(path: Path) -> bool:
+    """False when the server that wrote the marker is gone (old markers without a PID: True)."""
+    pid = _owner(path)
+    return pid is None or pid_alive(pid)
+
+
 # ------------------------------------------------------------------ server side
 def stop_message(app: str) -> str:
     label = APPS[app]["label"]
@@ -118,10 +185,11 @@ def working(app: str):
     if platform() is None or not enabled():
         yield
         return
+    install_cleanup()
     busy = None
     try:
-        busy = _folder() / f"busy-{app}-{uuid.uuid4().hex[:8]}.txt"
-        _touch(busy)
+        busy = _folder() / f"busy-{app}-{os.getpid()}-{uuid.uuid4().hex[:8]}.txt"
+        _mark(busy)
         ensure_running()
     except OSError:
         busy = None
@@ -131,7 +199,7 @@ def working(app: str):
         if busy is not None:
             with contextlib.suppress(OSError):
                 busy.unlink()
-            _touch(busy.parent / f"active-{app}.txt")
+            _mark(busy.parent / f"active-{app}.txt")  # a short linger, then the frame fades
 
 
 def mark_active(app: str = "autocad") -> None:
@@ -142,11 +210,55 @@ def mark_active(app: str = "autocad") -> None:
     check_stop(app)
     if not enabled():
         return
+    install_cleanup()
     try:
-        _touch(_folder() / f"active-{app}.txt")
+        _mark(_folder() / f"active-{app}.txt")
     except OSError:
         return
     ensure_running()
+
+
+_cleanup_installed = False
+
+
+def end_all(include_busy: bool = True) -> None:
+    """Claude is done (or the server is ending): drop this server's markers, so frames fade now.
+    include_busy=False keeps the markers of calls still running (they clear when they end)."""
+    from . import util
+    g, me = util.HOME / "glow", os.getpid()
+    busy = list(g.glob(f"busy-*-{me}-*.txt")) if include_busy else []
+    for f in busy + list(g.glob("active-*.txt")):
+        if _owner(f) in (me, None):
+            with contextlib.suppress(OSError):
+                f.unlink()
+
+
+def install_cleanup() -> None:
+    """Clear this server's markers when it ends: at exit, and on SIGTERM/SIGBREAK/SIGHUP when
+    called from the main thread. A server that is killed outright is caught by the helper's
+    PID check instead."""
+    global _cleanup_installed
+    if _cleanup_installed:
+        return
+    _cleanup_installed = True
+    atexit.register(end_all)
+    for name in ("SIGTERM", "SIGBREAK", "SIGHUP"):
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        prev = signal.getsignal(sig)
+
+        if prev is signal.SIG_IGN:
+            continue  # the server ignores this signal (e.g. SIGHUP under nohup): keep it that way
+
+        def handler(s, fr, prev=prev):
+            end_all()
+            if callable(prev):
+                prev(s, fr)
+            else:
+                raise SystemExit(128 + s)
+        with contextlib.suppress(ValueError, OSError):  # not the main thread: atexit + PID check remain
+            signal.signal(sig, handler)
 
 
 def ensure_running() -> bool:
@@ -182,13 +294,22 @@ def should_show(home: Path, app: str, plat: str, now: float | None = None) -> bo
     now = time.time() if now is None else now
     if app == "autocad" and plat == "mac":
         a = home / "autocad"
-        return _age(a / "live.txt", now) < MAC_AUTOCAD_SHOW_FOR or any(a.glob("job-*.busy"))
+        if _age(a / "live.txt", now) < MAC_AUTOCAD_SHOW_FOR:
+            return True
+        return (a / "live.txt").exists() and any(_age(j, now) < JOB_MAX for j in a.glob("job-*.busy"))
     g = home / "glow"
     if _age(g / f"stop-{app}.txt", now) < STOP_HOLD:
         return False
-    if _age(g / f"active-{app}.txt", now) < SHOW_FOR:
+    act = g / f"active-{app}.txt"
+    if _age(act, now) < LINGER and _owned_by_live(act):
         return True
-    return any(_age(f, now) < BUSY_MAX for f in g.glob(f"busy-{app}-*.txt"))
+    for f in g.glob(f"busy-{app}-*.txt"):
+        if not _owned_by_live(f):
+            with contextlib.suppress(OSError):
+                f.unlink()  # the server that wrote it is gone
+        elif _owner(f) is not None or _age(f, now) < BUSY_MAX:
+            return True  # a running server's call shows however long it takes
+    return False
 
 
 def press_stop(home: Path, app: str, plat: str) -> None:
@@ -198,9 +319,52 @@ def press_stop(home: Path, app: str, plat: str) -> None:
     (d / ("stop.txt" if d.name == "autocad" else f"stop-{app}.txt")).write_text("button\n", encoding="utf-8")
 
 
+BREATH_PERIOD = 5.0             # one calm breath every 5 s (a resting breath rate)
+BREATH_LOW, BREATH_HIGH = 0.60, 1.0
+FADE_IN, FADE_OUT = 0.6, 1.2    # seconds
+LOST_GRACE = 1.5                # seconds a briefly missing window keeps its frame
+FRAME_MS = 33
+
+
+def _smoothstep(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
 def pulse(t: float) -> float:
-    """Brightness 0.35..1.0, one slow breath every 1.4 s."""
-    return 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * 2 * math.pi / 1.4))
+    """Breathing brightness BREATH_LOW..BREATH_HIGH, one breath every BREATH_PERIOD s.
+    Raised cosine shaped by smoothstep: starts low at t=0, lingers softly at the top and
+    bottom, no sharp turn anywhere (like ambient light, never a flash)."""
+    s = 0.5 - 0.5 * math.cos(2 * math.pi * (t % BREATH_PERIOD) / BREATH_PERIOD)
+    return BREATH_LOW + (BREATH_HIGH - BREATH_LOW) * _smoothstep(s)
+
+
+def fade(start: float, target: float, elapsed: float) -> float:
+    """Frame visibility 0..1, `elapsed` s after it was sent from `start` toward `target`.
+    In: ease-out cubic over FADE_IN. Out: smoothstep over FADE_OUT. The duration scales with
+    the distance left, so a fade reversed halfway never jumps. Ends exactly on target."""
+    dist = abs(target - start)
+    if dist == 0:
+        return target
+    rising = target > start
+    x = min(1.0, max(0.0, elapsed / ((FADE_IN if rising else FADE_OUT) * dist)))
+    e = 1 - (1 - x) ** 3 if rising else _smoothstep(x)
+    return start + (target - start) * e
+
+
+class Envelope:
+    """Show/hide state of one frame as a smooth level, driven by time (no GUI; testable)."""
+
+    def __init__(self):
+        self.start = self.target = self.since = 0.0
+
+    def set(self, show: bool, now: float) -> None:
+        tgt = 1.0 if show else 0.0
+        if tgt != self.target:
+            self.start, self.target, self.since = self.level(now), tgt, now
+
+    def level(self, now: float) -> float:
+        return fade(self.start, self.target, now - self.since)
 
 
 def cocoa_frame(bounds: dict, screen_height: float, pad: float) -> tuple[float, float, float, float]:
@@ -266,7 +430,8 @@ def run_mac(home: Path) -> None:
     import objc  # noqa: F401  (pyobjc, installed on Mac)
     import Quartz
     from AppKit import (NSApplication, NSBezierPath, NSButton, NSColor, NSInsetRect, NSMakeRect,
-                        NSObject, NSPanel, NSScreen, NSTimer, NSView, NSWindow)
+                        NSObject, NSPanel, NSRunLoop, NSRunLoopCommonModes, NSScreen, NSTimer,
+                        NSView, NSWindow)
 
     d = home / "glow"
     pad = 10.0
@@ -284,9 +449,8 @@ def run_mac(home: Path) -> None:
             NSColor.clearColor().set()
             NSBezierPath.fillRect_(rect)
             inner = NSInsetRect(self.bounds(), pad / 2 + 2, pad / 2 + 2)
-            for width, alpha in ((12.0, 0.10), (7.0, 0.22), (3.0, 0.95)):
-                NSColor.colorWithCalibratedRed_green_blue_alpha_(
-                    COLOR[0], COLOR[1], COLOR[2], alpha * state["level"]).set()
+            for width, alpha in ((13.0, 0.06), (8.0, 0.13), (4.0, 0.30), (1.5, 0.85)):  # soft halo
+                NSColor.colorWithCalibratedRed_green_blue_alpha_(COLOR[0], COLOR[1], COLOR[2], alpha).set()
                 path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(inner, 10.0, 10.0)
                 path.setLineWidth_(width)
                 path.stroke()
@@ -337,7 +501,7 @@ def run_mac(home: Path) -> None:
         button.setAction_("stopClicked:")
         panel.setContentView_(button)
         return {"glow": glow, "view": view, "panel": panel, "button": button,
-                "alpha": 0.0, "show": False, "win": None, "placed": -1.0}
+                "alpha": 0.0, "show": False, "win": None, "placed": -1.0, "env": Envelope(), "seen": 0.0}
 
     def tick():
         now = time.time()
@@ -360,14 +524,15 @@ def run_mac(home: Path) -> None:
                 f = f or frames.setdefault(a, make_frame(a))
                 if f["show"] and win is None:
                     f["button"].setTitle_(button_title(a))
-                f["win"], f["show"] = win, win is not None
-        state["level"] = pulse(now - state["t0"])
-        step = (1 / 30) / 0.4  # fade in or out over 0.4 s
+                if win is not None:
+                    f["win"], f["seen"] = win, now  # keep the last place while fading out
+                f["show"] = win is not None or (a in wanted and now - f["seen"] < LOST_GRACE)
+                f["env"].set(f["show"], now)
+        breath = pulse(now - state["t0"])
         screen_h = NSScreen.screens()[0].frame().size.height
         for f in frames.values():
             glow, panel = f["glow"], f["panel"]
-            target = 1.0 if f["show"] else 0.0
-            f["alpha"] = max(0.0, min(1.0, f["alpha"] + (step if target > f["alpha"] else -step)))
+            f["alpha"] = f["env"].level(now)
             if f["alpha"] <= 0.0:
                 if glow.isVisible():
                     glow.orderOut_(None)
@@ -385,11 +550,13 @@ def run_mac(home: Path) -> None:
                     panel.orderFrontRegardless()
                 glow.orderWindow_relativeTo_(1, wid)   # just above the app, under other apps' windows
                 panel.orderWindow_relativeTo_(1, glow.windowNumber())
-            glow.setAlphaValue_(f["alpha"])
+                f["view"].setNeedsDisplay_(True)
+            glow.setAlphaValue_(f["alpha"] * breath)  # the breathing is the window alpha: no redraw
             panel.setAlphaValue_(f["alpha"])
-            f["view"].setNeedsDisplay_(True)
 
-    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 30, ctrl, "tick:", None, True)
+    timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+        FRAME_MS / 1000, ctrl, "tick:", None, True)
+    NSRunLoop.currentRunLoop().addTimer_forMode_(timer, NSRunLoopCommonModes)  # keeps going during drags
     nsapp.run()
 
 
@@ -415,6 +582,7 @@ def run_win(home: Path) -> None:
     root.withdraw()
     exe_of: dict[int, str] = {}
     frames: dict[str, dict] = {}
+    ours: set[int] = set()
 
     def hwnd_of(w) -> int:
         w.update_idletasks()
@@ -451,7 +619,34 @@ def run_win(home: Path) -> None:
         btn.configure(command=clicked)
         bh = hwnd_of(b)
         set_style(bh, 0x80 | 0x08000000)  # no taskbar button, never takes focus (clicks still work)
-        return {"edges": edges, "bwin": b, "bhwnd": bh, "btn": btn, "win": None, "shown": False}
+        ours.update([h for _, h in edges] + [bh])
+        return {"edges": edges, "bwin": b, "bhwnd": bh, "btn": btn, "win": None, "shown": False,
+                "env": Envelope(), "seen": 0.0, "placed": None, "alpha": -1.0}
+
+    def above_app(app_h: int) -> int:
+        """The first window above the app that isn't one of ours (0: top of the order)."""
+        w = user32.GetWindow(app_h, 3)  # GW_HWNDPREV
+        while w and w in ours:
+            w = user32.GetWindow(w, 3)
+        return w or 0
+
+    def place(f, rects) -> None:
+        """Move our windows only when the app moved or something got between it and us:
+        re-stacking every frame is what made the frame flicker."""
+        h, _ = f["win"]
+        mine = [hw for _, hw in f["edges"]] + [f["bhwnd"]]
+        w, stacked = h, set()
+        for _ in mine:
+            w = user32.GetWindow(w, 3)
+            if not w:
+                break
+            stacked.add(w)
+        if f["placed"] == rects and stacked == set(mine):
+            return
+        prev = above_app(h)
+        for hw, (x, y, w2, h2) in zip(mine, rects):
+            user32.SetWindowPos(hw, prev, x, y, w2, h2, 0x0010)  # SWP_NOACTIVATE
+        f["placed"] = rects
 
     def exe_name(pid: int) -> str:
         if pid not in exe_of:
@@ -509,36 +704,52 @@ def run_win(home: Path) -> None:
                 for a in apps:
                     if a in found and a not in frames:
                         frames[a] = make_frame(a)
-                    if a in frames:
-                        f = frames[a]
-                        if f["win"] is None and a in found:
+                    f = frames.get(a)
+                    if f is None:
+                        continue
+                    if a in found:
+                        if f["env"].target == 0.0:
                             f["btn"].configure(text=button_title(a))
-                        f["win"] = found.get(a)
-            level = 0.25 + 0.7 * pulse(now - state["t0"])
+                        f["win"], f["seen"] = found[a], now  # keep the last place while fading out
+                    f["env"].set(a in found or (a in wanted and now - f["seen"] < LOST_GRACE), now)
+            breath = pulse(now - state["t0"])
             for f in frames.values():
-                if f["win"]:
-                    h, (l, t, r, b) = f["win"]
-                    prev = user32.GetWindow(h, 3)  # the window just above the app
-                    for (e, hwnd), (x, y, w, hh) in zip(f["edges"], edge_rects(l, t, r, b, thickness)):
-                        if not f["shown"]:
-                            e.deiconify()
-                        user32.SetWindowPos(hwnd, prev or 0, x, y, w, hh, 0x0010 | 0x0040)
-                        e.attributes("-alpha", level)
-                    if not f["shown"]:
-                        f["bwin"].deiconify()
-                    x, y, w, hh = button_rect(l, t, r)
-                    user32.SetWindowPos(f["bhwnd"], prev or 0, x, y, w, hh, 0x0010 | 0x0040)
-                    f["shown"] = True
-                elif f["shown"]:
+                env = f["env"].level(now)
+                if env <= 0.0 or not f["win"]:
+                    hide(f)
+                    continue
+                _, (l, t, r, b) = f["win"]
+                rects = edge_rects(l, t, r, b, thickness) + [button_rect(l, t, r)]
+                place(f, rects)
+                alpha = round(min(env * breath, 0.98), 3)  # Tk drops the layered style at exactly 1.0
+                if alpha != f["alpha"]:
                     for e, _ in f["edges"]:
-                        e.withdraw()
-                    f["bwin"].withdraw()
-                    f["shown"] = False
+                        e.attributes("-alpha", alpha)
+                    f["bwin"].attributes("-alpha", round(min(env, 0.98), 3))  # the button doesn't breathe
+                    f["alpha"] = alpha
+                if not f["shown"]:
+                    for e, _ in f["edges"]:
+                        e.deiconify()
+                    f["bwin"].deiconify()
+                    f["shown"], f["placed"] = True, None  # place again: deiconify restores Tk's geometry
+                    place(f, rects)
         except Exception as ex:
             _log(home, f"tick: {ex!r}")
-        root.after(33, tick)
+            for f in frames.values():  # fail closed: never leave a stale frame up
+                f["win"] = None
+                f["env"].set(False, now)
+                with contextlib.suppress(Exception):
+                    hide(f)
+        root.after(FRAME_MS, tick)
 
-    root.after(33, tick)
+    def hide(f) -> None:
+        if f["shown"]:
+            for e, _ in f["edges"]:
+                e.withdraw()
+            f["bwin"].withdraw()
+            f["shown"], f["placed"], f["alpha"] = False, None, -1.0
+
+    root.after(FRAME_MS, tick)
     root.mainloop()
 
 

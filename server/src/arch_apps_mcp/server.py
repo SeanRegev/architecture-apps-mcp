@@ -16,7 +16,7 @@ except ImportError:  # mcp 1.x
 
 from . import adobe, apps_sync, autocad, installer, launcher, project, revit, rhino
 from . import project_folder as folders
-from . import storage, storage_pack, storage_thin, version_pictures
+from . import storage, storage_pack, storage_thin, timeline, version_pictures
 from . import util
 from .util import BridgeError, guard, log
 
@@ -26,12 +26,26 @@ GUIDES = Path(__file__).resolve().parent / "guides"
 GuideTopic = Literal["autocad", "rhino", "revit", "adobe", "setup"]
 AppName = Literal["autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"]
 
-mcp = FastMCP("arch-apps", instructions=(GUIDES / "core.md").read_text(encoding="utf-8"))
+try:  # MCP Apps: tools that show an interactive screen in the chat (Claude, ChatGPT, ...)
+    from mcp.server.apps import Apps
+    apps: "Apps | None" = Apps()
+except ImportError:  # older SDK: the same tools still work, as plain data
+    apps = None
+APPS_DIR = Path(__file__).parent / "apps"
+TIMELINE_UI = "ui://arch-apps/timeline.html"
+if apps is not None:
+    apps.add_html_resource(TIMELINE_UI, (APPS_DIR / "timeline.html").read_text(encoding="utf-8"),
+                           title="Project timeline")
+mcp = FastMCP("arch-apps", instructions=(GUIDES / "core.md").read_text(encoding="utf-8"),
+              **({"extensions": [apps]} if apps is not None else {}))
 
 
-def tool(fn=None, *, read_only: bool = False, title: str | None = None):
+def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str | None = None,
+         visibility: list[str] | None = None):
     """Register a tool and make sure every failure reaches Claude as a readable message.
-    read_only tools only look; Claude's permission settings can let those run freely."""
+    read_only tools only look; Claude's permission settings can let those run freely.
+    ui: a ui:// screen the host shows with the result (MCP Apps); visibility: who may call it
+    ("model" = the AI, "app" = the screen)."""
 
     def register(f):
         @functools.wraps(f)
@@ -49,7 +63,12 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None):
             destructiveHint=False if read_only else None,
             openWorldHint=False,
         )
-        return mcp.tool(annotations=hints)(wrapper)
+        meta = {}
+        if ui and apps is not None:
+            meta["resourceUri"] = ui
+        if visibility and apps is not None:
+            meta["visibility"] = list(visibility)
+        return mcp.tool(annotations=hints, **({"meta": {"ui": meta}} if meta else {}))(wrapper)
 
     return register(fn) if fn is not None else register
 
@@ -617,6 +636,24 @@ def _version_action(path, action, version, name, files, message, put_aside, inde
         done = storage_thin.apply_thin(path, version)
         return {**done, "compacted": storage_pack.compact(path)}
     raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(VersionAction.__args__)}.")
+
+
+@tool(read_only=True, title="Show the project timeline", ui=TIMELINE_UI, visibility=["model", "app"])
+def project_timeline(path: str, limit: int = 60) -> dict:
+    """Show the project's history as an interactive timeline in the chat: every version as a card
+    with its picture, message, date and changed files, one lane per design option, approvals
+    marked. Use it when the user asks what was done lately, wants to see the versions or options,
+    or to pick a version to compare or go back to. The screen can open pictures and compare a
+    version with now by itself; to go back it asks you in the chat, so confirm with the user
+    as usual. Hosts without screens get the same data as text: summarize it in a few lines."""
+    return timeline.timeline(path, limit)
+
+
+@tool(read_only=True, title="Picture of a version", visibility=["model", "app"])
+def project_picture(path: str, version: str = "HEAD", file: str = "") -> Image:
+    """The picture saved with a version (of `file`, or its first picture), e.g. to show the user
+    what the drawing looked like then. version: id, option, approval or HEAD~N."""
+    return Image(data=version_pictures.picture_bytes(path, version, file), format="png")
 
 
 FolderAction = Literal["check", "plan", "apply", "undo"]

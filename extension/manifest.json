@@ -168,6 +168,14 @@
       "description": "Go back to a version, undo one, start or switch design options, approve, put changes aside, undo."
     },
     {
+      "name": "project_timeline",
+      "description": "Show the project history as an interactive timeline: version cards with pictures, options as lanes."
+    },
+    {
+      "name": "project_picture",
+      "description": "The picture saved with a version of a drawing."
+    },
+    {
       "name": "project_folder",
       "description": "Check a folder before it becomes a project and arrange a proper project folder, with a plan shown first."
     }

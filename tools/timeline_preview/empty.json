@@ -1,0 +1,27 @@
+{
+ "project": "New library extension",
+ "root": "/Users/noa/Projects/Library",
+ "option": "Main scheme",
+ "uncommitted": {
+  "added": [
+   "plans/site.dwg"
+  ],
+  "changed": [],
+  "deleted": []
+ },
+ "options": [
+  {
+   "name": "Main scheme",
+   "head": null,
+   "current": true,
+   "lane": 0
+  }
+ ],
+ "approvals": [],
+ "versions": [],
+ "more": false,
+ "storage": {
+  "history_bytes": 0,
+  "versions": 0
+ }
+}

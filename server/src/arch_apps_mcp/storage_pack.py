@@ -47,6 +47,12 @@ IMPLEMENTATION NOTES
   place (pack, then index); only after that are the loose copies removed. On any failure the
   temporary files are deleted and nothing else changes. Packs from earlier runs stay as they
   are: compacting again packs only what is new.
+  Reading (read_packed, used by the engine for every packed blob): the index gives the offset,
+  the chain is walked through the entry headers, the whole base is inflated and the deltas are
+  applied upwards one at a time with plain file reads, so memory is about base + result (2x the
+  file; dulwich needed ~15x on real Rhino histories) and nothing is cached between calls. A whole
+  object is streamed in 1 MiB pieces. Objects whose delta base is in another pack are left to
+  dulwich. compact_open() is compact() for a caller that already holds the lock (thinning).
 """
 from __future__ import annotations
 
@@ -60,7 +66,15 @@ from collections import Counter
 from pathlib import Path
 
 from dulwich.objects import Tag
-from dulwich.pack import OFS_DELTA, Pack, UnpackedObject, write_pack_data, write_pack_index
+from dulwich.pack import (
+    OFS_DELTA,
+    REF_DELTA,
+    Pack,
+    UnpackedObject,
+    load_pack_index,
+    write_pack_data,
+    write_pack_index,
+)
 from dulwich.walk import ORDER_TOPO
 
 from . import project
@@ -628,6 +642,175 @@ def _drop_loose(batch_shas: list[str], loose: dict[str, Path]) -> None:
             f.parent.rmdir()
 
 
+# ------------------------------------------------------------------ reading packed objects (lean)
+
+class _Elsewhere(Exception):
+    """A delta's base is not in the same pack: leave this object to dulwich."""
+
+
+class _PackFile:
+    """One pack + its index, read with plain file reads (no mmap of the pack, so nothing stays
+    locked on Windows once closed). Objects are resolved by walking their delta chain through
+    the headers first, then inflating the whole base and applying the deltas upwards one at a
+    time: memory is about base + result (2x the object), never the chain."""
+
+    def __init__(self, base: str, object_format):
+        self.idx = load_pack_index(base + ".idx", object_format)
+        try:
+            self.f = open(base + ".pack", "rb")
+        except BaseException:
+            self.idx.close()
+            raise
+        self.cache: tuple[int, int, bytearray] | None = None  # (offset, type, content), opt-in
+
+    def close(self) -> None:
+        self.f.close()
+        self.idx.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def offset(self, sha: bytes) -> int | None:
+        try:
+            return self.idx.object_offset(sha)
+        except KeyError:
+            return None
+
+    def header(self, off: int) -> tuple[int, int, int | None, int]:
+        """(pack type, size, base offset for deltas or None, offset of the zlib data)."""
+        self.f.seek(off)
+        buf = self.f.read(64)
+        b = buf[0]
+        kind, size, shift, i = (b >> 4) & 7, b & 15, 4, 1
+        while b & 0x80:
+            b = buf[i]
+            i += 1
+            size |= (b & 0x7F) << shift
+            shift += 7
+        base = None
+        if kind == OFS_DELTA:
+            b = buf[i]
+            i += 1
+            rel = b & 0x7F
+            while b & 0x80:
+                b = buf[i]
+                i += 1
+                rel = ((rel + 1) << 7) | (b & 0x7F)
+            base = off - rel
+        elif kind == REF_DELTA:
+            base = self.offset(bytes(buf[i:i + 20]))
+            i += 20
+            if base is None:
+                raise _Elsewhere
+        elif kind not in _NAMES:
+            raise ValueError("unexpected entry in a pack")
+        return kind, size, base, off + i
+
+    def stream(self, start: int, size: int):
+        """The inflated data at `start`, in pieces of at most 1 MiB."""
+        d = zlib.decompressobj()
+        self.f.seek(start)
+        got = 0
+        while not d.eof:
+            data = d.unconsumed_tail or self.f.read(_MB)
+            if not data:
+                raise ValueError("a pack entry is cut short")
+            piece = d.decompress(data, _MB)
+            got += len(piece)
+            if got > size:
+                raise ValueError("a pack entry is longer than it says")
+            if piece:
+                yield piece
+        if got != size:
+            raise ValueError("a pack entry is cut short")
+
+    def inflate(self, start: int, size: int) -> bytearray:
+        out = bytearray(size)
+        pos = 0
+        for piece in self.stream(start, size):
+            out[pos:pos + len(piece)] = piece
+            pos += len(piece)
+        return out
+
+    def chain(self, off: int) -> list[tuple[int, int, int | None, int]]:
+        """Headers from the object down to the whole object its deltas start from."""
+        out, seen = [], set()
+        while True:
+            if off in seen:
+                raise ValueError("a delta chain loops")
+            seen.add(off)
+            h = self.header(off)
+            out.append(h)
+            if self.cache is not None and self.cache[0] == off:
+                return out
+            if h[2] is None:
+                return out
+            off = h[2]
+
+    def resolve(self, off: int) -> tuple[int, bytearray]:
+        """(object type, content) of the object at `off`."""
+        hs = self.chain(off)
+        offs = [off] + [h[2] for h in hs[:-1]]
+        last = offs[-1]
+        if self.cache is not None and self.cache[0] == last:
+            kind, content = self.cache[1], self.cache[2]
+        else:
+            kind, size, _, start = hs[-1]
+            content = self.inflate(start, size)
+        for h in reversed(hs[:-1]):
+            delta = bytes(self.inflate(h[3], h[1]))
+            content = _apply_delta(content, delta)
+            delta = None
+        if self.cache is not None:
+            self.cache = (off, kind, content)
+        return kind, content
+
+
+def _pack_bases(objdir: Path) -> list[str]:
+    pdir = objdir / "pack"
+    if not pdir.is_dir():
+        return []
+    return sorted(str(f)[:-len(".idx")] for f in pdir.glob("pack-*.idx")
+                  if f.with_suffix(".pack").is_file())
+
+
+def read_packed(objdir: str | Path, sha: str, object_format):
+    """The content of a packed object as an iterator of chunks (at most 1 MiB each), or None
+    when no pack holds it (or its delta base is in another pack: then let dulwich read it).
+    A whole object is streamed; a delta is resolved with base + result in memory (~2x the
+    object), however long its chain. Nothing is kept between calls."""
+    raw = bytes.fromhex(sha)
+    for base in _pack_bases(Path(objdir)):
+        try:
+            with _PackFile(base, object_format) as pf:
+                off = pf.offset(raw)
+                if off is None:
+                    continue
+                whole = pf.header(off)[2] is None
+        except Exception:  # noqa: BLE001 - base elsewhere, odd or unreadable pack: dulwich decides
+            return None
+        return _packed_chunks(base, object_format, off, whole)
+    return None
+
+
+def _packed_chunks(base: str, object_format, off: int, whole: bool):
+    with _PackFile(base, object_format) as pf:
+        if whole:
+            _, size, _, start = pf.header(off)
+            yield from pf.stream(start, size)
+            return
+        _, content = pf.resolve(off)
+        view = memoryview(content)
+        try:
+            for i in range(0, len(content), _MB):
+                yield bytes(view[i:i + _MB])
+        finally:
+            view.release()
+
+
 # ------------------------------------------------------------------ public
 
 def loose_bytes(path: str) -> int:
@@ -641,33 +824,39 @@ def compact(path: str, memory_mb: int = DEFAULT_MEMORY_MB) -> dict:
         "kept_loose": [{"file": a project file name it belongs to (or ""), "bytes": n}],
         "seconds": float}
     Errors: ProjectError (not a project, another operation is running)."""
+    with project._open(path, write=True) as p:
+        return compact_open(p, memory_mb)
+
+
+def compact_open(p, memory_mb: int = DEFAULT_MEMORY_MB) -> dict:
+    """compact() on a project already opened with the write lock held (storage_thin uses it
+    after thinning packed contents). Same result and errors."""
     t0 = time.monotonic()
     memory_mb = max(int(memory_mb), 1)
-    with project._open(path, write=True) as p:
-        objdir = p.objdir
-        before = _tree_bytes(objdir)
-        for leftover in (objdir / "pack").glob(_TMP_PREFIX + "*"):  # from a crash
-            with contextlib.suppress(OSError):
-                leftover.unlink()
-        loose = _loose(objdir)
-        try:
-            batches, kept, already = _plan(p, loose, memory_mb)
-            _drop_loose(already, loose)
-            packed = len(already)
-            for batch in batches:
-                while batch:
-                    try:
-                        _write_batch(p, batch, loose)
-                    except _Damaged as e:  # pack the rest of the batch without it
-                        batch = [(s, None if b == e.sha else b) for s, b in batch if s != e.sha]
-                        continue
-                    packed += len(batch)
-                    break
-        except Exception as e:  # say it plainly; nothing was lost
-            raise project.ProjectError(
-                "I couldn't finish compacting the history this time, but nothing was lost: "
-                f"every version is still there and readable. (Details: {e})") from e
-        after = _tree_bytes(objdir)
+    objdir = p.objdir
+    before = _tree_bytes(objdir)
+    for leftover in (objdir / "pack").glob(_TMP_PREFIX + "*"):  # from a crash
+        with contextlib.suppress(OSError):
+            leftover.unlink()
+    loose = _loose(objdir)
+    try:
+        batches, kept, already = _plan(p, loose, memory_mb)
+        _drop_loose(already, loose)
+        packed = len(already)
+        for batch in batches:
+            while batch:
+                try:
+                    _write_batch(p, batch, loose)
+                except _Damaged as e:  # pack the rest of the batch without it
+                    batch = [(s, None if b == e.sha else b) for s, b in batch if s != e.sha]
+                    continue
+                packed += len(batch)
+                break
+    except Exception as e:  # say it plainly; nothing was lost
+        raise project.ProjectError(
+            "I couldn't finish compacting the history this time, but nothing was lost: "
+            f"every version is still there and readable. (Details: {e})") from e
+    after = _tree_bytes(objdir)
     return {"before": before, "after": after, "packed": packed, "kept_loose": kept,
             "seconds": round(time.monotonic() - t0, 2)}
 

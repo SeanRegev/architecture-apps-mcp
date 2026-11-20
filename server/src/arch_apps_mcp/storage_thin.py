@@ -17,8 +17,9 @@ Which versions keep their contents (DEFAULT_POLICY, can be overridden per projec
   - automatic versions ("Before Claude's changes", author "Claude (automatic)") older than
     `keep_all_days` are thinned unless kept by an "always" rule.
 A file's content is deleted only if NO kept version (and no put-aside change, no kept undo
-snapshot) uses it. Works for loose and packed objects (rewrite packs without the dropped objects,
-verify, then swap; same memory care as storage_pack).
+snapshot) uses it. Works for loose and packed objects: a pack holding contents that go is taken
+apart (what stays is written back as loose objects, each checked against its id, then the pack is
+deleted) and compacted again with storage_pack (its encoder and memory limits).
 Undo snapshots older than `snapshot_days` are removed too: their ref refs/archgit/ops/<n> is
 deleted and their log entry gets "expired": true (project.undo_last_operation then refuses them with
 a plain message; it already does for op "thin").
@@ -35,26 +36,17 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
+import zlib
 from collections import deque
 from pathlib import Path
 
 from dulwich.objects import Commit, object_class
-from dulwich.pack import (
-    DELTA_TYPES,
-    OFS_DELTA,
-    REF_DELTA,
-    Pack,
-    PackData,
-    UnpackedObject,
-    create_delta,
-    load_pack_index,
-    write_pack_data,
-    write_pack_index,
-)
+from dulwich.pack import load_pack_index
 from dulwich.repo import Repo
 
-from . import project
+from . import project, storage_pack
 from .apps_sync import AUTO_AUTHOR, AUTO_MESSAGE
 from .project import ProjectError
 
@@ -349,99 +341,68 @@ class _Analysis:
         return self._present[h]
 
 
-# ------------------------------------------------------------------ rewriting packs
+# ------------------------------------------------------------------ thinning inside packs
 
-def _records(pack: Pack, by_off: dict[int, bytes], drop: set[bytes]):
-    """The pack's objects minus `drop`, one at a time. A delta whose base stays keeps its delta
-    (written against the base's id). A delta whose base goes is written as a new difference
-    against the nearest kept object down its old chain (so drawings stay small), or whole when
-    the whole chain goes. Packed objects are small (storage_pack keeps big ones loose)."""
-    shas = set(by_off.values())
-    offsets = {sha: off for off, sha in by_off.items()}
-
-    def base_of(u) -> bytes | None:
-        if u.pack_type_num == OFS_DELTA:
-            return by_off.get(u.offset - u.delta_base)
-        if u.pack_type_num == REF_DELTA and u.delta_base in shas:
-            return u.delta_base
+def _write_loose(objdir: Path, type_num: int, content, sha: str) -> Path | None:
+    """Store `content` as a loose object like the engine does (zlib level 1, 1 MiB pieces, temp
+    file, fsync, rename), checking that it hashes to `sha`. -> the new file, or None if a loose
+    copy is already there."""
+    dest = objdir / sha[:2] / sha[2:]
+    if dest.exists():
         return None
-
-    for u in pack.data.iter_unpacked():
-        sha = by_off[u.offset]
-        if sha in drop:
-            continue
-        if u.pack_type_num not in DELTA_TYPES:
-            yield UnpackedObject(u.pack_type_num, decomp_chunks=u.decomp_chunks, sha=sha)
-            continue
-        base = base_of(u)
-        if base is not None and base not in drop:
-            yield UnpackedObject(REF_DELTA, delta_base=base, decomp_chunks=u.decomp_chunks,
-                                 sha=sha)
-            continue
-        while base is not None and base in drop:
-            base = base_of(pack.data.get_unpacked_object_at(offsets[base]))
-        type_num, raw = pack.get_raw(sha)
-        if base is None:
-            yield UnpackedObject(type_num, decomp_chunks=[raw], sha=sha)
-        else:
-            delta = list(create_delta(pack.get_raw(base)[1], raw))
-            yield UnpackedObject(REF_DELTA, delta_base=base, decomp_chunks=delta, sha=sha)
-
-
-def _verify(pack_path: Path, idx_path: Path, expected: set[bytes], fmt) -> None:
-    pack = Pack.from_objects(PackData(str(pack_path), object_format=fmt),
-                             load_pack_index(str(idx_path), fmt))
+    header = object_class(type_num).type_name + b" %d\0" % len(content)
+    h = hashlib.sha1(header)
+    view = memoryview(content)
+    fd, tmp = tempfile.mkstemp(dir=objdir, prefix="tmp_obj_")
     try:
-        pack.data.check()
-        got = {sha for sha, _, _ in pack.index.iterentries()}
-        if got != expected:
-            raise ProjectError("x")
-        for sha in expected:
-            type_num, raw = pack.get_raw(sha)
-            h = hashlib.sha1(object_class(type_num).type_name + b" %d\0" % len(raw))
-            h.update(raw)
-            if h.digest() != sha:
-                raise ProjectError("x")
+        with os.fdopen(fd, "wb") as out:
+            z = zlib.compressobj(1)
+            out.write(z.compress(header))
+            for i in range(0, len(content), 1 << 20):
+                piece = view[i:i + (1 << 20)]
+                h.update(piece)
+                out.write(z.compress(piece))
+            out.write(z.flush())
+            out.flush()
+            os.fsync(out.fileno())
+        if h.hexdigest() != sha:
+            raise ValueError(f"object {sha} reads back wrong")
+        dest.parent.mkdir(exist_ok=True)
+        os.replace(tmp, dest)
+        return dest
     finally:
-        pack.close()
+        view.release()
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
 
 
-def _rewrite_pack(pdir: Path, stem: str, drop_hex: set[str], fmt) -> None:
-    """Replace pack `stem` by a new pack without `drop_hex`: write, verify, swap, delete old."""
-    drop = {bytes.fromhex(h) for h in drop_hex}
-    tmp_pack = pdir / f"tmp_thin_{stem}.pack.tmp"
-    tmp_idx = pdir / f"tmp_thin_{stem}.idx.tmp"
-    new_stem = None
-    pack = Pack(str(pdir / stem), object_format=fmt)
+def _loosen_pack(objdir: Path, stem: str, drop_hex: set[str], fmt) -> None:
+    """Take pack `stem` apart: every object it keeps is written back as a loose object (resolved
+    one at a time with storage_pack's lean reader, checked against its id), then the pack goes.
+    Compacting afterwards packs the kept objects again with fresh deltas. No pack is ever
+    rewritten with differences against a base that is going (that made histories bigger).
+    On any failure the loose copies written here are removed and the pack stays."""
+    pdir = objdir / "pack"
+    written: list[Path] = []
     try:
-        by_off = {off: sha for sha, off, _ in pack.index.iterentries()}
-        kept = {sha for sha in by_off.values() if sha not in drop}
-        if kept:
-            with open(tmp_pack, "wb") as f:
-                written, checksum = write_pack_data(f.write, _records(pack, by_off, drop), fmt,
-                                                    num_records=len(kept))
-                f.flush()
-                os.fsync(f.fileno())
-            with open(tmp_idx, "wb") as f:
-                write_pack_index(f, sorted((k, v[0], v[1]) for k, v in written.items()),
-                                 checksum)
-                f.flush()
-                os.fsync(f.fileno())
-            _verify(tmp_pack, tmp_idx, kept, fmt)
-            new_stem = "pack-" + checksum.hex()
-    except Exception:  # noqa: BLE001 - any failure: keep the old pack, report plainly
-        for t in (tmp_pack, tmp_idx):
+        with storage_pack._PackFile(str(pdir / stem), fmt) as pf:
+            pf.cache = (-1, 0, bytearray())  # keep the last object: chains read in order
+            entries = sorted((off, sha.hex()) for sha, off, _ in pf.idx.iterentries())
+            for off, sha in entries:
+                if sha in drop_hex:
+                    continue
+                type_num, content = pf.resolve(off)
+                f = _write_loose(objdir, type_num, content, sha)
+                content = None
+                if f is not None:
+                    written.append(f)
+    except Exception:  # noqa: BLE001 - any failure: keep the pack, report plainly
+        for f in written:
             with contextlib.suppress(OSError):
-                t.unlink()
-        raise ProjectError("Thinning stopped: a rewritten storage file didn't check out, so "
-                           "nothing was removed from it. The history is unchanged there.") \
-            from None
-    finally:
-        pack.close()
-    if new_stem:
-        os.replace(tmp_pack, pdir / (new_stem + ".pack"))
-        os.replace(tmp_idx, pdir / (new_stem + ".idx"))  # the .idx last: marks it complete
-    for ext in (".idx", ".pack", ".rev", ".bitmap", ".mtimes", ".keep"):
+                f.unlink()
+        raise ProjectError("Thinning stopped: a storage file didn't check out, so nothing was "
+                           "removed from it. The history is unchanged there.") from None
+    for ext in (".idx", ".pack", ".rev", ".bitmap", ".mtimes", ".keep"):  # the .idx first
         with contextlib.suppress(FileNotFoundError):
             (pdir / (stem + ext)).unlink()
 
@@ -509,12 +470,13 @@ def apply_thin(path: str, token: str) -> dict:
         before = p.snapshot(disk)  # the thin entry's own snapshot (its blobs are all survivors)
         size_before = _dir_size(p.objdir)
         fmt = p.repo.object_format
-        p.repo.close()  # Windows: no pack may stay mapped while it is replaced
+        p.repo.close()  # Windows: no pack may stay mapped while it is deleted
+        loosened = False
         try:
-            pdir = p.objdir / "pack"
             for stem, members in sorted(a.pack_members.items()):
                 if members & a.dropped:
-                    _rewrite_pack(pdir, stem, members & a.dropped, fmt)
+                    _loosen_pack(p.objdir, stem, members & a.dropped, fmt)
+                    loosened = True
             for h in sorted(a.dropped):
                 loose = p._loose(h)
                 with contextlib.suppress(FileNotFoundError):
@@ -523,7 +485,11 @@ def apply_thin(path: str, token: str) -> dict:
                     loose.parent.rmdir()  # only when empty
         finally:
             p.repo = Repo(str(p.gd))
-        freed = max(0, size_before - _dir_size(p.objdir))
+        if loosened:  # pack what stays again, with fresh differences (same lock)
+            with contextlib.suppress(ProjectError):  # if not now, the next compact does it
+                storage_pack.compact_open(p)
+        # the real change (the operation's own few-hundred-byte undo record aside)
+        freed = size_before - _dir_size(p.objdir)
 
         expire = {e["n"] for e in a.expiring}
         ops = p.ops()
@@ -540,7 +506,8 @@ def apply_thin(path: str, token: str) -> dict:
         project._write_json(p.gd / _THINNED_FILE, new + [x for x in old if x not in set(new)])
 
         n = len(a.thin)
-        summary = f"Thinned {_plural(n, 'old version')} (freed {_human(freed)})"
+        change = f"freed {_human(freed)}" if freed >= 0 else f"took {_human(-freed)} more"
+        summary = f"Thinned {_plural(n, 'old version')} ({change})"
         if expire:
             summary += f", cleared {_plural(len(expire), 'old undo step')}"
         p.record("thin", summary, before, disk)

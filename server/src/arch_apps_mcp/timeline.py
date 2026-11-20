@@ -7,10 +7,104 @@ themselves are NOT included (they're fetched one at a time by the screen through
 project_picture tool), so the result stays small.
 
 CONTRACT. `path` = any file/folder inside the project. JSON-safe. Errors: project.ProjectError.
+
+How it stays fast: the repo is opened once and every version reachable from an option or an
+approval is read once (commit objects only); the files a version changed come from comparing
+trees (never file contents), and only for the versions returned. Pictures come from the small
+JSON index next to each version's pictures (PNG files are never read). Versions only an approval
+still reaches (their option was deleted) sit on one extra lane after the options' lanes.
 """
 from __future__ import annotations
 
+import os
+import re
+from pathlib import Path
+
+from dulwich.diff_tree import tree_changes
+from dulwich.objects import Commit, Tag
+
+from . import apps_sync, project, storage_thin, version_pictures
+
 MAX_VERSIONS = 200
+
+
+def _dir_bytes(d: str) -> int:
+    """Total size of the files under `d` (a quick scandir walk, no symlinks followed)."""
+    total = 0
+    stack = [d]
+    while stack:
+        try:
+            it = os.scandir(stack.pop())
+        except OSError:
+            continue
+        with it:
+            for e in it:
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+                    elif e.is_file(follow_symlinks=False):
+                        total += e.stat(follow_symlinks=False).st_size
+                except OSError:  # pragma: no cover - a file vanished mid-walk
+                    continue
+    return total
+
+
+def _is_auto(c: Commit) -> bool:
+    return (project._s(c.message).strip() == apps_sync.AUTO_MESSAGE
+            or project._person(c.author) == apps_sync.AUTO_AUTHOR)
+
+
+def _changes(p, c: Commit) -> dict:
+    """Files `c` added/changed/deleted vs its first parent (trees only)."""
+    parent_tree = p.obj(c.parents[0]).tree if c.parents else None
+    ch: dict[str, list[str]] = {"added": [], "changed": [], "deleted": []}
+    for tc in tree_changes(p.repo.object_store, parent_tree, c.tree):
+        if tc.type == "add":
+            ch["added"].append(project._s(tc.new.path))
+        elif tc.type == "delete":
+            ch["deleted"].append(project._s(tc.old.path))
+        else:
+            ch["changed"].append(project._s(tc.new.path))
+    return {k: sorted(v) for k, v in ch.items()}
+
+
+def _pictures(folder: Path) -> list[dict]:
+    """Like version_pictures.pictures, from the index only (no png path, no PNG bytes)."""
+    out = []
+    for e in version_pictures._read_index(folder):
+        name = str(e.get("png") or "")
+        if not re.fullmatch(r"\d+\.png", name) or not (folder / name).is_file():
+            continue
+        out.append({"file": e.get("file"), "app": e.get("app"),
+                    "width": e.get("width"), "height": e.get("height")})
+    return out
+
+
+def _approvals(p) -> tuple[list[dict], dict[bytes, list[str]]]:
+    """([{"name", "version", "message", "_id"}] newest first like project.tags, {commit: names})."""
+    order = project._read_json(p.gd / project._TAG_ORDER, {})
+    order = order if isinstance(order, dict) else {}
+    items = []
+    for name, (ref, sha) in p.tags_map().items():
+        try:
+            o = p.obj(sha)
+            cid = p.peel(sha)
+            c = p.obj(cid)
+        except KeyError:  # pragma: no cover - a broken approval made by another git tool
+            continue
+        if not isinstance(c, Commit):  # pragma: no cover - a tag on something else
+            continue
+        if isinstance(o, Tag):
+            msg, ts = project._s(o.message).strip(), o.tag_time
+        else:  # a plain (lightweight) tag made by another git tool
+            msg, ts = "", c.commit_time
+        items.append(((ts, order.get(project._s(ref), 0)),
+                      {"name": name, "version": project._short(cid), "message": msg, "_id": cid}))
+    items.sort(key=lambda x: (-x[0][0], -x[0][1], project._key(x[1]["name"])))
+    by_commit: dict[bytes, list[str]] = {}
+    for _, a in items:
+        by_commit.setdefault(a["_id"], []).append(a["name"])
+    return [a for _, a in items], by_commit
 
 
 def timeline(path: str, limit: int = 60) -> dict:
@@ -32,4 +126,100 @@ def timeline(path: str, limit: int = 60) -> dict:
       "more": bool (older versions exist beyond the limit),
       "storage": {"history_bytes", "versions"}  (cheap: no full storage.usage scan needed)
     }"""
-    raise NotImplementedError
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 60
+    limit = max(0, min(limit, MAX_VERSIONS))
+    gone = set(storage_thin.thinned(path))  # once per call (raises ProjectError outside a project)
+    with project._open(path) as p:
+        current = p.branch()
+        head = p.head()
+        uncommitted = project._changes(p.tracked(p.commit_files(head)), p.disk())
+
+        # ---- options and their lanes
+        bmap = p.branches_map()
+        names = [n for n in bmap if n != current]
+        names.sort(key=project._key)
+        tips: list[tuple[str, bytes | None]] = [(current, bmap[current][1] if current in bmap
+                                                 else None)]
+        tips += [(n, bmap[n][1]) for n in names]
+        options = [{"name": n, "head": project._short(t), "current": i == 0, "lane": i}
+                   for i, (n, t) in enumerate(tips)]
+        heads: dict[bytes, list[str]] = {}
+        for n, t in tips:
+            if t is not None:
+                heads.setdefault(t, []).append(n)
+
+        approvals, approved = _approvals(p)
+
+        # ---- one walk: every version reachable from an option (lane order) or an approval
+        commits: dict[bytes, Commit] = {}
+        lane: dict[bytes, int] = {}
+        starts = [(i, t) for i, (_, t) in enumerate(tips) if t is not None]
+        orphan_lane = len(tips)  # versions only an approval still reaches
+        starts += [(orphan_lane, a["_id"]) for a in approvals]
+        for ln, start in starts:
+            stack = [start]
+            while stack:
+                cid = stack.pop()
+                if cid in lane:  # already on a lower lane, and so is everything before it
+                    continue
+                c = p.obj(cid)
+                commits[cid] = c
+                lane[cid] = ln
+                stack.extend(c.parents)
+
+        # generation numbers (parents first) so children sort before parents on equal dates
+        gen: dict[bytes, int] = {}
+        for root_id in commits:
+            if root_id in gen:
+                continue
+            stack = [root_id]
+            while stack:
+                cid = stack[-1]
+                if cid in gen:
+                    stack.pop()
+                    continue
+                todo = [q for q in commits[cid].parents if q not in gen and q in commits]
+                if todo:
+                    stack.extend(todo)
+                else:
+                    gen[cid] = 1 + max((gen.get(q, 0) for q in commits[cid].parents), default=0)
+                    stack.pop()
+
+        order = sorted(commits, key=lambda k: (-commits[k].commit_time, -gen[k], lane[k], k))
+        shown = order[:limit]
+
+        pic_root = Path(p.gd) / version_pictures._DIR
+        try:
+            with os.scandir(pic_root) as it:
+                pic_dirs = {e.name for e in it if e.is_dir(follow_symlinks=False)}
+        except OSError:
+            pic_dirs = set()
+
+        versions = []
+        for cid in shown:
+            c = commits[cid]
+            full = cid.decode()
+            versions.append({
+                **p.describe(c),
+                "lane": lane[cid],
+                "parents": [project._short(q) for q in c.parents],
+                "heads": heads.get(cid, []),
+                "approvals": approved.get(cid, []),
+                "automatic": _is_auto(c),
+                "thinned": full in gone,
+                **_changes(p, c),
+                "pictures": _pictures(pic_root / full) if full in pic_dirs else [],
+            })
+
+        return {
+            "project": p.name, "root": str(p.root), "option": current,
+            "uncommitted": uncommitted,
+            "options": options,
+            "approvals": [{k: a[k] for k in ("name", "version", "message")} for a in approvals],
+            "versions": versions,
+            "more": len(order) > len(shown),
+            "storage": {"history_bytes": _dir_bytes(str(p.gd)), "versions": len(commits)},
+        }

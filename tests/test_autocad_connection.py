@@ -23,6 +23,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(glow, "ensure_running", lambda: False)  # no helper processes in tests
+    monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS"):
         monkeypatch.delenv(v, raising=False)
@@ -223,9 +224,13 @@ def test_glow_shows_while_claude_works(tmp_path):
     assert not glow.should_show(home, "autocad", "mac", time.time() + 10)
     (d / "job-ab.busy").write_text("1")                   # a long job keeps it on
     assert glow.should_show(home, "autocad", "mac", time.time() + 10)
-    (home / "glow" / "active-autocad.txt").write_text("x")
-    assert glow.should_show(home, "autocad", "win", time.time() + 50)
-    assert not glow.should_show(home, "autocad", "win", time.time() + 70)
+    os.utime(d / "live.txt", (now - 60, now - 60))     # heartbeat gone quiet during the job
+    assert glow.should_show(home, "autocad", "mac", time.time())
+    (d / "live.txt").unlink()                             # live mode over: a leftover job doesn't count
+    assert not glow.should_show(home, "autocad", "mac", time.time())
+    (home / "glow" / "active-autocad.txt").write_text(f"{os.getpid()} {now}")
+    assert glow.should_show(home, "autocad", "win", time.time() + glow.LINGER - 1)
+    assert not glow.should_show(home, "autocad", "win", time.time() + glow.LINGER + 1)
 
 
 def test_glow_stop_button_on_mac_ends_live_mode(tmp_path):
@@ -235,7 +240,7 @@ def test_glow_stop_button_on_mac_ends_live_mode(tmp_path):
 
 
 def test_glow_drawing_math():
-    assert all(0.35 <= glow.pulse(t / 10) <= 1.0 for t in range(30))
+    assert all(0.60 <= glow.pulse(t / 10) <= 1.0 for t in range(60))
     assert glow.cocoa_frame({"X": 100, "Y": 50, "Width": 800, "Height": 600}, 1000, 10) == (90, 340, 820, 620)
     assert glow.edge_rects(10, 20, 110, 70, 5) == [(10, 20, 100, 5), (10, 65, 100, 5), (10, 20, 5, 50), (105, 20, 5, 50)]
 
@@ -263,6 +268,7 @@ def test_glow_on_windows_marks_activity(monkeypatch):
     import importlib
     g = importlib.reload(glow)
     monkeypatch.setattr(g, "platform", lambda: "win")
+    monkeypatch.setattr(g, "_cleanup_installed", True)
     calls = []
     monkeypatch.setattr(g, "ensure_running", lambda: calls.append(1) or True)
     marker = util.home("glow") / "active-autocad.txt"

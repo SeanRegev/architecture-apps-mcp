@@ -417,5 +417,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.7.4</sub>
+<sub>Built with Claude · v0.7.5</sub>
 </div>

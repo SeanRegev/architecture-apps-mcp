@@ -206,7 +206,7 @@ def test_compact_shrinks_and_keeps_every_version(built):
     before_log = pj.log(str(d), limit=1000)
     before_branches, before_tags = pj.branches(str(d)), pj.tags(str(d))
     loose = sp.loose_bytes(str(d))
-    assert loose > 5 * MB
+    assert loose > 3 * MB  # real sample (dev machine) or generated stand-in (CI)
 
     res = sp.compact(str(d / "plans"))
     assert set(res) == {"before", "after", "packed", "kept_loose", "seconds"}

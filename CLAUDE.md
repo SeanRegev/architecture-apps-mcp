@@ -46,17 +46,19 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check).
 
 ## State (20 Nov 2026)
-- Merged into `dev`: Phase 1, the version control engine (PR #11).
-- Open, stacked, merge in this order: **#12** Phase 2 (versions work with the apps) → **#13**
-  storage (compact + thin; Rhino 6-month history 913 MB → 28 MB) → **#14** Phase 3 (timeline
-  screen in the chat). Each retargets to `dev` after the one below is merged. Latest code: branch
-  `phase3-timeline`.
+- Merged into `dev`: Phase 1, the version control engine (PR #11); Phase 2, versions work with
+  the apps (PR #12); storage, compact + thin, Rhino 6-month history 913 MB → 28 MB (PR #13);
+  Phase 3, timeline screen in the chat (PR #14). Latest code: branch `dev`.
+- `main` is still v0.7.4: none of the version control work is released yet (see the release rule
+  above: Phase 2 must be tried in a real app first).
 - **#1** (office memory) is parked on purpose: later, take only the office-memory part.
-- 946 tests, 98% coverage, green on all three systems.
+- 936 tests (933 pass, 3 skipped on Windows), 98% coverage, green on all three systems.
+- Owner's Windows machine: antivirus/proxy breaks TLS for uv (`invalid peer certificate:
+  UnknownIssuer`). Add `--system-certs` to uv commands, or set `UV_SYSTEM_CERTS=true`.
 
 ## Next
-1. Owner reviews/merges #12 → #13 → #14. Try the timeline in Claude Desktop with a test build
-   (not yet seen in a real host: colors, fullscreen, what a screen message does).
+1. Try the timeline in Claude Desktop with a test build from `dev` (not yet seen in a real host:
+   colors, fullscreen, what a screen message does).
 2. **Phase 4: drawing compare.** Object list between two versions (Rhino GUIDs via `rhino3dm`,
    DXF handles via `ezdxf`; DWG needs AutoCAD or a converter), a red/green overlay picture (code
    from closed PR #3, branch still on GitHub), a summary in words; shown in the timeline's detail panel.

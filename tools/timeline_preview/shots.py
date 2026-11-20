@@ -1,0 +1,73 @@
+"""Take the preview screenshots into ./screenshots (light/dark, wide/narrow, detail, Hebrew, empty).
+
+    python tools/timeline_preview/shots.py
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+import preview  # noqa: E402
+
+OUT = Path(__file__).resolve().parent / "screenshots"
+
+SHOTS = [
+    # name, viewport width, host params, action
+    ("wide-light", 1000, dict(theme="light", w=980), None),
+    ("wide-dark", 1000, dict(theme="dark", w=980), None),
+    ("narrow-light", 380, dict(theme="light", w=380), None),
+    ("narrow-dark", 380, dict(theme="dark", w=380), None),
+    ("detail-wide-light", 1000, dict(theme="light", w=980), "detail"),
+    ("detail-wide-dark", 1000, dict(theme="dark", w=980), "detail"),
+    ("detail-narrow-light", 380, dict(theme="light", w=380), "detail"),
+    ("hebrew-wide-light", 1000, dict(theme="light", w=980, data="he"), "detail"),
+    ("hebrew-narrow-dark", 380, dict(theme="dark", w=380, data="he"), None),
+    ("fullscreen-light", 1280, dict(theme="light", mode="fullscreen"), "detail"),
+    ("empty-light", 760, dict(theme="light", w=740, data="empty"), None),
+]
+
+
+def shrink(png: Path):
+    """Store as a 256-colour PNG when Pillow is available (keeps the committed shots small)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    Image.open(png).convert("RGB").quantize(256, dither=Image.Dither.NONE).save(png, optimize=True)
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    only = set(sys.argv[1:])
+    with preview.serve() as base, sync_playwright() as p:
+        browser = preview.launch(p)
+        for name, width, params, action in SHOTS:
+            if only and name not in only:
+                continue
+            page = browser.new_page(viewport={"width": width, "height": 860}, device_scale_factor=1)
+            page.goto(preview.host_url(base, **params))
+            v = preview.view(page)
+            if params.get("data") == "empty":
+                v.locator(".state h2").wait_for()
+            else:
+                preview.wait_cards(page, 5)
+            preview.wait_quiet(page)
+            if action == "detail":
+                v.locator(".row:not(.auto) .card:has(.thumb[data-f])").nth(3).click()
+                v.locator("#cmp").click()
+                v.locator("#cmpres").wait_for()
+                preview.wait_quiet(page, 700)
+                v.locator("#detail").evaluate("e => e.scrollTop = 0")
+            target = page if params.get("mode") == "fullscreen" else page.locator("#view")
+            target.screenshot(path=str(OUT / f"{name}.png"))
+            shrink(OUT / f"{name}.png")
+            page.close()
+            print("saved", name)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

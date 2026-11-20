@@ -1,0 +1,792 @@
+{
+ "project": "Kfar Saba Residence",
+ "root": "/Users/noa/Projects/Kfar Saba Residence",
+ "option": "Main scheme",
+ "uncommitted": {
+  "added": [],
+  "changed": [
+   "plans/ground-floor.dwg",
+   "sections/section-aa.dwg"
+  ],
+  "deleted": []
+ },
+ "options": [
+  {
+   "name": "Main scheme",
+   "head": "76e362b",
+   "current": true,
+   "lane": 0
+  },
+  {
+   "name": "Courtyard",
+   "head": "6d2f705",
+   "current": false,
+   "lane": 1
+  },
+  {
+   "name": "Extra storey",
+   "head": "2328706",
+   "current": false,
+   "lane": 2
+  }
+ ],
+ "approvals": [
+  {
+   "name": "Permit submission",
+   "version": "3d7f859",
+   "message": "Submitted to the municipality"
+  },
+  {
+   "name": "Pavilion kept for later",
+   "version": "c3a3030",
+   "message": ""
+  },
+  {
+   "name": "Courtyard for review",
+   "version": "d85a141",
+   "message": ""
+  },
+  {
+   "name": "Concept approved",
+   "version": "ba94922",
+   "message": "Client signed off the concept"
+  }
+ ],
+ "versions": [
+  {
+   "id": "76e362bdaf59d6184dc01c875e56bc23734665d1",
+   "short": "76e362b",
+   "message": "Section A-A redrawn with new slab heights",
+   "date": "2026-10-29T12:53:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "d07df7c"
+   ],
+   "heads": [
+    "Main scheme"
+   ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/ground-floor.dwg",
+    "sections/section-aa.dwg",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/ground-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "sections/section-aa.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "2328706a9ff23b8e0d2b4403695078b063a1c663",
+   "short": "2328706",
+   "message": "קומה שנייה: חדר עבודה",
+   "date": "2026-10-29T01:53:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "7f064b1"
+   ],
+   "heads": [
+    "Extra storey"
+   ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "d07df7cc18ff974ea86ad69678d8281f9ca02bf5",
+   "short": "d07df7c",
+   "message": "Parking layout and gate",
+   "date": "2026-10-27T11:53:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "d6e188e"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "plans/ground-floor.dwg",
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/ground-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "d6e188e42031b542cd58e94769e411c602b3bc53",
+   "short": "d6e188e",
+   "message": "Before Claude's changes",
+   "date": "2026-10-27T06:53:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 0,
+   "parents": [
+    "3d7f859"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "plans/first-floor.dwg",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "7f064b137ff63288909793f1ec5938ea2eac8431",
+   "short": "7f064b1",
+   "message": "Roof terrace and pergola",
+   "date": "2026-10-27T04:40:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "a0071b5"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "a0071b5bfd137d978c7af3ab16706ccc625b05fa",
+   "short": "a0071b5",
+   "message": "Before Claude's changes",
+   "date": "2026-10-26T22:40:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 2,
+   "parents": [
+    "33eaa86"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm",
+    "plans/ground-floor.dwg",
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "3d7f859432f803f6cfccccb81116e8a998048501",
+   "short": "3d7f859",
+   "message": "Permit drawings, sheet set A-100 to A-104",
+   "date": "2026-10-26T18:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "48d320c"
+   ],
+   "heads": [],
+   "approvals": [
+    "Permit submission"
+   ],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm",
+    "plans/first-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/first-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "33eaa86f00f692e51326ea473ffb7043b6d481b4",
+   "short": "33eaa86",
+   "message": "Second floor bedrooms",
+   "date": "2026-10-26T12:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "65de48e"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "plans/first-floor.dwg",
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "48d320cddca95017f396e75ab46dccfb8889e58e",
+   "short": "48d320c",
+   "message": "Bathroom fixtures updated",
+   "date": "2026-10-24T20:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "156b675"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "65de48ec3644aff529812078d870f071db761f92",
+   "short": "65de48e",
+   "message": "Extra storey: massing",
+   "date": "2026-10-24T03:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "c60646a"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm",
+    "sections/section-aa.dwg",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "sections/section-aa.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "6d2f705ddc888b3a0d243bf81df7af406e48cbc6",
+   "short": "6d2f705",
+   "message": "Courtyard roof overhang",
+   "date": "2026-10-23T17:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "d85a141"
+   ],
+   "heads": [
+    "Courtyard"
+   ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm",
+    "plans/ground-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/ground-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "c3a3030a300d680aebf5aa1907e431a55e6dfee8",
+   "short": "c3a3030",
+   "message": "Glass pavilion study",
+   "date": "2026-10-22T07:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 3,
+   "parents": [
+    "156b675"
+   ],
+   "heads": [],
+   "automatic": false,
+   "thinned": false,
+   "approvals": [
+    "Pavilion kept for later"
+   ],
+   "added": [
+    "model/pavilion.3dm"
+   ],
+   "changed": [],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "156b6755a6d9933ecbf3f5fe7f366d6fc3a1f18f",
+   "short": "156b675",
+   "message": "Structural grid aligned with engineer",
+   "date": "2026-10-22T02:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "c60646a"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm",
+    "plans/ground-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/ground-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "d85a141d326b6b3117d51d1d8dca9b4691afc00f",
+   "short": "d85a141",
+   "message": "Glazing study around the courtyard",
+   "date": "2026-10-21T20:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "a953971"
+   ],
+   "heads": [],
+   "approvals": [
+    "Courtyard for review"
+   ],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/first-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/first-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "c60646a0fc4c9fe9e7aeb4a7860813997216e4ed",
+   "short": "c60646a",
+   "message": "חזיתות: פתחים בחזית הדרומית",
+   "date": "2026-10-20T14:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "353c6b4"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "model/massing.3dm",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "model/massing.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "a953971ef51eb4f73210e30d57ddbd45f603a04d",
+   "short": "a953971",
+   "message": "חצר פנימית עם עץ זית",
+   "date": "2026-10-19T00:57:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "b6e5c5c"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/first-floor.dwg",
+    "plans/ground-floor.dwg",
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "b6e5c5cbea2fcbdcae5f215d5a4f80b0e7094924",
+   "short": "b6e5c5c",
+   "message": "Before Claude's changes",
+   "date": "2026-10-18T16:57:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 1,
+   "parents": [
+    "f884629"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/first-floor.dwg",
+    "plans/ground-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "353c6b4edb17c4c9b906a6e0624587afd45d632b",
+   "short": "353c6b4",
+   "message": "Window schedule started",
+   "date": "2026-10-18T14:34:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "ba1ac87"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [
+    "sheets/permit-set.indd"
+   ],
+   "changed": [
+    "plans/first-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/first-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "f884629975be6610aacf7a1390fb222caf453f66",
+   "short": "f884629",
+   "message": "Living wraps the courtyard",
+   "date": "2026-10-18T07:34:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "a291714"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg",
+    "sheets/permit-set.indd"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "ba1ac87e3a63ad8e0d7bff57232ecdf646200295",
+   "short": "ba1ac87",
+   "message": "Bedrooms reshuffled after client call",
+   "date": "2026-10-17T02:34:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "2d7c201"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "2d7c2019aae10011e38e5d6b4510c73a85ddc5cd",
+   "short": "2d7c201",
+   "message": "Before Claude's changes",
+   "date": "2026-10-15T20:34:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 0,
+   "parents": [
+    "8203234"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/first-floor.dwg",
+    "plans/ground-floor.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "a29171498f97bc14d5631270cdfc503698184f95",
+   "short": "a291714",
+   "message": "Courtyard option: central void",
+   "date": "2026-10-15T19:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "69012ad"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [
+    "sheets/permit-set.indd"
+   ],
+   "changed": [
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "sections/section-aa.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "82032344ed98a3104c2f0d7d642f974640287472",
+   "short": "8203234",
+   "message": "Stair moved to the north wall",
+   "date": "2026-10-15T14:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "69012ad"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": true,
+   "added": [],
+   "changed": [
+    "elevations/south.dwg"
+   ],
+   "deleted": [],
+   "pictures": []
+  },
+  {
+   "id": "69012addaa7326313f19670af60acf3405abaf1f",
+   "short": "69012ad",
+   "message": "תוספת ממ\"ד בצד המזרחי",
+   "date": "2026-10-14T22:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "ba94922"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [
+    "model/massing.3dm"
+   ],
+   "changed": [
+    "elevations/south.dwg",
+    "plans/first-floor.dwg",
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "elevations/south.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/first-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  },
+  {
+   "id": "ba949220e65bb9764ee6e695f7fd538c9cb54294",
+   "short": "ba94922",
+   "message": "Concept presented to client",
+   "date": "2026-10-13T11:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "9f07746"
+   ],
+   "heads": [],
+   "approvals": [
+    "Concept approved"
+   ],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "sections/section-aa.dwg"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "sections/section-aa.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ]
+  }
+ ],
+ "more": true,
+ "storage": {
+  "history_bytes": 48300000,
+  "versions": 34
+ }
+}

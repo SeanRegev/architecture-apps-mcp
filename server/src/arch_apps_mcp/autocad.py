@@ -6,6 +6,7 @@ Mac: AutoCAD can't be controlled from outside, so it works through live mode
 """
 from __future__ import annotations
 
+import functools
 import subprocess
 import sys
 import time
@@ -17,6 +18,18 @@ from . import autocad_mac as mac
 from .util import BridgeError, home
 
 IS_WIN = sys.platform == "win32"
+
+
+def _glowing(fn):
+    """Windows: the blue frame shows around AutoCAD while this call runs (and briefly after)."""
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        if not IS_WIN:
+            return fn(*a, **k)
+        from . import glow
+        with glow.working("autocad"):
+            return fn(*a, **k)
+    return wrapper
 _BUSY = (-2147418111, -2147417846)  # call rejected / app busy
 
 
@@ -50,7 +63,7 @@ def _app():
 def _doc():
     app = _app()
     from . import glow
-    glow.mark_active()  # the blue frame shows while Claude works in AutoCAD
+    glow.check_stop("autocad")  # the frame itself comes from @_glowing on each call
     try:
         if _retry(lambda: app.Documents.Count) == 0:
             raise BridgeError("AutoCAD is open but no drawing is open.")
@@ -76,6 +89,7 @@ def running() -> dict:
 _UNITS = {0: "unitless", 1: "inches", 2: "feet", 4: "mm", 5: "cm", 6: "m"}
 
 
+@_glowing
 def info() -> dict:
     if not IS_WIN:
         return mac.info()
@@ -93,6 +107,7 @@ def info() -> dict:
     }
 
 
+@_glowing
 def layers() -> list[dict]:
     if not IS_WIN:
         return mac.layers()
@@ -113,6 +128,7 @@ def layers() -> list[dict]:
     return out
 
 
+@_glowing
 def entities(layer: str = "", limit: int = 20000) -> dict:
     if not IS_WIN:
         return mac.entities(layer, limit)
@@ -149,6 +165,7 @@ def changes(before: dict, after: dict) -> dict:
     return {k: f"{before[k]} -> {after[k]}" for k in before if k in after and before[k] != after[k]}
 
 
+@_glowing
 def run_commands(commands: list[str]) -> dict:
     if not IS_WIN:
         out = mac.run("\n".join(mac.command_to_lisp(c) for c in commands))
@@ -175,6 +192,7 @@ def _lisp_wrapper(code: str, out: Path) -> str:
     )
 
 
+@_glowing
 def run_lisp(code: str, timeout: float = 60) -> dict:
     if not IS_WIN:
         return mac.run(code, timeout)
@@ -201,6 +219,7 @@ def run_lisp(code: str, timeout: float = 60) -> dict:
     )
 
 
+@_glowing
 def read_result(job: str) -> dict:
     out = home("autocad") / f"job-{job}.result.txt"
     if not out.exists():
@@ -211,6 +230,7 @@ def read_result(job: str) -> dict:
     return {"result": text}
 
 
+@_glowing
 def open_file(path: str) -> dict:
     p = Path(path).expanduser()
     if not p.is_file():
@@ -225,6 +245,7 @@ def open_file(path: str) -> dict:
     return {"opened": str(p)}
 
 
+@_glowing
 def capture(zoom_extents: bool = False) -> bytes:
     """Picture of AutoCAD's drawing area (PNGOUT). The view is put back afterwards."""
     if not IS_WIN:
@@ -263,7 +284,10 @@ def check_connection() -> dict:
 
 
 def end_live() -> dict:
-    """Mac: leave live mode so the user can draw again. Windows has no live mode."""
+    """Mac: leave live mode so the user can draw again. Windows has no live mode.
+    On both, the blue frame goes away now instead of after the short linger."""
+    from . import glow
+    glow.end_all(include_busy=False)
     if IS_WIN:
         return {"live_mode": "not used on Windows; AutoCAD is always available to the user"}
     return mac.end_live()

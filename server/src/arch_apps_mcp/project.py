@@ -42,7 +42,7 @@ IMPLEMENTATION NOTES
     lock           present while a write operation runs (older than _LOCK_STALE s = stale)
   Blobs are written and read with our own streaming code (loose objects, zlib level 1, 1 MiB
   chunks) so a 500 MB drawing is never held in memory; dulwich handles trees, commits, tags and
-  refs. Nothing is ever packed.
+  refs. storage_pack may pack them later; packed blobs are read with its lean reader.
   Option/approval names may contain spaces and any letters: in the ref name every character that
   is not a letter, digit, "-" or "_" is %-encoded (e.g. "Option B" -> refs/heads/Option%20B).
   Names are compared without regard to upper/lower case (Windows and macOS file systems).
@@ -96,6 +96,11 @@ DEFAULT_IGNORES = [
     "*.idlk", "*.lck",                             # InDesign / generic locks
     ".DS_Store", "Thumbs.db", "desktop.ini",
 ]
+
+
+# Message when a version's file contents were removed by thinning (storage_thin).
+CONTENT_THINNED = ("The contents of that old version were thinned out to save space (its record "
+                   "is still in the history). Pick a newer version or an approval instead.")
 
 
 class ProjectError(BridgeError):
@@ -635,7 +640,14 @@ class _Proj:
 
     def _blob_chunks(self, sha: str):
         loose = self._loose(sha)
-        if not loose.exists():  # packed (never by this engine, but a repo could be)
+        if not loose.exists():  # packed (storage_pack), or thinned away (storage_thin)
+            from . import storage_pack  # (it imports this module)
+            chunks = storage_pack.read_packed(self.objdir, sha, self.repo.object_format)
+            if chunks is not None:  # lean: ~2x the file in memory (dulwich takes ~15x)
+                yield from chunks
+                return
+            if sha.encode() not in self.repo.object_store:
+                raise ProjectError(CONTENT_THINNED)
             yield from self.obj(sha.encode()).as_raw_chunks()
             return
         d = zlib.decompressobj()
@@ -705,6 +717,10 @@ class _Proj:
         """Change the folder: delete `deletes`, write `writes` ({file: blob id}). Returns the
         new disk map. On failure, files already changed are put back (all their old contents
         are in the repo: every operation snapshots the folder first)."""
+        # Check every needed content first (some may have been thinned): refuse before touching
+        # any file, so a refused operation changes nothing at all.
+        if any(disk.get(rel) != sha and not self.has(sha) for rel, sha in writes.items()):
+            raise ProjectError(CONTENT_THINNED)
         done: list[tuple[str, str | None]] = []
         try:
             for rel in deletes:
@@ -1327,7 +1343,7 @@ def stash_pop(path: str, index: int = 0) -> dict:
 
 def operations(path: str, limit: int = 20) -> list[dict]:
     """The operation log, newest first: [{"n", "op", "summary", "date", "undone": bool}]
-    op is one of: commit, restore, revert, create_branch, switch, delete_branch, tag,
+    op is one of: commit, restore, revert, create_branch, switch, delete_branch, tag, thin,
     stash_save, stash_pop, undo."""
     with _open(path) as p:
         ops = list(reversed(p.ops()))[:max(0, int(limit))]
@@ -1346,6 +1362,10 @@ def undo_last_operation(path: str) -> dict:
         if not todo:
             raise ProjectError("There is nothing to undo.")
         e = todo[-1]
+        if e.get("op") == "thin" or e.get("expired"):
+            raise ProjectError(f'"{e["summary"]}" is too old to undo (old undo steps are cleared '
+                               "to save space, and thinning can't be undone). Go back to a version "
+                               "from the history instead.")
         disk = p.disk()
         after = p.tracked(p.tree_files(e["tree_after"].encode()))
         moved = _changed_paths(_changes(after, disk))

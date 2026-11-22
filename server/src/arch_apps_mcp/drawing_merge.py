@@ -701,7 +701,11 @@ def _verify(kind, data: bytes, ours: _Side, theirs: _Side, objs, layers, ids, re
         src = (ours if side == "ours" else theirs).drawing.objects[_real(oid)]
         got = d.objects[ids[oid]]
         layer = _path(want_layers, rl(st[1])) if rl(st[1]) in want_layers else src.layer
-        if (got.shape, got.layer, got.name, got.type) != (src.shape, layer, src.name, src.type):
+        if kind == "dxf":       # DXF layer names are case-insensitive
+            layer, got_layer = layer.casefold(), got.layer.casefold()
+        else:
+            got_layer = got.layer
+        if (got.shape, got_layer, got.name, got.type) != (src.shape, layer, src.name, src.type):
             raise _VerifyFailed
 
 

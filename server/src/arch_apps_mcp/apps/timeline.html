@@ -1033,7 +1033,7 @@ function hintHTML(d) {
       (reqs.length ? `<ul>` + reqs.slice().sort((a, b) => (b.state === "open") - (a.state === "open")).slice(0, 8).map(r =>
         `<li class="${r.state === "open" ? "" : "quiet"}"><button data-req="${esc(r.id)}" class="rq">${lane(r.id)}<span class="lnk" dir="auto">${esc(r.title || "")}</span>` +
         `<span class="st" data-state="${esc(r.state)}">${esc(L.st[r.state] || r.state)}</span><span class="small">${fromInto(r.from, r.into)}</span></button></li>`).join("") + `</ul>` : "") +
-      `<div class="notice ${S.reqErr && !S.req ? "err" : ""}" id="qnotice">${S.reqErr && !S.req ? esc(S.reqErr) : ""}</div></div>` : "") +
+      `<div class="notice ${S.reqErr && S.panel !== "req" ? "err" : ""}" id="qnotice">${S.reqErr && S.panel !== "req" ? esc(S.reqErr) : ""}</div></div>` : "") +
     `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + sortedOpts(d).map(o => {
       const v = o.head && S.byShort.get(o.head), isMain = o === mainOpt();
       const open = (o.requests || []).filter(id => !reqs || reqs.some(r => r.id === id && r.state === "open"));
@@ -1177,10 +1177,17 @@ async function combineCall(args) {
   return out;
 }
 async function reqAction(args, refresh) {
+  const fa = document.activeElement, fd = fa && fa.dataset && fa.dataset.action && fa.closest("#detail") ? fa.dataset : null;
   const o = await combineCall(args);
   if (o) { S.req = isReq(o) ? o : o.request; S.panel = "req"; S.sel = null; }
-  if (o && refresh) { try { const nd = await fetchTimeline(); if (nd) { setData(nd); return o; } } catch (e) { /* keep the old one */ } }
-  render();
+  let nd = null;
+  if (o && refresh) try { nd = await fetchTimeline(); } catch (e) { /* keep the old one */ }
+  nd ? setData(nd) : render();
+  if (o && /request$/.test(args.action)) { $("detail").scrollTop = 0; if (!matchMedia("(min-width:760px)").matches) window.scrollTo(0, 0); }
+  if (fd && S.panel === "req") { /* keep the keyboard where it was */
+    const el = $("detail").querySelector(`[data-action="${fd.action}"]` + (fd.key ? `[data-key="${CSS.escape(fd.key)}"]` + (fd.choice ? `[data-choice="${fd.choice}"]` : "") : ""));
+    (el && !el.disabled ? el : $("dtitle")) && (el && !el.disabled ? el : $("dtitle")).focus({ preventScroll: true });
+  } else if (o && S.panel === "req") { const t = $("dtitle"); t && t.focus({ preventScroll: true }); }
   return o;
 }
 async function doMerge() {
@@ -1204,8 +1211,7 @@ function select(short, focusDetail) {
   const v = S.byShort.get(short);
   if (!v) return;
   S.sel = short; S.panel = null; S.confirm = false;
-  if (S.hidden.has(short)) { S.showArch = true; layoutCols(S.data); }
-  renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
+  if (S.hidden.has(short)) { S.showArch = true; render(); } else { renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph); }
   $("live").textContent = L.selected(v.automatic ? L.auto : v.message);
   const narrow = !matchMedia("(min-width:760px)").matches;
   if (narrow || focusDetail) { $("detail").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0); }

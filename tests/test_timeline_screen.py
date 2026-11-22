@@ -1310,8 +1310,10 @@ def test_merge_request_page_flow(mhost):
     assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "decide", "id": "m2", "choices": {CONFLICT_KEY: "theirs"}}
     h.wait_for(lambda: h.screen.locator(f'[data-choice="theirs"][aria-pressed="true"]').count() == 1, 3.0, "the choice shown")
     assert h.screen.locator(f'[data-key="{CONFLICT_KEY}"] [data-choice="theirs"]').inner_text() == f"Take {GARDEN}'s"
+    h.screen.locator('[data-action="decide"][data-key="sheets/permit.pdf"][data-choice="ours"]').click()
+    h.wait_for(lambda: len(_combine_calls(h)) == 3, 5.0, "decide the file")
     h.screen.locator(f'[data-action="acknowledge"][data-key="{OVERLAP_KEY}"]').click()
-    h.wait_for(lambda: len(_combine_calls(h)) == 3, 5.0, "acknowledge")
+    h.wait_for(lambda: len(_combine_calls(h)) == 4, 5.0, "acknowledge")
     assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "decide", "id": "m2", "acknowledge": [OVERLAP_KEY]}
     h.wait_for(lambda: h.screen.locator("#mergeB").is_enabled(), 3.0, "merge enabled")
     # merge asks first, inside the screen; cancel writes nothing
@@ -1378,7 +1380,7 @@ def test_merge_request_page_in_hebrew(mhost):
     text = h.screen.locator("#req").evaluate(
         "e => { const c = e.cloneNode(true); c.querySelectorAll('bdi, .f, .p, .lnk, .num, .dir').forEach(x => x.remove());"
         " return c.innerText; }")
-    assert re.findall(r"[A-Za-z]{3,}", text) == [], text
+    assert re.findall(r"[A-Za-z]{3,}", text.replace("main", "")) == [], text  # option names are data too
     _clean(h)
 
 

@@ -98,13 +98,15 @@
       "key": "model/house.3dm#c1",
       "file": "model/house.3dm",
       "level": "object",
-      "description": "Both options changed the polysurface \"Terrace steps\" on layer TERRACE.",
+      "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
       "options": [
        "ours",
        "theirs"
       ],
       "note": null,
-      "what": "changed",
+      "what": "object",
+      "ours": "moved",
+      "theirs": "changed",
       "type": "polysurface",
       "layer": "TERRACE",
       "name": "Terrace steps"
@@ -118,7 +120,7 @@
        "theirs",
        "both"
       ],
-      "description": "sheets/permit.pdf: changed in both options.",
+      "description": "sheets/permit.pdf: changed in this option, changed in the other option.",
       "note": null
      }
     ],
@@ -320,13 +322,15 @@
       "key": "model/house.3dm#c1",
       "file": "model/house.3dm",
       "level": "object",
-      "description": "Both options changed the polysurface \"Terrace steps\" on layer TERRACE.",
+      "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
       "options": [
        "ours",
        "theirs"
       ],
       "note": null,
-      "what": "changed",
+      "what": "object",
+      "ours": "moved",
+      "theirs": "changed",
       "type": "polysurface",
       "layer": "TERRACE",
       "name": "Terrace steps"
@@ -340,7 +344,7 @@
        "theirs",
        "both"
       ],
-      "description": "sheets/permit.pdf: changed in both options.",
+      "description": "sheets/permit.pdf: changed in this option, changed in the other option.",
       "note": null
      }
     ],

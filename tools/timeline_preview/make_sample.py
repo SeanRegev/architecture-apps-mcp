@@ -545,11 +545,11 @@ def merge_sample(lang: str):
                "theirs": {"id": "9C11", "type": "hatch", "layer": "GARDEN", "name": ""},
                "description": 'Polyline on POOL (this option) overlaps hatch on GARDEN (option "גינה").'}
     conflict = {"key": "model/house.3dm#c1", "file": "model/house.3dm", "level": "object",
-                "description": 'Both options changed the polysurface "Terrace steps" on layer TERRACE.',
-                "options": ["ours", "theirs"], "note": None, "what": "changed", "type": "polysurface",
+                "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
+                "options": ["ours", "theirs"], "note": None, "what": "object", "ours": "moved", "theirs": "changed", "type": "polysurface",
                 "layer": "TERRACE", "name": "Terrace steps"}
     fconf = {"key": "sheets/permit.pdf", "file": "sheets/permit.pdf", "level": "file", "options": ["ours", "theirs", "both"],
-             "description": "sheets/permit.pdf: changed in both options.", "note": None}
+             "description": "sheets/permit.pdf: changed in this option, changed in the other option.", "note": None}
     views = {
         "m2": {"id": "m2", "title": 'Merge "גינה" into "main"', "from": "גינה", "into": "main", "state": "open",
                "created": created(0.3), "author": T["author"], "merged_version": None, "closed": None,

@@ -674,7 +674,7 @@ function renderHeader(d) {
     `<ul class="legend" aria-label="${esc(L.optionsT)}">` + sortedOpts(d).map(o =>
       `<li><button class="lg" data-head="${esc(o.head || "")}" ${o.head ? "" : "disabled"}>${laneSample(o.lane)}<b dir="auto">${esc(o.name)}</b>${o.current ? `<span class="cur">${esc(L.current)}</span>` : ""}</button></li>`).join("") + orphanLanes(d).map(l => `<li><span class="lg quiet">${laneSample(l)}<b>${esc(L.deletedOpts)}</b></span></li>`).join("") + `</ul>` +
     `<div class="tools">` +
-    (d.versions.length > 1 ? `<button class="tbtn" id="pairT" data-action="compare-two" aria-pressed="${S.pairMode}">${esc(L.pairT)}</button>` : "") +
+    (d.versions.length > 1 ? `<button class="tbtn" id="pairT" data-action="pick-two" aria-pressed="${S.pairMode}">${esc(L.pairT)}</button>` : "") +
     (autos ? `<button class="tbtn" id="autoT" aria-pressed="${S.showAuto}">${esc(L.autoToggle(autos))}</button>` : "") +
     (canFull ? `<button class="tbtn" id="fullT">${esc(full ? L.exitFull : L.fullscreen)}</button>` : "") + `</div>`;
 }
@@ -1278,7 +1278,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.option && a === "combine") combineOption(t.dataset.option);
   else if (t.dataset.option && a === "open-request") reqAction({ action: "open_request", source: t.dataset.option }, true);
   else if (t.dataset.req) reqAction({ action: "request", id: t.dataset.req });
-  else if (a === "compare-two") setPairMode(!S.pairMode);
+  else if (a === "pick-two") setPairMode(!S.pairMode);
   else if (t.id === "pairX") setPairMode(false);
   else if (t.classList.contains("card") && S.pairMode) pick(t.dataset.s);
   else if (t.id === "archT") { S.showArch = !S.showArch; render(); }

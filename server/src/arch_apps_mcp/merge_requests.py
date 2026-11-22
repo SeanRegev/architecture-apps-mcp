@@ -77,6 +77,10 @@ DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
     request). If combine.plan refuses (the source option was deleted...), plan is None and
     "plan_note" is that plain message. When the plan says everything is already included,
     can_merge is False and "needs" says so (close the request). "plan_note" is None otherwise.
+  - DXF (and DWG through copies): an id that both sides ADDED (not in base) with different
+    objects is two different new objects that got the same handle (drawing_merge keeps both and
+    renumbers theirs), so such a pair IS checked for overlap, key "overlap:<file>#<h>|<h>". Any
+    other same id is the same object (a plan conflict, never an overlap).
   - Overlaps are worked out from the two options' last versions (not from the files on disk),
     also while the current option isn't `into`. Base = their common version. A drawing that
     can't be read object by object on a side (DWG without copies, too big, no library) is
@@ -284,8 +288,11 @@ def _overlaps(path: str, p, r: dict) -> tuple[list[dict], int, list[str]]:
         for i, o, ob in mine:
             end = bisect.bisect_right(starts, ob[2] + tol)
             for j, t, tb in other[:end]:
-                if j == i or tb[2] < ob[0] - tol:
+                if tb[2] < ob[0] - tol:
                     continue
+                if j == i and not (od.kind == "dxf" and (bd is None or i not in bd.objects)
+                                   and (o.shape, o.layer, o.name) != (t.shape, t.layer, t.name)):
+                    continue  # the same object: a plan conflict, not an overlap
                 if _hits(ob, tb, tol):
                     found.append((f, i, j, o, t))
     found.sort(key=lambda x: (x[0], x[1], x[2]))

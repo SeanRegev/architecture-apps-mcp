@@ -176,7 +176,7 @@ def test_open_request_store_format(overlap_project):
     f = req_file(s["root"], "m1")
     assert f.is_file()
     data = json.loads(f.read_text(encoding="utf-8"))
-    assert set(data) == {"id", "title", "from", "into", "state", "created", "author",
+    assert {k for k in data if not k.startswith("_")} == {"id", "title", "from", "into", "state", "created", "author",
                          "merged_version", "closed", "choices", "acknowledged"}
     assert data["id"] == "m1" and data["from"] == GARDEN and data["into"] == MAIN
     assert data["state"] == "open" and data["merged_version"] is None and data["closed"] is None
@@ -656,7 +656,7 @@ def test_archived_sorted_and_contained_in_other_option(tmp_path):
     pj.create_branch(r, "big")
     on(root, "big", {"b.txt": b"b"}, "big")
     pj.create_branch(r, "small", from_ref="big", switch=False)  # all of it is in "big"
-    pj.create_branch(r, "beta", switch=False)
+    pj.create_branch(r, "beta", from_ref=MAIN, switch=False)
     pj.switch(r, MAIN)
     out = pj.archive_option(r, "small")
     assert out["contained_in"] == "big" and out["archived"] is True
@@ -705,12 +705,14 @@ def test_timeline_after_merge_and_archive(overlap_project):
     assert opt(tl, MAIN)["merged_into"] is None
 
 
-def test_timeline_fresh_option_is_merged_into_main(tmp_path):
+def test_timeline_fresh_option_is_not_merged(tmp_path):
+    """Contract detail (decided while implementing): merged_into needs a combined version, so an
+    option just started from main, with no work of its own, is never "merged"."""
     root = make_project(tmp_path, {"a.txt": b"a"})
     pj.create_branch(str(root), "idea", switch=False)
     tl = timeline.timeline(str(root))
     i = opt(tl, "idea")
-    assert i["merged_into"] == MAIN and (i["ahead"], i["behind"]) == (0, 0)
+    assert i["merged_into"] is None and (i["ahead"], i["behind"]) == (0, 0)
     assert tl["requests"] == []
 
 

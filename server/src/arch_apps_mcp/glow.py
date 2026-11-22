@@ -10,8 +10,15 @@ Every frame has a small button at the top, "Claude is working in Rhino · Stop":
 - Every other app: Claude's next call to that app is refused for a short while with a message
   telling Claude the user pressed Stop (stop-<app>.txt, checked by check_stop).
 
+After Stop the button says "Giving … back…" for at most GIVE_BACK_MAX seconds, then the frame
+goes even if the app didn't answer; a frame shown again later says "… · Stop" again. The button
+speaks the system's language (Hebrew, right to left, or English: system_language()).
+
 When the frame shows:
-- AutoCAD on a Mac: while live mode is on (live.txt heartbeat, or a job running).
+- AutoCAD on a Mac: while live mode is on (live.txt heartbeat, or a job running), and never
+  after it stopped by any route (mac_live_over: stopped.txt at or after the last heartbeat,
+  live.txt gone, or a stop request nobody picked up). Job busy files left behind by a step cut
+  short don't count (mac_job_running).
 - Everything else: while a call to the app is running (busy-<app>-*.txt, see working()) and for
   a minute after the last one (active-<app>.txt), so it stays on while Claude thinks between steps.
 

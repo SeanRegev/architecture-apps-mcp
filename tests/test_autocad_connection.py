@@ -43,7 +43,7 @@ def test_live_loop_text():
     assert "(setq *aa-wait-start* (aa-ms))" in live and "(< (- now *aa-wait-start*) 300)" in live
     for snippet in ('(aa-write (strcat "job-" id ".busy") "1")', '"live.log"', '"stopped.txt"',
                     '"key pressed"', '"no work from Claude for a while"', '"the Stop button"',
-                    '(strcat "2 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 600.0))"):
+                    '(strcat "3 " (rtos (getvar "DATE") 2 8))', "(if (< v 5.0) (setq v 600.0))"):
         assert snippet in live, snippet
     # what the user reads in AutoCAD: friendly, no capitals shouting, no setup jargon
     printed = [l for l in live.splitlines() if "(princ \"\\n" in l]
@@ -119,10 +119,10 @@ def test_handed_back_mid_task_says_why(monkeypatch):
     monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
     d = folder()
     (d / "live.txt").write_text("2 1")
-    (d / "stopped.txt").write_text("key pressed")
 
     def vanish():
         time.sleep(0.2)
+        (d / "stopped.txt").write_text("key pressed")
         (d / "live.txt").unlink()
     threading.Thread(target=vanish, daemon=True).start()
     with pytest.raises(BridgeError, match=r"handed back to the user before this step ran \(key pressed\).*type claude"):
@@ -175,7 +175,7 @@ def support(tmp_path, monkeypatch):
 
 def test_check_when_connected(support):
     support.install()
-    (folder() / "live.txt").write_text("2 46000.5")
+    (folder() / "live.txt").write_text("3 46000.5")
     out = autocad.check_connection()
     assert out["status"].startswith("Connected") and out["tell_user"] is None and not support.repaired
 
@@ -355,3 +355,141 @@ def test_health_check_never_cuts_into_a_running_step():
     with autocad_mac._lock:                                       # a real step is running
         assert autocad_mac.health_check() is True                 # skipped, no second job sent
     assert not (folder() / "pending.txt").exists()
+
+
+# ------------------------------------------------------------ Esc / Stop always end the frame (pilot, AutoCAD for Mac)
+def test_live_mode_cleans_up_on_every_stop_route():
+    live = (ADDONS / "archapps_live.lsp").read_text(encoding="utf-8")
+    end = live.split("(defun aa-end-files")[1].split("(defun ")[0]
+    # stopped.txt first (the frame goes at once), then the heartbeat, the job's busy file, the request
+    assert end.index('"stopped.txt"') < end.index('"live.txt"') < end.index('".busy"') < end.index('"stop.txt"')
+    assert "(aa-end-files why)" in live.split("(defun aa-stop-now")[1].split("(defun ")[0]
+    run = live.split("(defun aa-run")[1].split("(defun ")[0]
+    assert '(vl-file-delete (strcat *aa-dir* "job-" id ".busy"))' in run    # done: busy file goes
+    assert '"*CANCEL*"' in run and "(*aa-cancelled* (aa-stop-now" in live   # Esc during a step
+    err = live.split("(defun aa-error")[1].split("(defun ")[0]                # Esc in live mode's own code
+    assert "(aa-end-files" in err and "(aa-stopped)" in err and "*aa-old-error*" in err
+    claude = live.split("(defun c:CLAUDE")[1]
+    assert "(setq *error* aa-error)" in claude and "*aa-on* T" in claude
+    assert "(setq *error* *aa-old-error*)" in live.split("(defun aa-stopped")[1].split("(defun ")[0]
+    # what AutoCAD prints stays English (not verified that Hebrew shows right in its command line)
+    printed = [l for l in live.splitlines() if "(princ \"\\n" in l]
+    assert printed and all(not any("\u0590" <= ch <= "\u05ff" for ch in l) for l in printed)
+
+
+def test_esc_mid_step_with_old_files_left_hides_the_frame_at_once(tmp_path):
+    """The pilot's case: Esc during a step left live.txt and a job busy file. Then a stop."""
+    a = tmp_path / "autocad"
+    a.mkdir()
+    now = time.time()
+    (a / "live.txt").write_text("3 1")
+    os.utime(a / "live.txt", (now - 30, now - 30))
+    (a / "job-aa.busy").write_text("1")                    # the step cut short: newer than the heartbeat
+    os.utime(a / "job-aa.busy", (now - 20, now - 20))
+    assert glow.should_show(tmp_path, "autocad", "mac", now)        # looks like a long job ...
+    (a / "stopped.txt").write_text("key pressed")          # ... until any stop is written
+    assert not glow.should_show(tmp_path, "autocad", "mac", time.time())
+    assert not glow.should_show(tmp_path, "autocad", "mac", time.time() + 0.5)
+
+
+def test_stop_button_with_nobody_listening_hides_within_5_s(tmp_path):
+    """Stop pressed while live mode's script was already gone: nobody reads stop.txt."""
+    a = tmp_path / "autocad"
+    a.mkdir()
+    now = time.time()
+    (a / "live.txt").write_text("3 1")
+    os.utime(a / "live.txt", (now - 30, now - 30))
+    (a / "job-aa.busy").write_text("1")
+    glow.press_stop(tmp_path, "autocad", "mac")
+    assert glow.should_show(tmp_path, "autocad", "mac", time.time())       # live mode may still answer
+    assert not glow.should_show(tmp_path, "autocad", "mac", time.time() + glow.GIVE_BACK_MAX + 0.5)
+
+
+def test_busy_file_older_than_the_heartbeat_or_the_last_stop_is_left_over(tmp_path):
+    a = tmp_path / "autocad"
+    a.mkdir()
+    now = time.time()
+    (a / "job-old.busy").write_text("1")
+    os.utime(a / "job-old.busy", (now - 60, now - 60))     # an earlier step's leftover
+    (a / "live.txt").write_text("3 1")
+    os.utime(a / "live.txt", (now - 10, now - 10))          # heartbeats came after it
+    assert not glow.mac_job_running(a, now) and not glow.should_show(tmp_path, "autocad", "mac", now)
+    (a / "job-new.busy").write_text("1")
+    assert glow.mac_job_running(a)
+    (a / "stopped.txt").write_text("x")
+    os.utime(a / "stopped.txt", (now + 5, now + 5))         # a stop after the job started ends it
+    os.utime(a / "live.txt", (now - 10, now - 10))
+    assert not glow.mac_job_running(a, now + 6)
+    assert glow.mac_live_over(a, now + 6)
+    (a / "live.txt").unlink()
+    assert not glow.mac_job_running(a) and glow.mac_live_over(a)
+
+
+def test_server_sees_live_mode_off_after_a_stop_despite_leftovers():
+    d = folder()
+    (d / "live.txt").write_text("3 1")
+    (d / "job-aa.busy").write_text("1")
+    assert autocad_mac.is_live() and autocad_mac.job_running()
+    (d / "stopped.txt").write_text("key pressed")
+    assert not autocad_mac.is_live() and not autocad_mac.job_running()
+    assert autocad_mac.stopped_at() is not None
+
+
+def test_step_ends_at_once_when_the_user_stops_mid_step(monkeypatch):
+    """Esc during a step: AutoCAD wrote stopped.txt but (old live mode) left live.txt and busy."""
+    d = folder()
+    (d / "live.txt").write_text("3 1")
+
+    def esc():
+        for _ in range(100):
+            if (d / "pending.txt").exists():
+                break
+            time.sleep(0.02)
+        jid = (d / "pending.txt").read_text().strip()
+        (d / f"job-{jid}.busy").write_text("1")
+        time.sleep(0.2)
+        (d / "stopped.txt").write_text("key pressed during a step")
+    threading.Thread(target=esc, daemon=True).start()
+    t = time.time()
+    with pytest.raises(BridgeError, match=r"handed back to the user .*key pressed during a step"):
+        autocad_mac.run("(princ)", timeout=30)
+    assert time.time() - t < 3
+    assert not list(d.glob("job-*")) and not (d / "pending.txt").exists()    # nothing left to run later
+
+
+def test_step_that_times_out_is_taken_back_from_pending():
+    d = folder()
+    (d / "live.txt").write_text("3 1")
+    with pytest.raises(BridgeError, match="didn't answer in time"):
+        autocad_mac.run("(princ)", timeout=0.3)
+    assert not (d / "pending.txt").exists() and not list(d.glob("job-*"))
+
+
+def test_health_checks_never_revive_after_the_user_stopped(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 5)
+    monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
+    jobs = []
+    real_run = autocad_mac._run
+    monkeypatch.setattr(autocad_mac, "_run", lambda code, timeout=60: jobs.append(code) or real_run(code, timeout))
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)
+        time.sleep(0.5)
+        assert "T" in jobs
+        fake.stop()                                              # the user pressed Esc ...
+        (folder() / "stopped.txt").write_text("key pressed")     # ... live.txt is still there
+        time.sleep(0.6)
+        n = len(jobs)
+        time.sleep(0.6)
+        assert len(jobs) == n and autocad_mac.keepalive_state()["health_checks"] == "off"
+        assert not autocad_mac.is_live()
+    finally:
+        fake.stop()
+
+
+def test_setup_counts_as_current_only_with_the_new_live_mode(support):
+    support.install()
+    assert autocad_mac._setup_state()[0]["current"]
+    (folder() / "live.txt").write_text("2 46000.5")          # a drawing opened with the old live mode
+    out = autocad.check_connection()
+    assert "opened before" in out["problem"]

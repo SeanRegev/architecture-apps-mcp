@@ -300,28 +300,66 @@ def _dxf_layer_key(doc, name) -> str:
     return _NAMED + name.casefold()
 
 
+def _norm(v):
+    """A DXF attribute value in a form that doesn't depend on how it was written: numbers
+    rounded like drawing_compare's shapes, names case-insensitive, text NFC."""
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, float):
+        return dc._n(v)
+    if isinstance(v, str):
+        return dc._txt(v).casefold()
+    if isinstance(v, (int, type(None))):
+        return v
+    try:
+        return tuple(dc._n(x) for x in v)
+    except (TypeError, ValueError):
+        return repr(v)
+
+
+def _dxf_attr_state(e, skip=()) -> tuple:
+    """Every DXF attribute of a table entry, defaults left out (AutoCAD writes them, ezdxf
+    doesn't), pointers to other objects left out (their handles differ between writers)."""
+    out = []
+    for k, v in e.dxf.all_existing_dxf_attribs().items():
+        if k in ("handle", "owner") or k in skip or k.endswith("_handle"):
+            continue
+        d = e.DXFATTRIBS.get(k)
+        default = getattr(d, "default", None) if d is not None else None
+        v = _norm(v)
+        if default is not None and v == _norm(default):
+            continue
+        out.append((k, repr(v)))
+    return tuple(sorted(out))
+
+
+def _dxf_look(e) -> tuple:
+    """An entity's colour, linetype, lineweight etc.: its attributes outside shape and layer."""
+    return (int(e.dxf.get("color", 256)), e.dxf.get("true_color"), e.dxf.get("color_name"),
+            str(e.dxf.get("linetype", "BYLAYER")).casefold(), int(e.dxf.get("lineweight", -1)),
+            dc._n(e.dxf.get("ltscale", 1.0)), e.dxf.get("transparency"),
+            int(e.dxf.get("invisible", 0)))
+
+
 def _dxf_fingerprint(doc, e) -> list:
-    """An entity's tags without handle/owner/102-groups; layers by their handle (so a renamed
-    layer alone isn't a change)."""
-    out, depth = [], 0
-    for tag in _dxf_tags(doc, e):
-        code, value = tag[0], tag[1]
-        if code == 102:
-            v = str(value)
-            depth = max(0, depth + (1 if v.startswith("{") else -1 if v.startswith("}") else 0))
-            continue
-        if depth or code in (5, 330):
-            continue
-        if code == 8:
-            value = _dxf_layer_key(doc, value)
-        out.append(f"{code}\t{value}")
-    return out
+    """An entity's state for blocks and sheets: drawing_compare's geometric shape, its layer by
+    handle (so a renamed layer alone isn't a change) and its look."""
+    return [e.dxftype(), dc.dxf_shape(e, doc.dxfversion),
+            _dxf_layer_key(doc, e.dxf.get("layer", "0")), repr(_dxf_look(e))]
+
+
+def _dxf_table_state(x) -> str:
+    """A LTYPE / STYLE / DIMSTYLE entry: its name, its attributes and (LTYPE) its pattern."""
+    pattern = []
+    tags = getattr(x, "pattern_tags", None)
+    for tag in getattr(tags, "tags", None) or []:
+        if tag[0] != 340:                       # the text style, by handle
+            pattern.append((tag[0], _norm(tag[1])))
+    return repr((str(x.dxf.get("name", "")).casefold(), _dxf_attr_state(x, ("name",)), pattern))
 
 
 def _dxf_layer_state(la):
-    rest = tuple(sorted((k, repr(v)) for k, v in la.dxf.all_existing_dxf_attribs().items()
-                        if k not in ("handle", "owner", "name")))
-    return (str(la.dxf.name), None, rest)
+    return (str(la.dxf.name), None, _dxf_attr_state(la, ("name",)))
 
 
 def _dxf_side(data: bytes, drawing) -> _Side:
@@ -330,20 +368,19 @@ def _dxf_side(data: bytes, drawing) -> _Side:
     objs = {}
     for e in doc.modelspace():
         oid = str(e.dxf.get("handle", "") or id(e))
-        look = (e.dxf.get("color", 256), e.dxf.get("true_color"), e.dxf.get("color_name"),
-                e.dxf.get("linetype", "BYLAYER"), e.dxf.get("lineweight", -1))
         objs[oid] = (drawing.objects[oid].shape, _dxf_layer_key(doc, e.dxf.get("layer", "0")),
-                     _sha(look))
+                     _sha(_dxf_look(e)))
     blocks = {}
     for blk in doc.blocks:
         n = blk.name.upper()
         if n.startswith("*MODEL_SPACE") or n.startswith("*PAPER_SPACE"):
             continue
-        blocks[blk.name.casefold()] = _sha([_dxf_fingerprint(doc, blk.block)]
-                                           + [_dxf_fingerprint(doc, x) for x in blk])
+        head = (_dxf_attr_state(blk.block, ("name", "name2", "layer")),
+                _norm(blk.block.dxf.get("base_point", (0, 0, 0))))
+        blocks[blk.name.casefold()] = _sha([repr(head)] + [_dxf_fingerprint(doc, x) for x in blk])
     paper = sorted((lay.name, [(str(x.dxf.handle), _dxf_fingerprint(doc, x)) for x in lay])
                    for lay in doc.layouts if not lay.is_modelspace)
-    tables = [sorted(_dxf_fingerprint(doc, x) for x in t)
+    tables = [sorted(_dxf_table_state(x) for x in t)
               for t in (doc.linetypes, doc.styles, doc.dimstyles)]
     extras = _sha({"blocks": blocks, "paper": paper, "tables": tables,
                    "units": str(doc.header.get("$INSUNITS", 0))})

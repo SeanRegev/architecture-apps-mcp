@@ -2,7 +2,8 @@
 drawing compare: "compare" = Compare with now on the newest version, scrolled to the drawings;
 "drawings" = What changed in the drawings on the newest version; "combined" = the newest version, a
 combined one (two parents), selected; "combine-hint" = Combine into the current option clicked in the
-options list; "combine-version" = the same for one version of another option; "nopics-*" = no version has a
+options list; "compare-dwg" / "compare-rewritten" = the same, scrolled to the DWG read through its hidden copy /
+to the drawing marked "rewritten"; "combine-version" = the same for one version of another option; "nopics-*" = no version has a
 picture, so the "No pictures yet" note shows above the first day).
 
     python tools/timeline_preview/shots.py
@@ -52,7 +53,10 @@ SHOTS = [
     ("nopics-fullscreen-hebrew-light", 1280, dict(theme="light", mode="fullscreen", pics=0, data="he"), None),
     # the compare legend with orange (changed in place), a "rewritten" drawing and a DWG read via its copy
     ("compare-inline-light", 620, dict(theme="light", w=600), "compare"),
-    ("compare-inline-hebrew-light", 620, dict(theme="light", w=600, data="he"), "compare"),
+    ("compare-dwg-inline-light", 620, dict(theme="light", w=600), "compare-dwg"),
+    ("compare-rewritten-inline-light", 620, dict(theme="light", w=600), "compare-rewritten"),
+    ("compare-rewritten-hebrew-light", 620, dict(theme="light", w=600, data="he"), "compare-rewritten"),
+    ("compare-rewritten-hebrew-dark", 1000, dict(theme="dark", w=980, data="he"), "compare-rewritten"),
     ("drawings-inline-hebrew-light", 620, dict(theme="light", w=600, data="he"), "drawings"),
 ]
 
@@ -98,17 +102,18 @@ def main():
                 v.locator(".row:not(.auto) .card").filter(has=v.locator('.head[style*="--l2"]')).first.click()  # Extra storey's newest
                 v.locator('#detail [data-action="combine"]').click()
                 preview.wait_quiet(page, 500)
-            elif action in ("compare", "drawings"):
+            elif action in ("compare", "compare-dwg", "compare-rewritten", "drawings"):
                 v.locator(".row:not(.auto) .card").first.click()
-                if action == "compare":
+                if action.startswith("compare"):
                     v.locator("#cmp").click()
                     v.locator("#cmpres .dw").first.wait_for()
-                    sec = "#cmpres"
+                    sec = {"compare": "#cmpres", "compare-dwg": '#cmpres .dw[data-file*=".dwg"]',
+                           "compare-rewritten": "#cmpres .dw:has(.rw)"}[action]
                 else:
                     v.locator("#dwcmp").click()
                     v.locator("#dwres .dw").first.wait_for()
                     sec = "#dwres"
-                v.locator(sec).evaluate("e => { const d = document.getElementById('detail');"
+                v.locator(sec).first.evaluate("e => { const d = document.getElementById('detail');"
                                         " d.scrollTop += e.getBoundingClientRect().top - d.getBoundingClientRect().top - 8; }")
                 preview.wait_quiet(page, 1200)
             target = page if params.get("mode") == "fullscreen" else page.locator("#view")

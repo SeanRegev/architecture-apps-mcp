@@ -542,7 +542,7 @@ def test_apply_records_operation_and_undo_restores_exactly(full):
     out = combine.apply(str(root), p["token"], full_choices(s))
     op = pj.operations(str(root), 1)[0]
     assert op["op"] == "combine" and not op["undone"]
-    assert out["commit"]["short"] in op["summary"] or op["summary"]
+    assert op["summary"].strip()
     u = pj.undo_last_operation(str(root))
     assert u["undone"]["op"] == "combine"
     assert disk(root) == before_disk

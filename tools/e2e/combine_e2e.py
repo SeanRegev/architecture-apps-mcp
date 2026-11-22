@@ -150,7 +150,7 @@ async def main():
         write_3dm(PROJ / RHINO, stair_dx=STAIR_DX)
         (PROJ / DWG).write_bytes(b"AC1032\x00\x00 site, main")
         data_of(await call("project_save", {"path": p, "message": "מדרגות הוזזו"}))
-        main_before = data_of(await call("project_history", {"path": p, "limit": 1}))[0]
+        main_before = data_of(await call("project_history", {"path": p, "limit": 1}))["versions"][0]
 
         print("\n-- plan")
         plan = data_of(await call("project_combine", {"path": p, "source": OPTION}))
@@ -190,7 +190,7 @@ async def main():
               and (PROJ / DWG).read_bytes() == b"AC1032\x00\x00 site, main", done.get("copies"))
         check("the result lists both drawings as merged",
               sorted(m["file"] for m in done.get("merged", [])) == sorted([DXF, RHINO]))
-        hist = data_of(await call("project_history", {"path": p, "limit": 5}))
+        hist = data_of(await call("project_history", {"path": p, "limit": 5}))["versions"]
         check("history: the combined version is on top", hist and hist[0]["short"] == commit.get("short"))
         tl = data_of(await call("project_timeline", {"path": p}))
         top = next((v for v in tl.get("versions", []) if v.get("short") == commit.get("short")), {})
@@ -221,7 +221,7 @@ async def main():
         und = data_of(await call("project_versions", {"path": p, "action": "undo_last"}))
         check("undo_last undoes the combine", und.get("undone", {}).get("op") == "combine", json.dumps(und))
         check("files are exactly as before the combine", snapshot() == before)
-        head = data_of(await call("project_history", {"path": p, "limit": 1}))[0]
+        head = data_of(await call("project_history", {"path": p, "limit": 1}))["versions"][0]
         check("main's last version is the one before the combine", head["id"] == main_before["id"])
 
     passed = sum(ok for _, ok, _ in RESULTS)

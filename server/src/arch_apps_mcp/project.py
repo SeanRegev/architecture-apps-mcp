@@ -1428,6 +1428,8 @@ def undo_last_operation(path: str) -> dict:
             p.repo.refs[r] = v
         p.repo.refs.set_symbolic_ref(b"HEAD", e["head"].encode())
         p.save_stashes(e["stash"])
+        if isinstance(e.get("archived"), list):  # Phase 6a: archiving an option is undoable too
+            _write_json(p.gd / ARCHIVED_FILE, e["archived"])
         e["undone"] = True
         ops.append({"n": max(o.get("n", 0) for o in ops) + 1, "op": "undo",
                     "summary": f"Undid: {e['summary']}", "date": _now_iso(), "undone": False,
@@ -1484,14 +1486,68 @@ def read_file(path: str, ref: str, file: str, max_bytes: int | None = None) -> b
 ARCHIVED_FILE = "archived.json"
 
 
+def _archived(p) -> list[str]:
+    """The stored archived names (as stored), whatever options exist."""
+    data = _read_json(p.gd / ARCHIVED_FILE, [])
+    return [n for n in data if isinstance(n, str)] if isinstance(data, list) else []
+
+
 def archived_options(path: str) -> list[str]:
-    """Names of archived options (hidden in the timeline, kept in the history), sorted."""
-    raise NotImplementedError
+    """Names of archived options (hidden in the timeline, kept in the history), sorted.
+    Only options that exist are listed, under their current spelling (names compared without
+    regard to case); sorted like the options list (ignoring case)."""
+    with _open(path) as p:
+        keys = {_key(n) for n in _archived(p)}
+        return sorted((n for n in p.branches_map() if _key(n) in keys), key=_key)
 
 
 def archive_option(path: str, name: str, archive: bool = True) -> dict:
     """Archive (or bring back with archive=False) option `name`. Only an option whose every version
     is already in another option can be archived ("Option '<name>' has work that isn't in any other
     option yet. Merge it first."); the current option and main can't. Recorded in the operation log
-    (undo_last_operation brings it back). -> {"option", "archived": bool, "contained_in": name}"""
-    raise NotImplementedError
+    (undo_last_operation brings it back). -> {"option", "archived": bool, "contained_in": name}
+    Details decided while implementing: "contained in" = the option's last version is in the
+    history of another option (main first, then the others by name); an option with no work of
+    its own (same last version as main) can be archived too. Archiving an archived option, or
+    bringing back one that isn't archived, changes nothing and records nothing. contained_in is
+    None when bringing back an option no other option contains. The op log entry ("archive" /
+    "unarchive") keeps the archived list from before in its snapshot, and undo_last_operation
+    writes it back."""
+    with _open(path, write=True) as p:
+        bmap = p.branches_map()
+        hit = p.find(bmap, name or "")
+        if not hit:
+            raise ProjectError(f"There is no option called '{(name or '').strip()}'.")
+        bname, (ref, tip) = hit
+        others = sorted((n for n in bmap if n != bname),
+                        key=lambda n: (_key(n) != _key(MAIN_BRANCH), _key(n)))
+        from dulwich.graph import find_merge_base
+        inside = next((n for n in others
+                       if bmap[n][1] == tip or tip in find_merge_base(p.repo, [bmap[n][1], tip])),
+                      None)
+        stored = _archived(p)
+        is_archived = any(_key(n) == _key(bname) for n in stored)
+        result = {"option": bname, "archived": bool(archive), "contained_in": inside}
+        if bool(archive) == is_archived:
+            return result
+        if archive:
+            if _key(bname) == _key(MAIN_BRANCH):
+                raise ProjectError("The main option can't be archived.")
+            if ref == p.branch_ref():
+                raise ProjectError(f"You are working in option '{bname}' right now. Switch to "
+                                   "another option first.")
+            if inside is None:
+                raise ProjectError(f"Option '{bname}' has work that isn't in any other option "
+                                   "yet. Merge it first.")
+            new = [*stored, bname]
+        else:
+            new = [n for n in stored if _key(n) != _key(bname)]
+        disk = p.disk()
+        before = p.snapshot(disk)
+        before["archived"] = stored
+        _write_json(p.gd / ARCHIVED_FILE, new)
+        if archive:
+            p.record("archive", f'Archived option "{bname}"', before, disk)
+        else:
+            p.record("unarchive", f'Brought back option "{bname}"', before, disk)
+        return result

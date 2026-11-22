@@ -564,5 +564,58 @@ def render_drawing(drawing: Drawing, size: int = 800) -> bytes:
     object's lines (bbox rectangle when it has none) 1 px in INK on BG, frame = all objects, same
     size/margin rules as render(). A layer colour is used instead of INK when it is dark enough to
     read on white (relative luminance < 0.6); white/light layers draw in INK.
-    Raises CompareError("There's nothing to draw in this drawing.") when nothing has lines or bbox."""
-    raise NotImplementedError
+    Raises CompareError("There's nothing to draw in this drawing.") when nothing has lines or bbox.
+
+    Readings (decided while implementing): an object's colour is its layer's colour (Obj.layer
+    matched to Layer.name; unknown layer or a colour that isn't "#rrggbb" -> INK). Relative
+    luminance is the sRGB one (WCAG: channels linearised, 0.2126 R + 0.7152 G + 0.0722 B). Every
+    object is in the frame (it is the union of all of them), so nothing is clipped; a `size` that
+    isn't a number raises CompareError like render(). Pure: no files, no project."""
+    long_side = _size(size)
+    Image, ImageDraw, _, _ = _pil()
+    objs = list(drawing.objects.values()) if drawing is not None else []
+    f = _union(_extent(o) for o in objs)
+    if f is None:
+        raise CompareError(NOTHING)
+    colours = {la.name: _ink(la.color) for la in (drawing.layers or {}).values()}
+    f = _square(f)
+    fw, fh = f[2] - f[0], f[3] - f[1]
+    if fw >= fh:
+        W, H = long_side, max(_MIN, round(long_side * fh / fw))
+    else:
+        W, H = max(_MIN, round(long_side * fw / fh)), long_side
+    iw, ih = W - 2 * MARGIN, H - 2 * MARGIN
+    s = min((iw - 2 * _PAD) / fw, (ih - 2 * _PAD) / fh)
+    ox = MARGIN + (iw - fw * s) / 2 - f[0] * s
+    oy = MARGIN + (ih - fh * s) / 2 + f[3] * s
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    for o in objs:
+        colour = colours.get(o.layer, INK)
+        for line in _outline(o):
+            p = [(ox + x * s, oy - y * s) for x, y in line]
+            if len(p) == 1:
+                d.point(p, fill=colour)
+            elif p:
+                d.line(p, fill=colour, width=1)
+    return _png(img)
+
+
+def _luminance(rgb) -> float:
+    def lin(c):
+        c /= 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(float(c)) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _ink(color) -> tuple[int, int, int]:
+    """The layer's "#rrggbb" colour when it is dark enough to read on white, otherwise INK."""
+    text = str(color or "").strip().lstrip("#")
+    if len(text) != 6:
+        return INK
+    try:
+        rgb = tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return INK
+    return rgb if _luminance(rgb) < 0.6 else INK

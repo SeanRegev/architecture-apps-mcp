@@ -2,7 +2,8 @@
 
 Run from the repo root:
   uv run --no-project --with ./server python tools/compare_preview/make_examples.py
-Writes small_change.png, whole_drawing.png, pilot_case.png and pixel_diff.png next to this script.
+Writes small_change.png, whole_drawing.png, pilot_case.png, pixel_diff.png and drawing_only.png
+(Phase 6a: the picture saved with a version, render_drawing) next to this script.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import math
 from pathlib import Path
 
 from arch_apps_mcp import compare_picture as cp
-from arch_apps_mcp.drawing_compare import Drawing, Obj
+from arch_apps_mcp.drawing_compare import Drawing, Layer, Obj
 
 HERE = Path(__file__).resolve().parent
 
@@ -96,7 +97,20 @@ def pilot_case() -> tuple[Drawing, Drawing]:
     return old, new
 
 
+def drawing_only() -> bytes:
+    """Phase 6a: the picture saved with a version - only the drawing, no app window. Layers in
+    AutoCAD's usual colours: white walls, yellow text and cyan glass draw in INK (they wouldn't
+    read on white); red doors and a blue stair keep their colour."""
+    d = plan(2)
+    colours = {"A-WALL": "#ffffff", "A-DOOR": "#ff0000", "A-GLAZ": "#00ffff", "A-STAIR": "#0000ff",
+               "A-TEXT": "#ffff00"}
+    d.layers = {n: Layer(n, n, c, True, False) for n, c in colours.items()}
+    return cp.render_drawing(d, 800)
+
+
 def main() -> None:
+    (HERE / "drawing_only.png").write_bytes(drawing_only())
+
     old, new = plan(1), plan(2)
     whole = cp.render(old, new, status(old, new), size=1200, zoom="auto")
     (HERE / "whole_drawing.png").write_bytes(whole)

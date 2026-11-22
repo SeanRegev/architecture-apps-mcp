@@ -19,3 +19,7 @@ place; red dashed = removed, or the old lines; grey = unchanged. Only objects sm
   they differ, only the small text gets a halo) and 3 lines were added (green). Background white.
 - `pixel_diff.png`: the DWG fallback, `pixel_diff(before, after)` on two plain pictures of the
   plan: old | new | changes (new in light grey, differing pixels in red).
+- `drawing_only.png`: Phase 6a, the picture saved with a version (`render_drawing(plan, 800)`):
+  only the drawing, no app window. Layers in AutoCAD's usual colours: white walls, yellow text and
+  cyan glass are drawn in dark ink (they wouldn't read on white); red doors and the blue stair keep
+  their colour.

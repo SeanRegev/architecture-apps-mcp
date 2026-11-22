@@ -527,13 +527,13 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
         except project.ProjectError as e:
             return {"started": started, "saved": None, "apps": apps,
                     "note": f"The project was started, but no version was saved yet: {e}"}
+        copies = _dwg_copies_for(root, saved)  # first: a DWG's picture is drawn from its copy
         out = {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
-        copies = _dwg_copies_for(root, saved)
         return {**out, "dwg_copies": copies} if copies else out
     apps = apps_sync.save_documents(root, files)
     saved = project.commit(path, message, files)
+    copies = _dwg_copies_for(root, saved)  # first: a DWG's picture is drawn from its copy
     out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
-    copies = _dwg_copies_for(root, saved)
     if copies:
         out["dwg_copies"] = copies
     try:

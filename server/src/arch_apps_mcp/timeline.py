@@ -24,7 +24,7 @@ from pathlib import Path
 from dulwich.diff_tree import tree_changes
 from dulwich.objects import Commit, Tag
 
-from . import apps_sync, project, storage_thin, version_pictures
+from . import apps_sync, merge_requests, project, storage_thin, version_pictures
 
 MAX_VERSIONS = 200
 
@@ -140,6 +140,12 @@ def timeline(path: str, limit: int = 60) -> dict:
         Archived options are still returned (the screen hides them unless asked).
       top level "requests": merge_requests.list_requests(path, "all") (newest first, <= 50).
       each version also has "request": id of the merge request whose merged_version it is, or None.
+      Details decided while implementing: ahead/behind are counted against the option called
+        main (by name, any case); without a main option both are 0. merged_into needs more than
+        containment: the option's last version must be in the other option's history but NOT on
+        that option's own first-parent line, i.e. it came in through a combined version (so an
+        option just started from main, with no work of its own, is never "merged"). Main is
+        tried first, then the others by name. The current option can be merged_into too.
     """
     try:
         limit = int(limit)
@@ -256,9 +262,67 @@ def timeline(path: str, limit: int = 60) -> dict:
                 "pictures": _pictures(str(p.root), full) if full in pic_dirs else [],
             })
 
-        options = [{"name": n, "head": project._short(t), "current": i == 0, "lane": i,
-                    "included": t is not None and t in included}
-                   for i, (n, t) in enumerate(tips)]
+        # ---- Phase 6a: git-like options (ahead/behind main, merged into, archived, requests)
+        def ancestors(t: bytes | None) -> set[bytes]:
+            seen: set[bytes] = set()
+            stack = [t] if t is not None else []
+            while stack:
+                cid = stack.pop()
+                if cid in seen or cid not in commits:
+                    continue
+                seen.add(cid)
+                stack.extend(commits[cid].parents)
+            return seen
+
+        def first_line(t: bytes | None) -> set[bytes]:
+            seen: set[bytes] = set()
+            while t is not None and t in commits and t not in seen:
+                seen.add(t)
+                ps = commits[t].parents
+                t = ps[0] if ps else None
+            return seen
+
+        anc = {n: ancestors(t) for n, t in tips}
+        line = {n: first_line(t) for n, t in tips}
+        main = next((n for n, _ in tips if project._key(n) == project._key(project.MAIN_BRANCH)),
+                    None)
+        order_names = sorted((n for n, _ in tips),
+                             key=lambda n: (n != main, project._key(n)))
+        archived = {project._key(n) for n in project._archived(p)}
+        reqs = merge_requests._requests(p)
+        open_from: dict[str, list[str]] = {}
+        merged_by: dict[str, str] = {}
+        for r in reqs:
+            if r.get("state") == "open":
+                open_from.setdefault(project._key(r.get("from", "")), []).append(r["id"])
+            if r.get("state") == "merged" and r.get("_merged_id"):
+                merged_by.setdefault(r["_merged_id"], r["id"])
+        for v in versions:
+            v["request"] = merged_by.get(v["id"])
+
+        def merged_into(n: str, t: bytes | None) -> str | None:
+            if t is None or n == main:
+                return None
+            for m in order_names:
+                if m != n and t in anc[m] and t not in line[m]:
+                    return m
+            return None
+
+        options = []
+        for i, (n, t) in enumerate(tips):
+            is_main = n == main or main is None
+            options.append({
+                "name": n, "head": project._short(t), "current": i == 0, "lane": i,
+                "included": t is not None and t in included,
+                "ahead": 0 if is_main else len(anc[n] - anc[main]),
+                "behind": 0 if is_main else len(anc[main] - anc[n]),
+                "merged_into": merged_into(n, t),
+                "archived": project._key(n) in archived,
+                "requests": sorted(open_from.get(project._key(n), []),
+                                   key=lambda x: int(x[1:])),
+            })
+        requests = [{k: r.get(k) for k in ("id", "title", "from", "into", "state", "created",
+                                           "merged_version")} for r in reqs][:50]
 
         return {
             "project": p.name, "root": str(p.root), "option": current,
@@ -268,4 +332,5 @@ def timeline(path: str, limit: int = 60) -> dict:
             "versions": versions,
             "more": len(order) > len(shown),
             "storage": {"history_bytes": _dir_bytes(str(p.gd)), "versions": len(commits)},
+            "requests": requests,
         }

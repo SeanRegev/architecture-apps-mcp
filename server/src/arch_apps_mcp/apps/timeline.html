@@ -10,13 +10,13 @@
 :root{
   --f-bg:#fbfbfa;--f-bg2:#f2f4f3;--f-bg3:#e7eaea;--f-ink:#1b252a;--f-ink2:#56626a;--f-ink3:#879297;
   --f-line:#d3d9db;--f-line2:#e5e9ea;--f-ok:#2b6a49;--f-ring:#2d5cad;--f-danger:#a1372b;
-  --l0:#26333a;--l1:#3962a9;--l2:#8f6a24;--l3:#4a7a66;--paper:#fff;
+  --l0:#26333a;--l1:#3962a9;--l2:#8f6a24;--l3:#4a7a66;--l4:#8a4a8c;--l5:#b0453a;--paper:#fff;
   --add:#16a34a;--chg:#ea580c;--del:#dc2626;--same:#a3a3a3;
 }
 :root[data-theme=dark]{
   --f-bg:#151a1c;--f-bg2:#1b2124;--f-bg3:#242b2f;--f-ink:#e2e7e8;--f-ink2:#a0aaae;--f-ink3:#6f7a7f;
   --f-line:#353d41;--f-line2:#293033;--f-ok:#6dbf8f;--f-ring:#7ea4ea;--f-danger:#e08a7c;
-  --l0:#c5cfd2;--l1:#7fa4ea;--l2:#d4ae62;--l3:#86c1a7;--paper:#f4f5f3;
+  --l0:#c5cfd2;--l1:#7fa4ea;--l2:#d4ae62;--l3:#86c1a7;--l4:#c99bd0;--l5:#ee8f84;--paper:#f4f5f3;
   --add:#3fbf6e;--chg:#f08a4b;--del:#f0625a;--same:#8a9094;
 }
 :root{
@@ -145,7 +145,8 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .btn:hover{border-color:var(--ink2)}
 .btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn.primary:hover{opacity:.88}
-.btn[disabled]{opacity:.55;cursor:default}
+.btn[disabled],.tbtn[disabled]{opacity:.55;cursor:default}
+.back.show{display:inline!important}
 .notice{margin:10px 0 0;font-size:var(--fxs);color:var(--ink2);min-height:0}
 .notice:empty{display:none}
 .notice.err{color:var(--danger)}
@@ -202,6 +203,57 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .leg svg{flex:none}
 .sec .acts{margin:10px 0 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* options: ahead/behind chips, merged/archived badges; merge requests; compare two */
+.chips{display:flex;flex-wrap:wrap;gap:3px 6px;flex:1 1 100%;margin:-3px 0 7px;padding-inline-start:32px;font-size:var(--fxs)}
+.chip{border:var(--hair) solid var(--line);border-radius:9px;padding:0 7px;line-height:1.6;color:var(--ink2);white-space:nowrap}
+.chip[data-chip=merged]{color:var(--ok);border-color:currentColor}.chip[data-chip=archived]{border-style:dashed;color:var(--ink3)}
+.hint li>.tbtn+.tbtn{margin-inline-start:6px}
+.rq{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}
+.rq .st,.dmeta .st{font-size:11px;border-radius:9px;padding:0 7px;line-height:1.6;border:var(--hair) solid var(--line);color:var(--ink2);white-space:nowrap}
+.st[data-state=open]{color:var(--ring);border-color:currentColor}.st[data-state=merged]{color:var(--ok);border-color:currentColor}
+.hint li.quiet .lnk{color:var(--ink2)}
+.mreq{color:var(--ink2);border:var(--hair) solid var(--line);border-radius:9px;padding:0 7px;line-height:1.6;white-space:nowrap}
+.ck{list-style:none;margin:0;padding:0}
+.ck li{display:flex;gap:8px;padding:4px 0;border-bottom:var(--hair) solid var(--line2);font-size:var(--fxs);align-items:baseline}
+.ck li[data-ok=false]{color:var(--ink)}.ck li[data-ok=true]{color:var(--ink2)}
+.ck .ic{flex:none;width:1.3em;text-align:center}
+.cfl{list-style:none;margin:0;padding:0}
+.cfl>li{padding:8px 0 10px;border-bottom:var(--hair) solid var(--line2)}
+.cfl p{margin:0 0 6px;overflow-wrap:anywhere}
+.cfl .f{color:var(--ink3);font-size:var(--fxs)}
+.chs{display:flex;flex-wrap:wrap;gap:6px}
+.chs .tbtn[aria-pressed=true]{border-color:var(--ink);color:var(--ink);background:var(--bg2);font-weight:var(--w5)}
+.chs .tbtn[aria-pressed=true]::before{content:"✓ "}
+.okd{color:var(--ok);font-size:var(--fxs);font-weight:var(--w5)}
+.confirm{margin:12px 0 0;padding:10px 12px;border:var(--hair) solid var(--ink2);border-radius:var(--r);background:var(--bg2)}
+.confirm p{margin:0 0 8px;font-weight:var(--w5)}
+.confirm .acts{margin:0}
+.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 16px}
+.sides h4{margin:6px 0 2px;font-size:var(--fxs);font-weight:var(--w6);color:var(--ink2)}
+.vl{list-style:none;margin:0;padding:0}
+.vl button{display:flex;gap:8px;width:100%;text-align:start;border:0;border-bottom:var(--hair) solid var(--line2);background:none;padding:4px 0;cursor:pointer;font-size:var(--fxs)}
+.vl button:hover .lnk{text-decoration:underline}
+.vl .lnk{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vl .id{color:var(--ink3)}
+.card[data-pick]{box-shadow:inset 0 0 0 2px var(--ring)}
+.pk{display:inline-block;min-width:1.5em;text-align:center;background:var(--ring);color:var(--bg);border-radius:9px;font-size:11px;font-weight:var(--w6);padding:0 5px;line-height:1.6}
+.pair{margin:0 0 6px;padding:0;list-style:none;font-size:var(--fxs)}
+.pair li{display:flex;gap:8px;padding:3px 0;align-items:baseline}
+.pair b{flex:none;min-width:52px;font-weight:var(--w6)}
+.pair span{overflow-wrap:anywhere;min-width:0}
+.ba{position:relative;aspect-ratio:3/2;border:var(--hair) solid var(--line);background:var(--paper);overflow:hidden;margin:10px 0 0;--p:50%}
+.ba>div{position:absolute;inset:0}.ba img{width:100%;height:100%;object-fit:contain;display:block}
+.ba .a{clip-path:inset(0 0 0 var(--p))}
+.ba i{position:absolute;top:0;bottom:0;left:var(--p);width:2px;margin-left:-1px;background:var(--ring)}
+.ba em{position:absolute;top:6px;font-style:normal;font-size:11px;padding:0 6px;background:var(--bg);color:var(--ink2);border:var(--hair) solid var(--line)}
+.ba em.l{left:6px}.ba em.r{right:6px}
+.bar input[type=range],.sec input[type=range]{width:100%;margin:6px 0 0;accent-color:var(--ring)}
+.banner{margin:8px 12px 0}
+@media (max-width:759px){
+  .app[data-view=list] .detail{display:block;border-top:var(--hair) solid var(--line)}
+  html.fixed .main{grid-template-rows:minmax(0,1fr) auto}
+  html.fixed .app[data-view=list] .detail{max-height:40vh}
+}
 @media (prefers-reduced-motion:no-preference){.thumb img,.big img,.dpic img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
 </style>
 </head>
@@ -270,7 +322,29 @@ const W = {
     combine: "Combine into the current option",
     combineOptMsg: (o, c, p) => `Combine option "${o}" into the current option "${c}" of ${p}.`,
     combineVerMsg: (s, m, p) => `From version ${s} ("${m}"), take only its changes into the current option of ${p}.`,
-    units: { mm: "mm", cm: "cm", m: "m", km: "km", in: "in", ft: "ft" }, notes: {},
+    pairT: "Compare two versions", pairStop: "Stop comparing", pairLead: n => `Pick two versions in the timeline, on any options (${n} of 2 picked).`,
+    before: "Before", after: "After", slider: "Slide between before and after", noPair: "One of these versions has no picture saved with it.",
+    showArch: n => `Show archived (${n})`, hideArch: "Hide archived", ahead: n => `${n} not in main`, behind: n => `${n} behind main`,
+    mergedInto: o => `Merged into ${o}`, archived: "Archived",
+    reqsT: "Merge requests", noReqs: "No open merge requests.", openReq: o => `Open merge request into ${o}`, reqN: id => `Merge request ${id}`,
+    st: { open: "Open", merged: "Merged", closed: "Closed" }, by2: (a, d) => `${a}, ${d}`,
+    checksT: "Checks", ckOk: "Done", ckNo: "Needed",
+    ck: { on_target: ["You're on the option to merge into.", i => `Switch to option "${i}" to merge.`],
+      conflicts: ["Everything both options changed is decided.", () => "Decide what to keep where both options changed the same thing."],
+      overlaps: ["Every overlap is checked.", () => "Check the places where new work from both options overlaps."],
+      open_documents: ["No open drawing has unsaved changes.", () => "A drawing of the project is open with unsaved changes: save it first."] },
+    merge: "Merge", confirmMerge: (f, i) => `Merge "${f}" into "${i}"? You can undo it.`, yesMerge: "Yes, merge", cancel: "Cancel",
+    working: "Working…", mergedOk: (s, i) => `Merged: version ${s} is now on ${i}. To undo it, ask in the chat.`,
+    closeReq: "Close request", reopenReq: "Reopen request", mergedAs: s => `Merged as version ${s}`,
+    decideT: "To decide", decideLead: "Both options changed these. Choose what to keep.",
+    keepOurs: o => `Keep ${o}'s`, takeTheirs: o => `Take ${o}'s`, keepBoth: "Keep both",
+    overlapsT: "Overlaps in the plan", overlapsLead: "New work from both options sits on top of each other here. Look at each one.",
+    checked: "I checked it", wasChecked: "Checked", ovText: null,
+    comesT: "What comes in", comesIn: "Comes in", combinedObj: "Combined", nothingComes: "No files come in.",
+    picsT: "Plan pictures", picsLead: (f, i) => `How "${f}" differs from "${i}".`,
+    versT: "Versions", sideOnly: (a, b) => `In ${a}, not in ${b}`, noVers: "None.",
+    reqFail: "The merge request couldn't be loaded.", toolErr: "The last request didn't work:",
+
   },
   he: {
     loading: "טוען את ציר הזמן…", standalone: "המסך הזה נפתח בתוך הצ'אט, ליד כלי ציר הזמן של הפרויקט.",
@@ -321,6 +395,29 @@ const W = {
     combine: "שילוב בחלופה הנוכחית",
     combineOptMsg: (o, c, p) => `שלב את החלופה "${o}" בחלופה הנוכחית "${c}" של ${p}.`,
     combineVerMsg: (s, m, p) => `מגרסה ${s} ("${m}") קח רק את השינויים שלה לחלופה הנוכחית של ${p}.`,
+    pairT: "השוואה בין שתי גרסאות", pairStop: "סיום ההשוואה", pairLead: n => `בחרו שתי גרסאות בציר הזמן, מכל חלופה (נבחרו ${n} מתוך 2).`,
+    before: "לפני", after: "אחרי", slider: "הזזה בין לפני לאחרי", noPair: "לאחת הגרסאות האלה לא נשמרה תמונה.",
+    showArch: n => `הצגת חלופות בארכיון (${n})`, hideArch: "הסתרת הארכיון", ahead: n => `${n} שלא בראשי`, behind: n => `${n} מאחורי ראשי`,
+    mergedInto: o => `מוזגה ל${heMi(o)}`, archived: "בארכיון",
+    reqsT: "בקשות מיזוג", noReqs: "אין בקשות מיזוג פתוחות.", openReq: o => `פתיחת בקשת מיזוג ל${heMi(o)}`, reqN: id => `בקשת מיזוג ${id}`,
+    st: { open: "פתוחה", merged: "מוזגה", closed: "סגורה" }, by2: (a, d) => `${a}, ${d}`,
+    checksT: "בדיקות", ckOk: "בוצע", ckNo: "נדרש",
+    ck: { on_target: ["החלופה הנוכחית היא זו שאליה ממזגים.", i => `יש לעבור לחלופה "${i}" כדי למזג.`],
+      conflicts: ["הוחלט על כל מה ששתי החלופות שינו.", () => "יש להחליט מה לשמור במקומות ששתי החלופות שינו."],
+      overlaps: ["כל החפיפות נבדקו.", () => "יש לבדוק את המקומות שבהם עבודה חדשה משתי החלופות חופפת."],
+      open_documents: ["אין שרטוט פתוח עם שינויים שלא נשמרו.", () => "שרטוט של הפרויקט פתוח עם שינויים שלא נשמרו: יש לשמור אותו קודם."] },
+    merge: "מיזוג", confirmMerge: (f, i) => `למזג את "${f}" לתוך "${i}"? אפשר לבטל אחר כך.`, yesMerge: "כן, למזג", cancel: "ביטול",
+    working: "עובד…", mergedOk: (s, i) => `מוזג: גרסה ${s} נמצאת עכשיו ב${heMi(i)}. כדי לבטל, אפשר לבקש בצ'אט.`,
+    closeReq: "סגירת הבקשה", reopenReq: "פתיחה מחדש", mergedAs: s => `מוזגה כגרסה ${s}`,
+    decideT: "להחלטה", decideLead: "שתי החלופות שינו את אלה. בחרו מה לשמור.",
+    keepOurs: o => `להשאיר של ${o}`, takeTheirs: o => `לקחת של ${o}`, keepBoth: "לשמור את שניהם",
+    overlapsT: "חפיפות בתוכנית", overlapsLead: "כאן עבודה חדשה משתי החלופות יושבת זו על זו. כדאי להסתכל על כל אחת.",
+    checked: "בדקתי", wasChecked: "נבדק",
+    ovText: (o, f) => `${o.ours.type || ""} בשכבה ${o.ours.layer || ""} (בחלופה הזו) חופף ל-${o.theirs.type || ""} בשכבה ${o.theirs.layer || ""} (בחלופה "${f}").`,
+    comesT: "מה נכנס", comesIn: "נכנס", combinedObj: "משולב", nothingComes: "לא נכנסים קבצים.",
+    picsT: "תמונות התוכנית", picsLead: (f, i) => `במה "${f}" שונה מ"${i}".`,
+    versT: "גרסאות", sideOnly: (a, b) => `ב${heMi(a)}, לא ב${heMi(b)}`, noVers: "אין.",
+    reqFail: "לא ניתן לטעון את בקשת המיזוג.", toolErr: "הבקשה האחרונה לא הצליחה:",
     units: { mm: "מ\"מ", cm: "ס\"מ", m: "מ'", km: "ק\"מ", in: "אינץ'", ft: "רגל" },
     notes: { DWG: "אי אפשר לקרוא שרטוטי DWG בלי AutoCAD, ולכן מושווה רק הקובץ. התמונות שנשמרו עם הגרסאות מראות את ההבדל.",
       "This DWG version": "גרסת ה-DWG הזו נשמרה כשהשרטוט לא היה פתוח ב-AutoCAD, ולכן מושווה רק הקובץ. גרסאות שנשמרות כשהוא פתוח ב-AutoCAD מושוות אובייקט-אובייקט.",
@@ -425,7 +522,8 @@ function reportSize() {
 }
 
 /* ------------------------------------------------------------- data */
-const S = { data: null, byShort: new Map(), sel: null, showAuto: true, pic: {}, cmp: {}, dc: {}, notice: {}, loadingOlder: false };
+const S = { data: null, byShort: new Map(), sel: null, showAuto: true, pic: {}, cmp: {}, dc: {}, notice: {}, loadingOlder: false,
+  hidden: new Set(), showArch: false, pairMode: false, picks: [], panel: null, req: null, reqBusy: false, reqErr: "", confirm: false, banner: "" };
 let toolArgs = {}, path = "";
 const projectPath = () => (S.data && S.data.root) || path; /* tools get the project root (any path inside works) */
 function textOf(r) { return (r && r.content || []).filter(c => c && c.type === "text").map(c => c.text).join("\n"); }
@@ -438,12 +536,32 @@ function pickObject(r, test) {
   return null;
 }
 const isTimeline = o => o && typeof o === "object" && Array.isArray(o.versions);
+const isReq = o => !!o && typeof o === "object" && typeof o.id === "string" && "from" in o && "into" in o && typeof o.state === "string";
+const dig = (x, ...ks) => ks.reduce((a, k) => a && typeof a === "object" ? a[k] : undefined, x);
+/* the screen is also shown with the results of project_save, project_versions and project_combine:
+   then it loads the timeline itself and selects the version (or merge request) the result is about */
 function onResult(r) {
-  if (r.isError) { bootMessage(L.failed + " " + (textOf(r) || "")); return; }
-  const d = pickObject(r, isTimeline);
-  if (!d) { bootMessage(L.failed); return; }
-  setData(d);
+  const d = !r.isError && pickObject(r, isTimeline);
+  if (d) { setData(d); return; }
+  const o = r.isError ? null : pickObject(r, x => !!x && typeof x === "object") || {};
+  const req = isReq(o) ? o : null, mreq = isReq(o && o.request) ? o.request : null;
+  const short = [dig(o, "saved", "short"), dig(o, "commit", "short"), dig(o, "result", "commit", "short"),
+    mreq && mreq.merged_version, typeof (o || {}).short === "string" && o.short].find(x => typeof x === "string" && x);
+  autoOpen({ req, short, err: r.isError ? textOf(r) || L.failed : "" });
 }
+async function fetchTimeline(limit) {
+  const r = await request("tools/call", { name: "project_timeline", arguments: limit ? { path: projectPath(), limit } : { path: projectPath() } }, 60000);
+  return !r.isError && pickObject(r, isTimeline) || null;
+}
+async function autoOpen(w) {
+  let nd = null;
+  if (projectPath()) try { nd = await fetchTimeline(); } catch (e) { /* shown below */ }
+  if (!nd) { if (!S.data) bootMessage(L.failed + (w.err ? " " + w.err : "")); return; }
+  S.banner = w.err; setData(nd);
+  if (w.req) showReq(w.req);
+  else if (w.short) { const v = findVersion(w.short); if (v) select(v.short); }
+}
+const findVersion = s => S.byShort.get(s) || S.data.versions.find(v => v.id.startsWith(s) || s.startsWith(v.short));
 function setData(d) {
   S.data = d;
   if (!path) path = d.root || "";
@@ -499,19 +617,35 @@ function bytes(n) {
 const DASH = ["", "5 3", "9 3 2 3", "2 3"];
 const optOf = l => S.data && (S.data.options || []).find(o => o.lane === l);
 const orphan = l => !!S.data && !optOf(l); /* versions only an approval still reaches: their option was deleted */
-const laneColor = l => orphan(l) ? "var(--ink3)" : `var(--l${l % 4})`;
-const laneDash = l => orphan(l) ? "1.5 3" : DASH[l % 4];
+/* one column per option, like a git network graph: main first (left in English, right in Hebrew),
+   then the other options by lane, then lanes of deleted options; archived options are hidden
+   (with their own versions) until "Show archived" */
+let COLS = new Map();
+const colOf = l => COLS.has(l) ? COLS.get(l) : l;
+const mainOpt = () => { const os = (S.data && S.data.options) || []; return os.find(o => o.name.toLowerCase() === "main") || os.find(o => o.current) || os[0]; };
+const hiddenOpt = o => !!o.archived && !o.current && !S.showArch;
+function layoutCols(d) {
+  const hl = new Set((d.options || []).filter(hiddenOpt).map(o => o.lane));
+  const hid = new Set(d.versions.filter(v => hl.has(v.lane)).map(v => v.short));
+  for (let more = true; more;) { more = false; for (const v of d.versions) if (!hid.has(v.short)) for (const p of v.parents || []) if (hid.delete(p)) more = true; }
+  S.hidden = hid;
+  const m = mainOpt(), lanes = new Set((d.options || []).filter(o => !hiddenOpt(o)).map(o => o.lane));
+  d.versions.forEach(v => { if (!hid.has(v.short)) lanes.add(v.lane); });
+  COLS = new Map([...lanes].sort((a, b) => (m && b === m.lane) - (m && a === m.lane) || a - b).map((l, i) => [l, i]));
+}
+const laneColor = l => orphan(l) ? "var(--ink3)" : `var(--l${colOf(l) % 6})`;
+const laneDash = l => orphan(l) ? "1.5 3" : DASH[colOf(l) % 4];
 const laneName = l => { const o = optOf(l); return o ? o.name : L.deletedOne; };
 function laneSample(l) {
   return `<svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="${laneColor(l)}" stroke-width="1.6" stroke-dasharray="${laneDash(l)}"/><circle cx="11" cy="4" r="3" fill="${laneColor(l)}"/></svg>`;
 }
 
 /* ------------------------------------------------------------- render */
-function visibleVersions() { return S.data.versions.filter(v => S.showAuto || !v.automatic || v.short === S.sel); }
+function visibleVersions() { return S.data.versions.filter(v => !S.hidden.has(v.short) && (S.showAuto || !v.automatic || v.short === S.sel)); }
 function render() {
   const d = S.data, app = $("app");
-  const lanes = Math.max(1, ...(d.options || []).map(o => o.lane + 1), ...d.versions.map(v => Math.max(v.lane, (combinedFrom(v) || {}).lane || 0) + 1));
-  document.documentElement.style.setProperty("--gw", (14 + lanes * 16) + "px");
+  layoutCols(d);
+  document.documentElement.style.setProperty("--gw", (14 + Math.max(1, COLS.size) * 16) + "px");
   renderHeader(d);
   const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
   app.classList.toggle("nopics", !anyPics);
@@ -537,12 +671,14 @@ function renderHeader(d) {
   const full = ctx.displayMode === "fullscreen";
   const canFull = modes.includes("fullscreen") && modes.includes("inline");
   bar.innerHTML =
-    `<ul class="legend" aria-label="${esc(L.optionsT)}">` + (d.options || []).slice().sort((a, b) => a.lane - b.lane).map(o =>
+    `<ul class="legend" aria-label="${esc(L.optionsT)}">` + sortedOpts(d).map(o =>
       `<li><button class="lg" data-head="${esc(o.head || "")}" ${o.head ? "" : "disabled"}>${laneSample(o.lane)}<b dir="auto">${esc(o.name)}</b>${o.current ? `<span class="cur">${esc(L.current)}</span>` : ""}</button></li>`).join("") + orphanLanes(d).map(l => `<li><span class="lg quiet">${laneSample(l)}<b>${esc(L.deletedOpts)}</b></span></li>`).join("") + `</ul>` +
     `<div class="tools">` +
+    (d.versions.length > 1 ? `<button class="tbtn" id="pairT" data-action="compare-two" aria-pressed="${S.pairMode}">${esc(L.pairT)}</button>` : "") +
     (autos ? `<button class="tbtn" id="autoT" aria-pressed="${S.showAuto}">${esc(L.autoToggle(autos))}</button>` : "") +
     (canFull ? `<button class="tbtn" id="fullT">${esc(full ? L.exitFull : L.fullscreen)}</button>` : "") + `</div>`;
 }
+const sortedOpts = d => (d.options || []).filter(o => !hiddenOpt(o)).sort((a, b) => colOf(a.lane) - colOf(b.lane));
 function orphanLanes(d) { return [...new Set(d.versions.map(v => v.lane))].filter(l => !(d.options || []).some(o => o.lane === l)).sort((a, b) => a - b); }
 function countsText(v) { return L.counts((v.added || []).length, (v.changed || []).length, (v.deleted || []).length); }
 function stampHTML(name) {
@@ -554,6 +690,7 @@ function tagsHTML(v) {
   for (const o of v.heads || []) { const op = (S.data.options || []).find(x => x.name === o); h += `<span class="head" style="--lc:${laneColor(op ? op.lane : v.lane)}" dir="auto">${esc(L.latestOn(o))}</span>`; }
   const cf = combinedFrom(v);
   if (cf) h += `<span class="comb" data-combined="${esc(cf.option || "")}" style="--lc:${laneColor(cf.lane)}">${JOIN_ICON}<span dir="auto">${esc(cf.option ? L.combinedFrom(cf.option) : cf.unknown ? L.combined : L.combinedGone)}</span></span>`;
+  if (v.request) h += `<span class="mreq" data-request="${esc(v.request)}">${esc(L.reqN(v.request))}</span>`;
   if (v.thinned) h += `<span class="thin">${esc(L.thinnedShort)}</span>`;
   return h;
 }
@@ -585,23 +722,25 @@ function renderList(d) {
   }
   const vis = visibleVersions();
   const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
-  let h = (anyPics ? "" : `<p class="note" id="note">${esc(L.noPics)}</p>`) + `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
+  let h = (S.banner ? `<p class="notice err banner" role="alert">${esc(L.toolErr)} <span dir="auto">${esc(S.banner)}</span></p>` : "") +
+    (anyPics ? "" : `<p class="note" id="note">${esc(L.noPics)}</p>`) + `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
   for (const v of vis) {
     const dt = new Date(v.date), dk = isNaN(dt) ? "" : dayKey(dt);
     if (dk && dk !== lastDay) { h += `<li class="day" aria-hidden="true"><span class="num">${esc(dayLabel(dt))}</span></li>`; lastDay = dk; }
-    const cur = v.short === S.sel;
+    const cur = !S.pairMode && v.short === S.sel, pk = S.pairMode ? S.picks.indexOf(v.short) + 1 : 0;
+    const pa = pk ? ` data-pick="${pk}" aria-pressed="true"` : S.pairMode ? ` aria-pressed="false"` : "", pb = pk ? `<span class="pk num">${pk}</span>` : "";
     const label = `${v.automatic ? L.auto : v.message}`;
     if (v.automatic) {
-      h += `<li class="row auto" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}" aria-label="${esc(label + ", " + exact(dt))}">` +
-        `<span class="qline"><span class="msg" dir="auto">${esc(L.auto)}</span><span class="meta">${timeHTML(v.date)}<span class="id num">${esc(v.short)}</span></span></span></button></li>`;
+      h += `<li class="row auto" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}"${pa} aria-label="${esc(label + ", " + exact(dt))}">` +
+        `<span class="qline">${pb}<span class="msg" dir="auto">${esc(L.auto)}</span><span class="meta">${timeHTML(v.date)}<span class="id num">${esc(v.short)}</span></span></span></button></li>`;
       continue;
     }
     const pic = (v.pictures || [])[0];
     const thumb = pic ? `<span class="thumb wait" data-s="${esc(v.short)}" data-f="${esc(pic.file)}"></span>`
       : `<span class="thumb none"><span>${esc(v.thinned ? L.thinnedShort : L.noPic)}</span></span>`;
-    h += `<li class="row" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}">${thumb}<span class="tx">` +
+    h += `<li class="row" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}"${pa}>${thumb}<span class="tx">` +
       `<span class="msg" dir="auto">${esc(v.message)}</span>` +
-      `<span class="meta">${timeHTML(v.date)}<span dir="auto">${esc(v.author || "")}</span><span class="id num">${esc(v.short)}</span></span>` +
+      `<span class="meta">${pb}${timeHTML(v.date)}<span dir="auto">${esc(v.author || "")}</span><span class="id num">${esc(v.short)}</span></span>` +
       `<span class="tags"><span class="counts num">${esc(countsText(v))}</span>${tagsHTML(v)}</span></span></button></li>`;
   }
   if (d.more) h += `<li class="row"><button class="btn more" id="older" ${S.loadingOlder ? "disabled" : ""}>${esc(S.loadingOlder ? L.loadingOlder : L.loadOlder)}</button></li><li class="row"><p class="notice" id="olderNotice" style="grid-column:2;margin:0 8px">${esc(S.notice.older || "")}</p></li>`;
@@ -620,7 +759,7 @@ function drawGraph() {
   const W0 = rowsEl.clientWidth, H = rowsEl.scrollHeight;
   svg.setAttribute("width", W0); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W0} ${H}`);
   const pad = 12 + 8, LW = 16;
-  const gx = l => rtl ? W0 - (pad + l * LW) : pad + l * LW;
+  const gx = l => rtl ? W0 - (pad + colOf(l) * LW) : pad + colOf(l) * LW;
   const pos = new Map();
   rowsEl.querySelectorAll("li.row[data-s]").forEach(r => pos.set(r.dataset.s, dotY(r)));
   const resolve = s => { // a hidden automatic parent: follow its first parent
@@ -638,6 +777,11 @@ function drawGraph() {
       /* a combined version's second (third...) parent: a line in the other option's colour rises
          along that option's lane and joins into this dot */
       const join = k > 0, cf = join && combinedFrom(v);
+      if (join && S.hidden.has(p0)) { /* from an archived option that is hidden: a short faint stub */
+        const sx = x + (rtl ? -LW : LW) * .9, c = laneColor(cf && !cf.unknown ? cf.lane : v.lane);
+        lines += `<path d="M${sx} ${y + 22}C${sx} ${y + 8} ${x} ${y + 11} ${x} ${y}" stroke="${c}" stroke-width="1.5" fill="none" opacity=".45" data-join="${esc(s)}"/>`;
+        return;
+      }
       const pv = r.missing ? null : S.byShort.get(r.s);
       const ol = pv ? pv.lane : join && cf && !cf.unknown ? cf.lane : v.lane;
       const sl = join ? ol : v.lane;
@@ -655,13 +799,15 @@ function drawGraph() {
     });
   }
   for (const [s, y] of pos) {
-    const v = S.byShort.get(s), x = gx(v.lane), c = laneColor(v.lane);
-    if (s === S.sel) dots += `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="var(--ring)" stroke-width="1.5"/>`;
+    const v = S.byShort.get(s), x = gx(v.lane), c = laneColor(v.lane), at = `data-v="${esc(s)}" data-col="${colOf(v.lane)}"`;
+    if (S.pairMode ? S.picks.includes(s) : s === S.sel) dots += `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="var(--ring)" stroke-width="1.5"/>`;
     if ((v.approvals || []).length) dots += `<circle cx="${x}" cy="${y}" r="6.5" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.5"/>`;
     if ((v.heads || []).length) dots += `<rect x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" fill="var(--bg)" stroke="${c}" stroke-width="1.5"/>`;
-    if (v.automatic) dots += `<circle cx="${x}" cy="${y}" r="2.8" fill="var(--bg)" stroke="${c}" stroke-width="1.2"/>`;
-    else if (v.thinned) dots += `<circle cx="${x}" cy="${y}" r="3.6" fill="var(--bg)" stroke="${c}" stroke-width="1.4" stroke-dasharray="1.6 1.4"/>`;
-    else dots += `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" stroke="var(--bg)" stroke-width="1.5"/>`;
+    if (v.automatic) dots += `<circle ${at} cx="${x}" cy="${y}" r="2.8" fill="var(--bg)" stroke="${c}" stroke-width="1.2"/>`;
+    else if ((v.parents || []).length > 1) /* a merge: a ring with a dot, so it reads apart from plain versions */
+      dots += `<circle ${at} data-merge="${esc(s)}" cx="${x}" cy="${y}" r="5.6" fill="var(--bg)" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="2.2" fill="${c}"/>`;
+    else if (v.thinned) dots += `<circle ${at} cx="${x}" cy="${y}" r="3.6" fill="var(--bg)" stroke="${c}" stroke-width="1.4" stroke-dasharray="1.6 1.4"/>`;
+    else dots += `<circle ${at} cx="${x}" cy="${y}" r="3.6" fill="${c}" stroke="var(--bg)" stroke-width="1.5"/>`;
   }
   svg.innerHTML = lines + dots;
 }
@@ -813,7 +959,9 @@ function observeCmpPics() {
 }
 function renderDetail() {
   const el = $("detail"), d = S.data, v = S.sel && S.byShort.get(S.sel);
-  $("app").dataset.view = v ? "detail" : "list";
+  $("app").dataset.view = v || S.pairMode || S.panel ? "detail" : "list";
+  if (S.pairMode) { el.innerHTML = pairHTML(); afterPair(); return; }
+  if (S.panel === "req" && S.req) { el.innerHTML = reqHTML(S.req); observeCmpPics(); return; }
   if (!v) { el.innerHTML = d.versions.length ? hintHTML(d) : ""; return; }
   const dt = new Date(v.date);
   const pics = v.pictures || [];
@@ -838,7 +986,8 @@ function renderDetail() {
   h += `<div class="acts"><button class="btn" id="cmp" data-action="compare">${esc(S.cmp[v.short] === "busy" ? L.comparing : L.compare)}</button>` +
     (v.thinned ? "" : `<button class="btn primary" id="goback" data-action="go-back">${esc(L.goBack)}</button>`) +
     (combinable ? `<button class="btn" id="combine" data-action="combine">${esc(L.combine)}</button>` : "") +
-    `<button class="btn" id="ask" data-action="ask">${esc(L.askChat)}</button></div>`;
+    `<button class="btn" id="ask" data-action="ask">${esc(L.askChat)}</button>` +
+    (v.request ? `<button class="btn" data-req="${esc(v.request)}">${esc(L.reqN(v.request))}</button>` : "") + `</div>`;
   const n = S.notice[v.short];
   h += `<div class="notice ${n && n.err ? "err" : ""}" id="dnotice">${n ? n.html : ""}</div>`;
   if (v.thinned) h += `<p class="thinnote">${esc(L.thinNote)}</p>`;
@@ -876,26 +1025,186 @@ function showBig(short, file) {
   }, () => { if ($("big")) { $("big").className = "big none"; $("big").innerHTML = `<span>${esc(L.picFail)}</span>`; } });
 }
 function hintHTML(d) {
-  const ap = d.approvals || [];
+  const ap = d.approvals || [], reqs = Array.isArray(d.requests) ? d.requests : null, cur = currentOption();
+  const arch = (d.options || []).filter(o => o.archived && !o.current).length;
+  const lane = l => `<span class="num">${esc(l)}</span>`;
   return `<div class="hint"><h3>${esc(L.hintT)}</h3><p>${esc(L.hintP)}</p>` +
+    (reqs ? `<div class="sec" id="reqs"><h3>${esc(L.reqsT)}</h3>` + (reqs.some(r => r.state === "open") ? "" : `<p class="lead">${esc(L.noReqs)}</p>`) +
+      (reqs.length ? `<ul>` + reqs.slice().sort((a, b) => (b.state === "open") - (a.state === "open")).slice(0, 8).map(r =>
+        `<li class="${r.state === "open" ? "" : "quiet"}"><button data-req="${esc(r.id)}" class="rq">${lane(r.id)}<span class="lnk" dir="auto">${esc(r.title || "")}</span>` +
+        `<span class="st" data-state="${esc(r.state)}">${esc(L.st[r.state] || r.state)}</span><span class="small">${fromInto(r.from, r.into)}</span></button></li>`).join("") + `</ul>` : "") +
+      `<div class="notice ${S.reqErr && !S.req ? "err" : ""}" id="qnotice">${S.reqErr && !S.req ? esc(S.reqErr) : ""}</div></div>` : "") +
+    `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + sortedOpts(d).map(o => {
+      const v = o.head && S.byShort.get(o.head), isMain = o === mainOpt();
+      const open = (o.requests || []).filter(id => !reqs || reqs.some(r => r.id === id && r.state === "open"));
+      const can = canCombine() && !o.current && o.head && !optionIncluded(o);
+      const act = open.length ? `<button class="tbtn" data-req="${esc(open[0])}">${esc(L.reqN(open[0]))}</button>`
+        : can && reqs ? `<button class="tbtn" data-action="open-request" data-option="${esc(o.name)}" ${S.reqBusy ? "disabled" : ""}>${esc(L.openReq(cur.name))}</button>`
+        : can ? `<button class="tbtn" data-action="combine" data-option="${esc(o.name)}">${esc(L.combine)}</button>` : "";
+      const chips = [!isMain && o.ahead > 0 && ["ahead", L.ahead(num(o.ahead))], !isMain && o.behind > 0 && ["behind", L.behind(num(o.behind))],
+        o.merged_into && ["merged", L.mergedInto(o.merged_into)], o.archived && ["archived", L.archived]].filter(Boolean)
+        .map(([k, t]) => `<span class="chip num" data-chip="${k}" dir="auto">${esc(t)}</span>`).join("");
+      return `<li data-opt="${esc(o.name)}"><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button>${act}` +
+        (chips ? `<span class="chips">${chips}</span>` : "") + `</li>`;
+    }).join("") + `</ul>` + (arch ? `<button class="tbtn" id="archT" aria-pressed="${S.showArch}">${esc(S.showArch ? L.hideArch : L.showArch(arch))}</button>` : "") +
+    `<div class="notice ${S.notice.hint && S.notice.hint.err ? "err" : ""}" id="hnotice">${S.notice.hint ? S.notice.hint.html : ""}</div></div>` +
     `<div class="sec"><h3>${esc(L.approvalsT)}</h3>` + (ap.length ? `<ul>` + ap.map(a => {
       const v = S.byShort.get(a.version);
       return `<li><button data-go="${esc(a.version)}" ${v ? "" : "disabled"}>${stampHTML(a.name)}<span class="lnk" dir="auto">${esc(a.message || (v ? v.message : ""))}</span><span class="small num">${v ? timeHTML(v.date) : esc(a.version)}</span></button></li>`;
-    }).join("") + `</ul>` : `<p class="lead">${esc(L.noApprovals)}</p>`) + `</div>` +
-    `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + (d.options || []).slice().sort((a, b) => a.lane - b.lane).map(o => {
-      const v = o.head && S.byShort.get(o.head);
-      const comb = canCombine() && !o.current && o.head && !optionIncluded(o)
-        ? `<button class="tbtn" data-action="combine" data-option="${esc(o.name)}">${esc(L.combine)}</button>` : "";
-      return `<li><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button>${comb}</li>`;
-    }).join("") + `</ul><div class="notice ${S.notice.hint && S.notice.hint.err ? "err" : ""}" id="hnotice">${S.notice.hint ? S.notice.hint.html : ""}</div></div></div>`;
+    }).join("") + `</ul>` : `<p class="lead">${esc(L.noApprovals)}</p>`) + `</div></div>`;
+}
+const fromInto = (f, i) => `${bdi(f)} ${rtl ? "←" : "→"} ${bdi(i)}`;
+
+/* ------------------------------------------------------------- compare any two versions */
+function pairSorted() { /* [older, newer] by date (ties: the list order, newest first) */
+  const vs = S.data.versions, [a, b] = S.picks.map(s => S.byShort.get(s));
+  const da = Date.parse(a.date), db = Date.parse(b.date);
+  return da < db || (da === db && vs.indexOf(a) > vs.indexOf(b)) ? [a, b] : [b, a];
+}
+function pairHTML() {
+  let h = `<div class="dwrap"><div class="dtop"><button class="back show" id="pairX">${esc(L.pairStop)}</button></div>` +
+    `<h2 class="dtitle" id="dtitle" tabindex="-1">${esc(L.pairT)}</h2>`;
+  if (S.picks.length < 2) return h + `<p class="dmeta">${esc(L.pairLead(S.picks.length))}</p></div>`;
+  const [o, n] = pairSorted(), key = o.short + "|" + n.short, x = S.dc[key];
+  const row = (k, v) => `<li><b>${esc(k)}</b><span><span dir="auto">${esc(v.automatic ? L.auto : v.message)}</span> · <span class="num">${esc(v.short)}</span> · <span dir="auto">${esc(laneName(v.lane))}</span> · ${timeHTML(v.date)}</span></li>`;
+  h += `<ul class="pair">${row(L.before, o)}${row(L.after, n)}</ul>`;
+  const po = (o.pictures || []), pn = (n.pictures || []);
+  if (po.length && pn.length) {
+    const f = (pn.find(p => po.some(q => q.file === p.file)) || {}).file;
+    h += `<div class="ba" id="ba" dir="ltr" data-o="${esc(f || po[0].file)}" data-n="${esc(f || pn[0].file)}"><div class="b"></div><div class="a"></div><i></i><em class="l">${esc(L.before)}</em><em class="r">${esc(L.after)}</em></div>` +
+      `<div class="sec" style="border:0;margin:0;padding:0"><input type="range" id="baR" min="0" max="100" value="50" dir="ltr" aria-label="${esc(L.slider)}"></div>`;
+  } else h += `<p class="dmeta">${esc(L.noPair)}</p>`;
+  h += `<section class="sec" id="pairres"><h3>${esc(L.dwBtn)}</h3>` + (x === "busy" || !x ? `<p class="dwn">${esc(L.dwWait)}</p>`
+    : x.error ? `<p class="notice err">${esc(L.dwFail)} ${esc(x.error)}</p>` : drawingsHTML(x, o.short, n.short)) + `</section></div>`;
+  return h;
+}
+function afterPair() {
+  observeCmpPics();
+  const ba = $("ba");
+  if (!ba) return;
+  const [o, n] = pairSorted();
+  [[o.short, ba.dataset.o, ".b"], [n.short, ba.dataset.n, ".a"]].forEach(([s, f, c]) => getPicture(s, f, true).then(url => {
+    const el = $("ba") && $("ba").querySelector(c); if (el) el.innerHTML = `<img alt="" src="${url}">`;
+  }, () => {}));
+}
+async function pick(short) {
+  const i = S.picks.indexOf(short);
+  if (i >= 0) S.picks.splice(i, 1); else { if (S.picks.length === 2) S.picks.pop(); S.picks.push(short); }
+  renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
+  const c = $("list").querySelector(`.card[data-s="${short}"]`); c && c.focus({ preventScroll: true });
+  if (S.picks.length < 2) return;
+  const [o, n] = pairSorted(), key = o.short + "|" + n.short;
+  $("live").textContent = L.pairT + ": " + o.short + " · " + n.short;
+  if (S.dc[key] && S.dc[key] !== "busy" && !S.dc[key].error) return;
+  S.dc[key] = "busy";
+  S.dc[key] = await askCompare(o.short, n.short); /* read only: project_compare(old=<older>, new=<newer>) */
+  if (S.pairMode) renderDetail();
+}
+function setPairMode(on) {
+  S.pairMode = on; S.picks = on && S.sel ? [S.sel] : []; if (on) S.panel = null;
+  render();
+}
+
+/* ------------------------------------------------------------- merge requests (project_combine) */
+const reqWords = v => ({ f: v.from || "", i: v.into || "" });
+function checkText(c, v) {
+  const w = L.ck[c.key];
+  if (L === W.en && c.text) return c.text;
+  return w ? (c.ok ? w[0] : w[1](v.into)) : c.text || c.key;
+}
+function reqHTML(v) {
+  const { f, i } = reqWords(v), plan = v.plan || null, busy = S.reqBusy, dis = busy ? "disabled" : "";
+  const choices = v.choices || {}, ack = new Set(v.acknowledged || []), checks = v.checks || [];
+  const dt = new Date(v.created);
+  let h = `<div class="dwrap" id="req" data-request="${esc(v.id)}" data-state="${esc(v.state)}"><div class="dtop"><button class="back show" id="back">${esc(L.back)}</button><span class="num">${esc(L.reqN(v.id))}</span></div>` +
+    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${esc(v.title || L.reqN(v.id))}</h2>` +
+    `<p class="dmeta"><span class="st" data-state="${esc(v.state)}">${esc(L.st[v.state] || v.state)}</span> ${fromInto(f, i)}` +
+    (v.author || v.created ? ` · <span dir="auto">${esc(L.by2(v.author || "", isNaN(dt) ? v.created || "" : exact(dt)))}</span>` : "") + `</p>`;
+  if (v.state === "merged" && v.merged_version) h += `<div class="acts"><button class="btn" data-go="${esc(v.merged_version)}">${esc(L.mergedAs(v.merged_version))}</button></div>`;
+  if (checks.length) h += `<section class="sec"><h3>${esc(L.checksT)}</h3><ul class="ck" id="checks">` + checks.map(c =>
+    `<li data-check="${esc(c.key)}" data-ok="${!!c.ok}"><span class="ic" aria-hidden="true">${c.ok ? "✅" : "⚠️"}</span><span class="sr">${esc(c.ok ? L.ckOk : L.ckNo)}: </span><span dir="auto">${esc(checkText(c, v))}</span></li>`).join("") + `</ul>`;
+  if (v.plan_note) h += `<p class="lead" dir="auto" style="margin-top:8px">${esc(v.plan_note)}</p>`;
+  if (v.state === "open") {
+    h += S.confirm && v.can_merge ? `<div class="confirm" id="confirm" role="group"><p dir="auto">${esc(L.confirmMerge(f, i))}</p><div class="acts">` +
+        `<button class="btn primary" id="yesMerge" data-action="confirm-merge" ${dis}>${esc(busy ? L.working : L.yesMerge)}</button><button class="btn" id="noMerge" data-action="cancel-merge" ${dis}>${esc(L.cancel)}</button></div></div>`
+      : `<div class="acts"><button class="btn primary" id="mergeB" data-action="merge" ${v.can_merge && !busy ? "" : "disabled"} aria-describedby="checks">${esc(L.merge)}</button>` +
+        `<button class="btn" data-action="close-request" ${dis}>${esc(L.closeReq)}</button></div>`;
+  } else if (v.state === "closed") h += `<div class="acts"><button class="btn" data-action="reopen-request" ${dis}>${esc(L.reopenReq)}</button></div>`;
+  h += `<div class="notice ${S.reqErr ? "err" : ""}" id="rnotice" role="status">${S.reqErr ? esc(S.reqErr) : busy ? esc(L.working) : ""}</div>`;
+  if (checks.length) h += `</section>`;
+  const conf = (plan && plan.conflicts) || [];
+  if (conf.length) h += `<section class="sec" id="decide"><h3>${esc(L.decideT)}</h3><p class="lead">${esc(L.decideLead)}</p><ul class="cfl">` + conf.map(c => {
+    const opts = c.options || ["ours", "theirs"], word = { ours: L.keepOurs(i), theirs: L.takeTheirs(f), both: L.keepBoth };
+    return `<li data-key="${esc(c.key)}"><p dir="auto">${esc(c.description || c.key)}${c.level === "object" && c.file ? ` <span class="f">${bdi(c.file)}</span>` : ""}</p>` +
+      (c.note ? `<p class="f" dir="auto">${esc(noteText(c.note))}</p>` : "") + `<div class="chs" role="group">` + opts.map(o =>
+      `<button class="tbtn" data-action="decide" data-key="${esc(c.key)}" data-choice="${esc(o)}" aria-pressed="${choices[c.key] === o}" ${v.state === "open" ? dis : "disabled"}>${esc(word[o] || o)}</button>`).join("") + `</div></li>`;
+  }).join("") + `</ul></section>`;
+  const ovs = v.overlaps || [];
+  if (ovs.length) h += `<section class="sec" id="overlaps"><h3>${esc(L.overlapsT)}</h3><p class="lead">${esc(L.overlapsLead)}</p><ul class="cfl">` + ovs.map(o =>
+    `<li data-key="${esc(o.key)}"><p dir="auto">${esc(L.ovText && o.ours && o.theirs ? L.ovText(o, f) : o.description)} <span class="f">${bdi(o.file)}</span></p>` +
+    (ack.has(o.key) ? `<span class="okd">✓ ${esc(L.wasChecked)}</span>` : `<button class="tbtn" data-action="acknowledge" data-key="${esc(o.key)}" ${v.state === "open" ? dis : "disabled"}>${esc(L.checked)}</button>`) + `</li>`).join("") + `</ul></section>`;
+  if (plan) {
+    const take = plan.take || [], merged = plan.merged || [];
+    h += `<section class="sec"><h3>${esc(L.comesT)}</h3>` + ((plan.summary || [])[0] && L === W.en ? `<p class="lead" dir="auto">${esc(plan.summary[0])}</p>` : "") +
+      (take.length || merged.length ? `<ul class="fl">${fileRows("t", L.comesIn, take)}${fileRows("m", L.combinedObj, merged.map(m => m.file))}</ul>` : `<p class="lead">${esc(L.nothingComes)}</p>`) + `</section>`;
+    const files = [...new Set([...merged.map(m => m.file), ...ovs.map(o => o.file), ...conf.filter(c => c.level === "object").map(c => c.file)])].filter(x => x && DRAWING.test(x));
+    if (files.length) h += `<section class="sec" id="reqpics"><h3>${esc(L.picsT)}</h3><p class="lead" dir="auto">${esc(L.picsLead(f, i))}</p><ul class="dwl">` + files.map(x =>
+      `<li class="dw" data-file="${esc(x)}"><p class="dwf"><span class="p" dir="auto">${esc(x)}</span></p><div class="dpic wait" data-o="${esc(i)}" data-n="${esc(f)}" data-f="${esc(x)}"></div>${legendHTML(true)}</li>`).join("") + `</ul></section>`;
+  }
+  const vs = v.versions || {}, side = (list, a, b) => `<div><h4 dir="auto">${esc(L.sideOnly(a, b))}</h4>` + ((list || []).length ? `<ul class="vl">` + list.map(x =>
+    `<li><button data-go="${esc(x.short)}" ${S.byShort.get(x.short) ? "" : "disabled"}><span class="lnk" dir="auto">${esc(x.message)}</span><span class="id num">${esc(x.short)}</span>${x.date ? timeHTML(x.date) : ""}</button></li>`).join("") + `</ul>` : `<p class="lead">${esc(L.noVers)}</p>`) + `</div>`;
+  if (vs.from || vs.into) h += `<section class="sec"><h3>${esc(L.versT)}</h3><div class="sides">${side(vs.from, f, i)}${side(vs.into, i, f)}</div></section>`;
+  return h + `</div>`;
+}
+function showReq(view) {
+  S.req = view; S.panel = "req"; S.sel = null; S.confirm = false; S.pairMode = false;
+  render();
+  const narrow = !matchMedia("(min-width:760px)").matches;
+  $("detail").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0);
+}
+/* the screen's only writes: project_combine open_request / decide / close_request / reopen_request /
+   merge (merge only after the in-screen confirm and only when the server says can_merge) */
+async function combineCall(args) {
+  S.reqBusy = true; S.reqErr = ""; renderDetail();
+  let out = null;
+  try {
+    const r = await request("tools/call", { name: "project_combine", arguments: { path: projectPath(), ...args } }, 180000);
+    if (r.isError) throw new Error(textOf(r) || L.reqFail);
+    out = pickObject(r, x => isReq(x) || (!!x && isReq(x.request)));
+    if (!out) throw new Error(L.reqFail);
+  } catch (e) { S.reqErr = e.message || String(e); }
+  S.reqBusy = false;
+  return out;
+}
+async function reqAction(args, refresh) {
+  const o = await combineCall(args);
+  if (o) { S.req = isReq(o) ? o : o.request; S.panel = "req"; S.sel = null; }
+  if (o && refresh) { try { const nd = await fetchTimeline(); if (nd) { setData(nd); return o; } } catch (e) { /* keep the old one */ } }
+  render();
+  return o;
+}
+async function doMerge() {
+  const v = S.req;
+  if (!v || !v.can_merge || S.reqBusy) return;
+  const o = await combineCall({ action: "merge", id: v.id });
+  S.confirm = false;
+  if (!o) { renderDetail(); return; }
+  const req = isReq(o.request) ? o.request : o, short = dig(o, "result", "commit", "short") || req.merged_version;
+  S.req = req;
+  let nd = null;
+  try { nd = await fetchTimeline(); } catch (e) { /* the merge is done; the old timeline stays */ }
+  if (nd) setData(nd);
+  const mv = short && findVersion(short);
+  if (mv) { S.notice[mv.short] = { html: esc(L.mergedOk(mv.short, req.into)) }; S.panel = null; select(mv.short, true); }
+  else { S.reqErr = ""; render(); }
 }
 
 /* ------------------------------------------------------------- actions */
 function select(short, focusDetail) {
   const v = S.byShort.get(short);
   if (!v) return;
-  S.sel = short;
-  if (v.automatic && !S.showAuto) { /* keep it visible while selected */ }
+  S.sel = short; S.panel = null; S.confirm = false;
+  if (S.hidden.has(short)) { S.showArch = true; layoutCols(S.data); }
   renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
   $("live").textContent = L.selected(v.automatic ? L.auto : v.message);
   const narrow = !matchMedia("(min-width:760px)").matches;
@@ -903,7 +1212,8 @@ function select(short, focusDetail) {
   else { const c = $("list").querySelector(`.card[data-s="${short}"]`); c && c.scrollIntoView({ block: "nearest" }); }
 }
 function closeDetail() {
-  const s = S.sel; S.sel = null;
+  if (S.pairMode) { setPairMode(false); return; }
+  const s = S.sel; S.sel = null; S.panel = null; S.confirm = false;
   renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
   const c = s && $("list").querySelector(`.card[data-s="${s}"]`); c && c.focus();
 }
@@ -958,7 +1268,21 @@ document.addEventListener("click", ev => {
   const t = ev.target.closest("button");
   if (!t || t.disabled) return;
   const v = S.sel && S.byShort.get(S.sel);
-  if (t.dataset.option && t.dataset.action === "combine") combineOption(t.dataset.option);
+  const a = t.dataset.action, req = S.panel === "req" && S.req;
+  if (t.dataset.option && a === "combine") combineOption(t.dataset.option);
+  else if (t.dataset.option && a === "open-request") reqAction({ action: "open_request", source: t.dataset.option }, true);
+  else if (t.dataset.req) reqAction({ action: "request", id: t.dataset.req });
+  else if (a === "compare-two") setPairMode(!S.pairMode);
+  else if (t.id === "pairX") setPairMode(false);
+  else if (t.classList.contains("card") && S.pairMode) pick(t.dataset.s);
+  else if (t.id === "archT") { S.showArch = !S.showArch; render(); }
+  else if (req && a === "decide") reqAction({ action: "decide", id: req.id, choices: { [t.dataset.key]: t.dataset.choice } });
+  else if (req && a === "acknowledge") reqAction({ action: "decide", id: req.id, acknowledge: [t.dataset.key] });
+  else if (req && a === "merge") { if (req.can_merge) { S.confirm = true; renderDetail(); const y = $("yesMerge"); y && y.focus(); } }
+  else if (req && a === "cancel-merge") { S.confirm = false; renderDetail(); const m = $("mergeB"); m && m.focus(); }
+  else if (req && a === "confirm-merge") doMerge();
+  else if (req && a === "close-request") reqAction({ action: "close_request", id: req.id }, true);
+  else if (req && a === "reopen-request") reqAction({ action: "reopen_request", id: req.id }, true);
   else if (t.classList.contains("card")) { t.dataset.s === S.sel && matchMedia("(min-width:760px)").matches ? closeDetail() : select(t.dataset.s); }
   else if (t.classList.contains("lg") || t.dataset.go) { const s = t.dataset.head || t.dataset.go; if (s) { if (S.byShort.get(s) && S.byShort.get(s).automatic) S.showAuto = true; select(s); } }
   else if (t.id === "autoT") { S.showAuto = !S.showAuto; render(); }
@@ -976,8 +1300,10 @@ document.addEventListener("click", ev => {
   else if (t.id === "older") loadOlder();
   else if (t.id === "saveFirst") sendMessage(L.saveFirstMsg(S.data.project)).then(() => { $("emptyNotice").textContent = L.sentAsk; }, () => { $("emptyNotice").textContent = L.notSent() + " " + L.saveFirstMsg(S.data.project); });
 });
+document.addEventListener("input", ev => { if (ev.target.id === "baR") { const b = $("ba"); b && b.style.setProperty("--p", ev.target.value + "%"); } });
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape" && S.sel) { ev.preventDefault(); closeDetail(); return; }
+  if (ev.key === "Escape" && S.confirm) { ev.preventDefault(); S.confirm = false; renderDetail(); return; }
+  if (ev.key === "Escape" && (S.sel || S.pairMode || S.panel)) { ev.preventDefault(); closeDetail(); return; }
   const c = ev.target.closest && ev.target.closest(".card");
   if (!c || !["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
   const cards = [...$("list").querySelectorAll(".card")], i = cards.indexOf(c);

@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-38-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-39-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -178,7 +178,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-38 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+39 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -239,6 +239,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `project_timeline` | Show the history as an interactive timeline in the chat: version cards with pictures, one lane per option, approvals |
 | `project_picture` | The picture saved with a version |
 | `project_compare` | What changed inside the drawings between two versions: objects added, removed, changed and moved, per layer (Rhino and DXF object by object; DWG as a file) |
+| `project_combine` | Combine design options: bring another option's work, or one version's change, into this option (drawings object by object; asks about anything both changed) |
 | `project_compare_picture` | A plan-view picture of the changes: new in green, removed or old places red dashed, the rest grey |
 | `project_folder` | Check a folder before it becomes a project and arrange a proper project folder (shows the plan first; linked files are copied, not moved) |
 
@@ -325,7 +326,7 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 38 tools
+    server.py          the 39 tools
     launcher.py        finds and opens the apps on Windows and Mac
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
     installer.py       puts the Rhino and Revit add-ons in place on start

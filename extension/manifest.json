@@ -184,6 +184,10 @@
       "description": "A plan-view picture of what changed in one drawing between two versions: new objects"
     },
     {
+      "name": "project_combine",
+      "description": "Bring the work of another design option, or of one version, into the current option."
+    },
+    {
       "name": "project_folder",
       "description": "Before starting a project, check that the folder is a good one, and arrange a proper project"
     }

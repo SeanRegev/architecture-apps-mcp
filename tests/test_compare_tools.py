@@ -112,7 +112,7 @@ def proj(tmp_path):
 def test_tools_are_registered_and_count_is_38():
     t = tools()
     assert set(TOOLS) <= set(t)
-    assert len(t) == 38
+    assert len(t) == 39
 
 
 @pytest.mark.parametrize("name", TOOLS)
@@ -319,7 +319,7 @@ def test_compare_tools_over_stdio(proj):
 
     listed, cmp_, pic, bad = asyncio.run(go())
     names = {t.name for t in listed}
-    assert len(names) == 38 and set(TOOLS) <= names
+    assert len(names) == 39 and set(TOOLS) <= names
     for t in listed:
         if t.name in TOOLS:
             assert t.annotations.read_only_hint is True

@@ -33,7 +33,7 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   (e.g. by a pilot user with Rhino or AutoCAD).
 
 ## Where things are
-- `server/src/arch_apps_mcp/server.py`: all MCP tools (38), the `@tool` wrapper (read-only hints,
+- `server/src/arch_apps_mcp/server.py`: all MCP tools (39), the `@tool` wrapper (read-only hints,
   MCP Apps `ui=`/`visibility=`), app bridges wiring.
 - App bridges: `rhino.py`, `autocad.py` (+ `autocad_mac.py`), `revit.py`, `adobe.py`; add-ins in `addons/`.
 - Version control: `project.py` (engine: real git via dulwich, bare repo in `<project>/.archgit`,

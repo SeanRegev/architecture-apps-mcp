@@ -18,6 +18,7 @@ from . import (
     adobe,
     apps_sync,
     autocad,
+    combine,
     compare_picture,
     drawing_compare,
     installer,
@@ -695,6 +696,51 @@ def project_compare_picture(path: str, old: str = "HEAD", new: str = "", file: s
     changes. For a DWG it shows the pictures saved with the two versions, changes in red.
     Same old/new/file as project_compare (file may be "" when only one drawing differs)."""
     return Image(data=compare_picture.picture(path, old, new, file, zoom=zoom), format="png")
+
+
+CombineAction = Literal["plan", "apply"]
+CombineMode = Literal["option", "version"]
+
+
+@tool(title="Combine design options")
+def project_combine(path: str, action: CombineAction = "plan", source: str = "",
+                    mode: CombineMode = "option", plan_id: str = "",
+                    choices: dict[str, str] | None = None, message: str = "",
+                    put_aside: bool = False) -> dict:
+    """Bring the work of another design option, or of one version, into the current option.
+    mode="option": combine option `source` into this one (also "bring this option up to date" with
+    the option it started from); mode="version": take only what version `source` changed.
+    action="plan" changes nothing: it says which files come in, which drawings are combined object
+    by object (Rhino, DXF), and what the user must decide (both options changed the same object or
+    file). Tell the user in one or two lines and ask about each thing to decide. action="apply"
+    with the plan's `plan_id` and `choices` ({key: "ours" | "theirs" | "both"} for every conflict
+    key; "both" keeps both files) saves the combined version, only after a yes. It can be undone
+    with project_versions(action="undo_last")."""
+    if action == "plan":
+        if not source.strip():
+            raise BridgeError("Say which option (or version) to bring in: source=<name>.")
+        return combine.plan(path, source, mode)
+    if action != "apply":
+        raise BridgeError(f"Unknown action {action!r}. Use plan or apply.")
+    if not plan_id.strip():
+        raise BridgeError("apply needs the plan's id: call action='plan' first, show it to the user, "
+                          "then apply with plan_id.")
+    _project_writes("combine", path, f"plan: {plan_id}  choices: {choices or {}}  put_aside: {put_aside}\n{message}")
+    root = project.find_project(path)
+    if root is not None:
+        open_unsaved = apps_sync.unsaved_documents(root)
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(
+                f"Open in an app with unsaved changes: {names}. Those changes would be lost. Ask the user "
+                "to save the document (or say how to keep it), save a version if they want, then try again."
+            )
+    result = combine.apply(path, plan_id, choices, message, put_aside)
+    if root is not None:
+        touched = sorted(set(_files_touched(result)) | set(result.get("copies") or []))
+        if touched:
+            result = {**result, "apps": apps_sync.reload_documents(root, touched)}
+    return result
 
 
 FolderAction = Literal["check", "plan", "apply", "undo"]

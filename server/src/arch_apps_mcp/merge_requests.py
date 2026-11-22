@@ -79,8 +79,14 @@ DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
     can_merge is False and "needs" says so (close the request). "plan_note" is None otherwise.
   - DXF (and DWG through copies): an id that both sides ADDED (not in base) with different
     objects is two different new objects that got the same handle (drawing_merge keeps both and
-    renumbers theirs), so such a pair IS checked for overlap, key "overlap:<file>#<h>|<h>". Any
-    other same id is the same object (a plan conflict, never an overlap).
+    renumbers theirs), so such a pair IS checked for overlap; its key gets "~theirs" after
+    theirs' id so it is unique and readable: "overlap:<file>#<h>|<h>~theirs" (the "theirs" id in
+    the entry stays the plain handle). Any other same id is the same object (a plan conflict,
+    never an overlap).
+  - The MCP tool: project_combine(action=...) carries the request id in its `id` parameter
+    (request / decide / merge / close_request / reopen_request), the option in `source`
+    (open_request; for list_requests `source` is the state, default "open"), the title in
+    `title`, the answers in `choices` and `acknowledge`, and `message` / `put_aside` for merge.
   - Overlaps are worked out from the two options' last versions (not from the files on disk),
     also while the current option isn't `into`. Base = their common version. A drawing that
     can't be read object by object on a side (DWG without copies, too big, no library) is
@@ -300,7 +306,7 @@ def _overlaps(path: str, p, r: dict) -> tuple[list[dict], int, list[str]]:
     for f, i, j, o, t in found[:MAX_OVERLAPS]:
         mine_txt = _label(o)
         out.append({
-            "key": f"overlap:{f}#{i}|{j}", "file": f,
+            "key": f"overlap:{f}#{i}|{j}{'~theirs' if i == j else ''}", "file": f,
             "ours": {"id": i, "type": o.type, "layer": o.layer, "name": o.name},
             "theirs": {"id": j, "type": t.type, "layer": t.layer, "name": t.name},
             "description": f"{mine_txt[:1].upper()}{mine_txt[1:]} (this option) overlaps "

@@ -81,6 +81,15 @@ READINGS OF THE CONTRACT (decisions made while implementing)
     sha1 of the two saved pictures (pair() gives no content ids when it fails):
     <sha1 old picture>-<sha1 new picture>-pix-<size>.png.
   - The cache name uses the clamped size, so size=5000 and size=3000 share one file.
+
+FIX ROUND (Nov 2026), from the pilot Mac ("everything is green"):
+  - HALO only for objects whose bbox in the image is smaller than 15% of the drawing area's width
+    AND 15% of its height (small changes stay findable; a wall the size of the plan gets no halo).
+  - Objects with status "changed" (changed in place, not moved): OLD lines 2 px DEL dashed, NEW
+    lines 2 px CHANGED (orange), drawn after the old ones; their halo (if small) is HALO_CHG.
+    "moved" keeps ADD green for the new place. "added" stays ADD green.
+  - Nothing else changes (no words in the picture; the screen shows the legend and, when the
+    compare entry says "rewritten", a note).
 """
 from __future__ import annotations
 
@@ -100,6 +109,8 @@ ADD = (22, 163, 74)        # green: new, or the new place
 DEL = (220, 38, 38)        # red, dashed: removed, or the old place
 HALO_ADD = (22, 163, 74, 38)
 HALO_DEL = (220, 38, 38, 38)
+CHANGED = (234, 88, 12)    # orange: changed in place
+HALO_CHG = (234, 88, 12, 38)
 DASH = 6
 MARGIN = 24
 NO_PICTURE = ("There's no picture of this change: the drawing can't be read here, and the "

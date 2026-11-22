@@ -148,6 +148,40 @@ Details decided while implementing (Phase 4):
     zero-size bbox at its insertion point (DXF too).
   - Curves drawn as straight lines (linear / polyline curves, DXF paths without curves) keep
     their exact vertices; other curves are sampled to 64 segments.
+
+------------------------------------------------------------------------------- FIX ROUND (Nov 2026)
+Found on the pilot Mac: AutoCAD rewrites every DXF entity when it saves (extra subclass markers
+and default codes, other number precision), so a raw-tag fingerprint called unchanged objects
+"changed". New rules (they replace the DXF part of Obj.shape above):
+  DXF Obj.shape = sha1 over a CANONICAL GEOMETRY tuple per type, numbers rounded to 6 decimals
+  (drawing units), defaults normalised (extrusion (0,0,1), elevation 0, thickness 0, width 0,
+  bulge 0 are the same whether written or not), never the file's tags:
+    LINE start, end | POINT location | CIRCLE center, radius | ARC center, radius, start/end
+    angle (degrees, mod 360) | ELLIPSE center, major axis, ratio, start/end param |
+    LWPOLYLINE / POLYLINE closed flag + every vertex (x, y[, z], start width, end width, bulge) |
+    SPLINE degree, closed, control points, fit points, knots, weights |
+    TEXT text, insert, height, rotation, width factor, oblique, style, halign, valign, the
+    alignment point only when halign/valign aren't 0 | MTEXT plain text (MText.plain_text(),
+    so formatting codes AutoCAD adds don't count), insert, char height, width, rotation,
+    attachment point, style | INSERT block name, insert, x/y/z scale, rotation, columns/rows
+    + spacing, and every ATTRIB (tag, text, insert) | HATCH pattern name, solid fill, pattern
+    scale/angle, every boundary path's vertices/edges | DIMENSION dimtype, defpoints
+    (defpoint..defpoint5), text override, block name ignored | LEADER/MULTILEADER vertices +
+    text | SOLID/TRACE/3DFACE the 4 vertices | anything else: the old tag fingerprint with the
+    volatile codes left out (5, 330, 102 groups, 100, 360, 340, 8, 62, 420, 430, 6, 370).
+  Hebrew/any text is compared exactly as stored (AutoCAD keeps it in visual order; a re-save
+  doesn't change it), after Unicode NFC normalisation.
+  Layer, colour, linetype, lineweight stay OUT of shape (layer is compared separately; colour etc.
+  are attributes), as before. Rhino is unchanged (Encode()["data"] is stable across saves).
+DWG through hidden copies (fix 2, see dwg_copies.py): a ".dwg" whose content id has a hidden DXF
+  copy (dwg_copies.dxf_for(root, content id) -> bytes) is read from that copy and compared object by
+  object like a DXF: entry kind stays "dwg", "via_copy": True, compared "objects". When either
+  side lacks a copy: compared "file" as before, with note NOTE_DWG_NO_COPY. pair() does the same
+  (so compare_picture draws DWGs that have copies). Added/deleted DWG: only the existing side
+  needs a copy.
+"rewritten" (every entry compared "objects"): True when the drawing had >= 5 objects on the old
+  side and >= 60% of them are "changed" (not moved, not removed) - a sign the whole file was
+  rewritten (e.g. converted); then the first summary line gets " Most of the drawing changed." added.
 """
 from __future__ import annotations
 
@@ -177,6 +211,8 @@ NOTE_DWG = ("DWG drawings can't be read without AutoCAD, so only the file is com
 NOTE_TOO_BIG = "This drawing is too big to compare object by object (over 200 MB)."
 NOTE_NO_LIBRARY = "Reading this kind of drawing isn't available on this computer."
 NOTE_UNREADABLE = "This drawing couldn't be read, so only the file is compared."
+NOTE_DWG_NO_COPY = ("This DWG version was saved while it wasn't open in AutoCAD, so only the file is "
+                    "compared. Versions saved while it is open in AutoCAD compare object by object.")
 
 # unit names used in Drawing.units and in summary lines
 UNITS = ("mm", "cm", "m", "km", "in", "ft", "units")

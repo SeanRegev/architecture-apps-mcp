@@ -361,14 +361,14 @@ _MAC_COPY = """(setq aa-n0 (strcat (getvar "DWGPREFIX") (getvar "DWGNAME")) aa-m
 (if (= aa-m0 0)
  (progn
   (setvar "FILEDIA" 0)
-  (command "_.DXFOUT" OUT "16")
+  (command "_.DXFOUT" <<OUT>> "16")
   (while (> (getvar "CMDACTIVE") 0) (command ""))
   (setvar "FILEDIA" aa-fd)
   (if (/= (strcat (getvar "DWGPREFIX") (getvar "DWGNAME")) aa-n0)
    (progn
     (setq aa-rn T aa-ex (getvar "EXPERT"))
     (setvar "EXPERT" 0) (setvar "FILEDIA" 0)
-    (command "_.SAVEAS" FMT aa-n0 "_Y")
+    (command "_.SAVEAS" <<FMT>> aa-n0 "_Y")
     (while (> (getvar "CMDACTIVE") 0) (command ""))
     (setvar "FILEDIA" aa-fd) (setvar "EXPERT" aa-ex)))))
 (list aa-n0 aa-m0 (strcat (getvar "DWGPREFIX") (getvar "DWGNAME")) (getvar "DBMOD") (if aa-rn 1 0))"""
@@ -376,11 +376,11 @@ _MAC_COPY = """(setq aa-n0 (strcat (getvar "DWGPREFIX") (getvar "DWGNAME")) aa-m
 _MAC_SCRIPT_JOB = """(setq aa-live (findfile "archapps_live.scr"))
 (if aa-live
  (progn
-  (setq aa-f (open SCR "a"))
+  (setq aa-f (open <<SCR>> "a"))
   (write-line "FILEDIA" aa-f) (write-line (itoa (getvar "FILEDIA")) aa-f)
   (write-line "_.SCRIPT" aa-f) (write-line (strcat "\\"" aa-live "\\"") aa-f)
   (close aa-f)
-  (command "_.SCRIPT" SCR)
+  (command "_.SCRIPT" <<SCR>>)
   "started")
  "no-live")"""
 
@@ -409,7 +409,7 @@ def _mac_copy(root, disk: Path, app_path: str, seconds: float) -> str:
         return sha
     out = _temp(".dxf")
     try:
-        code = _MAC_COPY.replace("OUT", _lisp_str(str(out))).replace("FMT", _lisp_str(dwg_format(disk.read_bytes()[:6])))
+        code = _MAC_COPY.replace("<<OUT>>", _lisp_str(str(out))).replace("<<FMT>>", _lisp_str(dwg_format(disk.read_bytes()[:6])))
         v = autocad.run_lisp(code, max(1.0, seconds)).get("result")
         v = (list(v) if isinstance(v, list) else []) + [None] * 5
         n0, m0, n1, m1, renamed = v[:5]
@@ -532,7 +532,7 @@ def _mac_to_dwg(src: Path, dst: Path, fmt: str, seconds: float) -> None:
     try:
         scr.write_text("\n".join(["FILEDIA", "0", "_.OPEN", f'"{src}"', "_.SAVEAS", fmt, f'"{dst}"',
                                   "_.CLOSE", ""]), encoding="utf-8")
-        v = autocad.run_lisp(_MAC_SCRIPT_JOB.replace("SCR", _lisp_str(str(scr))), ASK_SECONDS * 3).get("result")
+        v = autocad.run_lisp(_MAC_SCRIPT_JOB.replace("<<SCR>>", _lisp_str(str(scr))), ASK_SECONDS * 3).get("result")
         if v != "started":
             raise CompareError("Claude's part in AutoCAD is missing a file; call autocad_check_connection")
         _wait_file(dst, seconds, _looks_dwg)

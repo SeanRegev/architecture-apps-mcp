@@ -33,7 +33,7 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   (e.g. by a pilot user with Rhino or AutoCAD).
 
 ## Where things are
-- `server/src/arch_apps_mcp/server.py`: all MCP tools (36), the `@tool` wrapper (read-only hints,
+- `server/src/arch_apps_mcp/server.py`: all MCP tools (38), the `@tool` wrapper (read-only hints,
   MCP Apps `ui=`/`visibility=`), app bridges wiring.
 - App bridges: `rhino.py`, `autocad.py` (+ `autocad_mac.py`), `revit.py`, `adobe.py`; add-ins in `addons/`.
 - Version control: `project.py` (engine: real git via dulwich, bare repo in `<project>/.archgit`,
@@ -41,9 +41,12 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   version, reload after going back, automatic version before Claude's first change),
   `version_pictures.py`, `project_folder.py` (arrange a proper project folder),
   `storage_pack.py` (compact as deltas, own encoder), `storage_thin.py` (Time Machine thinning),
-  `storage.py` (space overview), `timeline.py` + `apps/timeline.html` (timeline screen, MCP Apps).
+  `storage.py` (space overview), `timeline.py` + `apps/timeline.html` (timeline screen, MCP Apps),
+  `drawing_compare.py` (Phase 4: objects added/removed/changed/moved between versions, Rhino via
+  rhino3dm, DXF via ezdxf; DWG file-level only) + `compare_picture.py` (plan-view picture, Pillow).
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
-  `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check).
+  `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check),
+  `tools/compare_preview/` (example compare pictures and the script that makes them).
 
 ## State (20 Nov 2026)
 - Merged into `dev`: Phase 1, the version control engine (PR #11); Phase 2, versions work with
@@ -56,12 +59,25 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
 - Owner's Windows machine: antivirus/proxy breaks TLS for uv (`invalid peer certificate:
   UnknownIssuer`). Add `--system-certs` to uv commands, or set `UV_SYSTEM_CERTS=true`.
 
+## Phase 4 (drawing compare), Nov 2026
+- PR from `claude/youthful-goodall-bkud2x` into `dev`: tools `project_compare` and
+  `project_compare_picture`, the timeline screen shows them ("Compare with now", and "What changed
+  in the drawings" per version). 1221 tests pass, 97% coverage; e2e `tools/e2e/compare_e2e.py` 32/32.
+- Built as before: contract first (commit a581123), then engine, picture, screen and an
+  independent tester in parallel.
+- rhino3dm is pinned to 8.17.0 (8.35 needs macOS 14) and skipped on macOS < 13 by a marker; the
+  compare then says reading Rhino files isn't available. rhino3dm can crash the process while
+  CREATING block definitions (tests build such files in a subprocess); reading was checked (600
+  loads in one process).
+- Limits: model space only (no sheets, no block-definition edits); a redrawn object is
+  "removed + added"; a rotated one is "changed"; Rhino hatches/SubDs/dimensions draw as boxes.
+- CI on GitHub didn't start any job on Nov 22 (all jobs end in 2-3 s with no log, also for
+  unchanged `dev`): most likely Actions minutes or billing. Tests were run locally.
+
 ## Next
-1. Try the timeline in Claude Desktop with a test build from `dev` (not yet seen in a real host:
-   colors, fullscreen, what a screen message does).
-2. **Phase 4: drawing compare.** Object list between two versions (Rhino GUIDs via `rhino3dm`,
-   DXF handles via `ezdxf`; DWG needs AutoCAD or a converter), a red/green overlay picture (code
-   from closed PR #3, branch still on GitHub), a summary in words; shown in the timeline's detail panel.
+1. Try the timeline + compare in Claude Desktop with a test build (not yet seen in a real host).
+2. DWG object compare (needs AutoCAD open to save a DXF copy of each version, or a converter);
+   paper-space sheets and block definitions.
 3. Phase 5: merge options, cherry-pick, rebase (object level for Rhino/DXF, file level otherwise).
 4. Phase 6: sharing: a shared copy on an office server / cloud, push/pull, file locks; later the
    paid hub (GitHub model: free local engine, paid team sync/cloud/client approvals).

@@ -1391,3 +1391,45 @@ def undo_last_operation(path: str) -> dict:
         p.save_ops(ops)
         return {"undone": {"n": e["n"], "op": e["op"], "summary": e["summary"]},
                 "files_changed": sorted([*writes, *deletes])}
+
+
+# ------------------------------------------------------------------ Phase 4: reading versions
+
+def files_at(path: str, ref: str = "") -> dict:
+    """The files of one version, with their content ids (used by drawing_compare).
+    ref="" means the files on disk now. Content ids are git blob ids: equal id = equal bytes.
+    -> {"root": project root, "version": short id or "disk", "id": full commit id or None,
+        "files": {file: content id}}"""
+    with _open(path) as p:
+        if (ref or "").strip():
+            cid = p.resolve(ref)
+            return {"root": str(p.root), "version": _short(cid), "id": cid.decode(),
+                    "files": p.commit_files(cid)}
+        return {"root": str(p.root), "version": "disk", "id": None, "files": p.disk()}
+
+
+def read_file(path: str, ref: str, file: str, max_bytes: int | None = None) -> bytes:
+    """The bytes of `file` (relative to the project root) as it is in version `ref`
+    (ref="" = on disk now). Errors (ProjectError, plain): the file isn't in that version; it is
+    larger than max_bytes (message starts with "too big:"); its contents were thinned out."""
+    rel = (file or "").replace("\\", "/").strip("/")
+    with _open(path) as p:
+        if (ref or "").strip():
+            cid = p.resolve(ref)
+            sha = p.commit_files(cid).get(rel)
+            if sha is None:
+                raise ProjectError(f"'{rel}' isn't in version {_short(cid)}.")
+            chunks, n = [], 0
+            for data in p._blob_chunks(sha):
+                n += len(data)
+                if max_bytes is not None and n > max_bytes:
+                    raise ProjectError(f"too big: '{rel}' is larger than {max_bytes // (1024 * 1024)} MB.")
+                chunks.append(data)
+            return b"".join(chunks)
+        src = p.abs(rel)
+        if not src.is_file() or rel not in p.scan():
+            raise ProjectError(f"'{rel}' isn't in the project folder now.")
+        if max_bytes is not None and src.stat().st_size > max_bytes:
+            raise ProjectError(f"too big: '{rel}' is larger than {max_bytes // (1024 * 1024)} MB.")
+        with p._open_read(rel, src) as f:
+            return f.read()

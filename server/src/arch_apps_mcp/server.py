@@ -18,6 +18,8 @@ from . import (
     adobe,
     apps_sync,
     autocad,
+    compare_picture,
+    drawing_compare,
     installer,
     launcher,
     project,
@@ -667,6 +669,32 @@ def project_picture(path: str, version: str = "HEAD", file: str = "") -> Image:
     """The picture saved with a version (of `file`, or its first picture), e.g. to show the user
     what the drawing looked like then. version: id, option, approval or HEAD~N."""
     return Image(data=version_pictures.picture_bytes(path, version, file), format="png")
+
+
+ZoomMode = Literal["auto", "all", "changes"]
+
+
+@tool(read_only=True, title="Compare drawings between versions", visibility=["model", "app"])
+def project_compare(path: str, old: str = "HEAD", new: str = "", file: str = "") -> dict:
+    """What changed INSIDE the drawings between two versions: objects added, removed, changed
+    and moved (with the distance), per layer and per kind of object, and layers added, removed or
+    renamed. Rhino (.3dm) and DXF drawings are compared object by object; DWG and other files
+    only as files. old/new: id, option, approval, HEAD or HEAD~N; new="" means the files on disk
+    now (so the default is "since the last version"). file: one drawing, or "" for every drawing
+    that differs. Use it when the user asks what changed in a drawing; say it in two or three
+    plain sentences from `summary`, and show `project_compare_picture` when it helps."""
+    return drawing_compare.compare(path, old, new, file)
+
+
+@tool(read_only=True, title="Picture of what changed", visibility=["model", "app"])
+def project_compare_picture(path: str, old: str = "HEAD", new: str = "", file: str = "",
+                            zoom: ZoomMode = "auto") -> Image:
+    """A plan-view picture of what changed in one drawing between two versions: new objects
+    green, removed ones (and old places of moved or changed ones) red dashed, the rest grey.
+    zoom: auto (close in on the changes when they are small), all (the whole drawing) or
+    changes. For a DWG it shows the pictures saved with the two versions, changes in red.
+    Same old/new/file as project_compare (file may be "" when only one drawing differs)."""
+    return Image(data=compare_picture.picture(path, old, new, file, zoom=zoom), format="png")
 
 
 FolderAction = Literal["check", "plan", "apply", "undo"]

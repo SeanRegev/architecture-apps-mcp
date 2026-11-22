@@ -1,6 +1,8 @@
 """Take the preview screenshots into ./screenshots (light/dark, wide/narrow, detail, Hebrew, empty,
 drawing compare: "compare" = Compare with now on the newest version, scrolled to the drawings;
-"drawings" = What changed in the drawings on the newest version).
+"drawings" = What changed in the drawings on the newest version; "combined" = the newest version, a
+combined one (two parents), selected; "combine-hint" = Combine into the current option clicked in the
+options list; "combine-version" = the same for one version of another option).
 
     python tools/timeline_preview/shots.py
 """
@@ -36,6 +38,12 @@ SHOTS = [
     ("compare-hebrew-narrow-dark", 380, dict(theme="dark", w=380, data="he"), "compare"),
     ("drawings-wide-light", 1000, dict(theme="light", w=980), "drawings"),
     ("drawings-hebrew-dark", 1000, dict(theme="dark", w=980, data="he"), "drawings"),
+    ("combined-wide-light", 1000, dict(theme="light", w=980), "combined"),
+    ("combined-wide-dark", 1000, dict(theme="dark", w=980), "combined"),
+    ("combined-hebrew-light", 1000, dict(theme="light", w=980, data="he"), "combined"),
+    ("combined-narrow-dark", 380, dict(theme="dark", w=380), "combined"),
+    ("combine-option-light", 1000, dict(theme="light", w=980), "combine-hint"),
+    ("combine-version-hebrew-dark", 1000, dict(theme="dark", w=980, data="he"), "combine-version"),
 ]
 
 
@@ -70,6 +78,16 @@ def main():
                 v.locator("#cmpres").wait_for()
                 preview.wait_quiet(page, 700)
                 v.locator("#detail").evaluate("e => e.scrollTop = 0")
+            elif action == "combined":
+                v.locator(".row:not(.auto) .card").first.click()
+                preview.wait_quiet(page, 700)
+            elif action == "combine-hint":
+                v.locator('#detail [data-action="combine"]').first.click()
+                preview.wait_quiet(page, 500)
+            elif action == "combine-version":
+                v.locator(".row:not(.auto) .card").filter(has=v.locator('.head[style*="--l2"]')).first.click()  # Extra storey's newest
+                v.locator('#detail [data-action="combine"]').click()
+                preview.wait_quiet(page, 500)
             elif action in ("compare", "drawings"):
                 v.locator(".row:not(.auto) .card").first.click()
                 if action == "compare":

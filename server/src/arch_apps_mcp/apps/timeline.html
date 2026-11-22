@@ -114,6 +114,8 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .head{color:var(--lc,var(--ink));font-weight:var(--w5)}
 .head::before{content:"";display:inline-block;width:7px;height:7px;border:1.5px solid currentColor;margin-inline-end:5px;vertical-align:-.5px}
 .thin{color:var(--ink3);border:var(--hair) dashed var(--ink3);padding:0 6px;border-radius:1px;line-height:1.6}
+.comb{display:inline-flex;align-items:center;gap:5px;color:var(--lc,var(--ink2));min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comb svg{flex:none}.comb span{color:var(--ink2)}[dir=rtl] .comb svg{transform:scaleX(-1)}
 .row.auto .card{grid-template-columns:minmax(0,1fr);padding:4px 8px;border-bottom-style:dashed}
 .row.auto .msg{font-size:var(--fxs);font-weight:400;color:var(--ink3);-webkit-line-clamp:1}
 .row.auto .meta{display:inline-flex;margin:0 0 0 8px}
@@ -158,9 +160,11 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .hint{padding:28px 18px;color:var(--ink2)}
 .hint h3{margin:0 0 6px;color:var(--ink);font-size:var(--fs);font-weight:var(--w6)}
 .hint ul{list-style:none;padding:0;margin:14px 0 0}
-.hint li{border-top:var(--hair) solid var(--line2)}
-.hint li button{display:flex;gap:10px;align-items:center;width:100%;text-align:start;border:0;background:none;padding:7px 0;cursor:pointer}
-.hint li button:hover .lnk{text-decoration:underline}
+.hint li{border-top:var(--hair) solid var(--line2);display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
+.hint li>button[data-go]{display:flex;gap:10px;align-items:center;flex:1 1 220px;min-width:0;text-align:start;border:0;background:none;padding:7px 0;cursor:pointer}
+.hint li>button[data-go]:hover .lnk{text-decoration:underline}
+.hint li>.tbtn{flex:none;margin:0 0 7px;margin-inline-start:32px}
+.hint .notice{margin:8px 0 0}
 .hint .stamp{flex:none;max-width:60%}
 .hint .lnk{color:var(--ink);overflow-wrap:anywhere}
 .hint .small{color:var(--ink3);font-size:var(--fxs);margin-inline-start:auto;white-space:nowrap}
@@ -213,6 +217,7 @@ html.fixed .list,html.fixed .detail{max-height:none}
 (() => {
 "use strict";
 /* ------------------------------------------------------------- words (English, Hebrew) */
+const heMi = o => (/^[\u0590-\u05ff"']/.test(o) ? "" : "-") + o; /* the prefix מ joins a Hebrew name, a hyphen before others */
 const W = {
   en: {
     loading: "Loading the timeline…", standalone: "This screen opens inside the chat, next to the project timeline tool.",
@@ -257,6 +262,11 @@ const W = {
     legNew: "new", legOld: "removed or old place", legSame: "unchanged", legDiff: "what differs", legPanels: "left: before · middle: after",
     dwBtn: "What changed in the drawings", dwBusy: "Comparing the drawings…", dwFail: "The drawings couldn't be compared.",
     dwNone: "No drawing differs.", dwPic: f => `What changed in ${f}`, dwWait: "Looking inside the drawings…",
+    combinedFrom: o => `Combined from ${o}`, combinedGone: "Combined from a deleted option", combined: "Combined",
+    bringsIn: (s, o) => `Brings in version ${s} from ${o}`, bringsInGone: s => `Brings in version ${s} from a deleted option`,
+    combine: "Combine into the current option",
+    combineOptMsg: (o, c, p) => `Combine option "${o}" into the current option "${c}" of ${p}.`,
+    combineVerMsg: (s, m, p) => `From version ${s} ("${m}"), take only its changes into the current option of ${p}.`,
     units: { mm: "mm", cm: "cm", m: "m", km: "km", in: "in", ft: "ft" }, notes: {},
   },
   he: {
@@ -302,6 +312,11 @@ const W = {
     legNew: "חדש", legOld: "הוסר או המקום הקודם", legSame: "ללא שינוי", legDiff: "מה ששונה", legPanels: "משמאל: לפני · באמצע: אחרי",
     dwBtn: "מה השתנה בשרטוטים", dwBusy: "משווה את השרטוטים…", dwFail: "לא ניתן היה להשוות את השרטוטים.",
     dwNone: "אין שרטוט ששונה.", dwPic: f => `מה השתנה ב-${f}`, dwWait: "בודק מה יש בתוך השרטוטים…",
+    combinedFrom: o => `שולב מ${heMi(o)}`, combinedGone: "שולב מחלופה שנמחקה", combined: "שולב",
+    bringsIn: (s, o) => `מכניסה את גרסה ${s} מ${heMi(o)}`, bringsInGone: s => `מכניסה את גרסה ${s} מחלופה שנמחקה`,
+    combine: "שילוב בחלופה הנוכחית",
+    combineOptMsg: (o, c, p) => `שלב את החלופה "${o}" בחלופה הנוכחית "${c}" של ${p}.`,
+    combineVerMsg: (s, m, p) => `מגרסה ${s} ("${m}") קח רק את השינויים שלה לחלופה הנוכחית של ${p}.`,
     units: { mm: "מ\"מ", cm: "ס\"מ", m: "מ'", km: "ק\"מ", in: "אינץ'", ft: "רגל" },
     notes: { DWG: "אי אפשר לקרוא שרטוטי DWG בלי AutoCAD, ולכן מושווה רק הקובץ. התמונות שנשמרו עם הגרסאות מראות את ההבדל.",
       "This drawing is too": "השרטוט גדול מדי להשוואה אובייקט-אובייקט (מעל 200MB).",
@@ -490,7 +505,7 @@ function laneSample(l) {
 function visibleVersions() { return S.data.versions.filter(v => S.showAuto || !v.automatic || v.short === S.sel); }
 function render() {
   const d = S.data, app = $("app");
-  const lanes = Math.max(1, ...(d.options || []).map(o => o.lane + 1), ...d.versions.map(v => v.lane + 1));
+  const lanes = Math.max(1, ...(d.options || []).map(o => o.lane + 1), ...d.versions.map(v => Math.max(v.lane, (combinedFrom(v) || {}).lane || 0) + 1));
   document.documentElement.style.setProperty("--gw", (14 + lanes * 16) + "px");
   renderHeader(d);
   const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
@@ -533,9 +548,31 @@ function tagsHTML(v) {
   let h = "";
   for (const a of v.approvals || []) h += stampHTML(a);
   for (const o of v.heads || []) { const op = (S.data.options || []).find(x => x.name === o); h += `<span class="head" style="--lc:${laneColor(op ? op.lane : v.lane)}" dir="auto">${esc(L.latestOn(o))}</span>`; }
+  const cf = combinedFrom(v);
+  if (cf) h += `<span class="comb" data-combined="${esc(cf.option || "")}" style="--lc:${laneColor(cf.lane)}">${JOIN_ICON}<span dir="auto">${esc(cf.option ? L.combinedFrom(cf.option) : cf.unknown ? L.combined : L.combinedGone)}</span></span>`;
   if (v.thinned) h += `<span class="thin">${esc(L.thinnedShort)}</span>`;
   return h;
 }
+const JOIN_ICON = `<svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M2 10V6.5C2 4 4 2.5 6 2.5H10M8 0.5 10 2.5 8 4.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
+/* a combined version (two parents): which option the second one came from. timeline.py says
+   (combined_from, known even when that version isn't loaded); an older server: from the loaded data */
+function combinedFrom(v) {
+  if (v.combined_from) return v.combined_from;
+  const q = (v.parents || [])[1], pv = q && S.byShort.get(q);
+  if (!q) return null;
+  return pv ? { option: optOf(pv.lane) ? optOf(pv.lane).name : null, lane: pv.lane, version: q } : { option: null, lane: v.lane, version: q, unknown: true };
+}
+/* part of the current option's history? (timeline.py's "included"; older servers: walk the loaded parents) */
+function included(short) {
+  const v = S.byShort.get(short);
+  if (v && typeof v.included === "boolean") return v.included;
+  const cur = (S.data.options || []).find(o => o.current), seen = new Set(), todo = cur && cur.head ? [cur.head] : [];
+  while (todo.length) { const s = todo.pop(); if (s === short) return true; if (seen.has(s)) continue; seen.add(s); const x = S.byShort.get(s); if (x) todo.push(...(x.parents || [])); }
+  return false;
+}
+function optionIncluded(o) { return typeof o.included === "boolean" ? o.included : !!o.head && included(o.head); }
+const currentOption = () => (S.data.options || []).find(o => o.current);
+const canCombine = () => { const c = currentOption(); return !!(c && c.head); };
 function renderList(d) {
   const list = $("list");
   if (!d.versions.length) {
@@ -590,15 +627,27 @@ function drawGraph() {
   const bottom = H - 4;
   for (const [s, y] of pos) {
     const v = S.byShort.get(s), x = gx(v.lane);
-    for (const p0 of v.parents || []) {
+    (v.parents || []).forEach((p0, k) => {
       const r = resolve(p0);
-      if (!r) continue;
-      const st = `stroke="${laneColor(v.lane)}" stroke-width="1.5" fill="none" stroke-dasharray="${laneDash(v.lane)}"`;
-      if (r.missing) { lines += `<path d="M${x} ${y}V${bottom}" ${st} opacity=".45"/>`; continue; }
-      const pv = S.byShort.get(r.s), py = pos.get(r.s), px = gx(pv.lane);
+      if (!r) return;
+      /* a combined version's second (third...) parent: a line in the other option's colour rises
+         along that option's lane and joins into this dot */
+      const join = k > 0, cf = join && combinedFrom(v);
+      const pv = r.missing ? null : S.byShort.get(r.s);
+      const ol = pv ? pv.lane : join && cf && !cf.unknown ? cf.lane : v.lane;
+      const sl = join ? ol : v.lane;
+      const st = `stroke="${laneColor(sl)}" stroke-width="1.5" fill="none" stroke-dasharray="${laneDash(sl)}"` + (join ? ` data-join="${esc(s)}"` : "");
+      const into = (fx, fy, b) => `M${fx} ${fy}V${y + b}C${fx} ${y + b / 3} ${x} ${y + b / 2} ${x} ${y}`;
+      if (!pv) { /* older than the loaded versions: the line runs on down its lane */
+        lines += join && ol !== v.lane ? `<path d="${into(gx(ol), bottom, Math.min(26, (bottom - y) / 2))}" ${st} opacity=".45"/>`
+          : `<path d="M${x} ${y}V${bottom}" ${st} opacity=".45"/>`;
+        return;
+      }
+      const py = pos.get(r.s), px = gx(pv.lane), bend = Math.min(26, (py - y) / 2);
       if (pv.lane === v.lane) lines += `<path d="M${x} ${y}V${py}" ${st}/>`;
-      else { const bend = Math.min(26, (py - y) / 2); lines += `<path d="M${x} ${y}V${py - bend}C${x} ${py - bend / 3} ${px} ${py - bend / 2} ${px} ${py}" ${st}/>`; }
-    }
+      else if (join) lines += `<path d="${into(px, py, bend)}" ${st}/>`;
+      else lines += `<path d="M${x} ${y}V${py - bend}C${x} ${py - bend / 3} ${px} ${py - bend / 2} ${px} ${py}" ${st}/>`;
+    });
   }
   for (const [s, y] of pos) {
     const v = S.byShort.get(s), x = gx(v.lane), c = laneColor(v.lane);
@@ -761,7 +810,10 @@ function renderDetail() {
   const pics = v.pictures || [];
   const curFile = S.pic[v.short] && pics.some(p => p.file === S.pic[v.short]) ? S.pic[v.short] : (pics[0] && pics[0].file);
   const parent = (v.parents || []).map(p => S.byShort.get(p)).find(Boolean);
-  const origin = parent && parent.lane !== v.lane ? `<p class="dmeta">${esc(L.startedFrom(parent.short, laneName(parent.lane)))}</p>` : "";
+  const cf = combinedFrom(v);
+  const origin = (parent && parent.lane !== v.lane && (v.parents || [])[0] === parent.short ? `<p class="dmeta">${esc(L.startedFrom(parent.short, laneName(parent.lane)))}</p>` : "") +
+    (cf && !cf.unknown ? `<p class="dmeta" dir="auto">${esc(cf.option ? L.bringsIn(cf.version, cf.option) : L.bringsInGone(cf.version))}</p>` : "");
+  const combinable = canCombine() && !v.automatic && !v.thinned && !included(v.short);
   const msg = v.automatic ? L.auto : v.message;
   let h = `<div class="dwrap"><div class="dtop"><button class="back" id="back">${esc(L.back)}</button><span class="num">${esc(L.version(v.short, laneName(v.lane)))}</span></div>` +
     `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${esc(msg)}</h2>` +
@@ -776,6 +828,7 @@ function renderDetail() {
   }
   h += `<div class="acts"><button class="btn" id="cmp" data-action="compare">${esc(S.cmp[v.short] === "busy" ? L.comparing : L.compare)}</button>` +
     (v.thinned ? "" : `<button class="btn primary" id="goback" data-action="go-back">${esc(L.goBack)}</button>`) +
+    (combinable ? `<button class="btn" id="combine" data-action="combine">${esc(L.combine)}</button>` : "") +
     `<button class="btn" id="ask" data-action="ask">${esc(L.askChat)}</button></div>`;
   const n = S.notice[v.short];
   h += `<div class="notice ${n && n.err ? "err" : ""}" id="dnotice">${n ? n.html : ""}</div>`;
@@ -822,8 +875,10 @@ function hintHTML(d) {
     }).join("") + `</ul>` : `<p class="lead">${esc(L.noApprovals)}</p>`) + `</div>` +
     `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + (d.options || []).slice().sort((a, b) => a.lane - b.lane).map(o => {
       const v = o.head && S.byShort.get(o.head);
-      return `<li><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button></li>`;
-    }).join("") + `</ul></div></div>`;
+      const comb = canCombine() && !o.current && o.head && !optionIncluded(o)
+        ? `<button class="tbtn" data-action="combine" data-option="${esc(o.name)}">${esc(L.combine)}</button>` : "";
+      return `<li><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button>${comb}</li>`;
+    }).join("") + `</ul><div class="notice ${S.notice.hint && S.notice.hint.err ? "err" : ""}" id="hnotice">${S.notice.hint ? S.notice.hint.html : ""}</div></div></div>`;
 }
 
 /* ------------------------------------------------------------- actions */
@@ -866,6 +921,13 @@ async function chatAction(v, text, okText) {
   try { await sendMessage(text); setNotice(v.short, esc(okText)); }
   catch (e) { setNotice(v.short, `${esc(L.notSent())} <q dir="auto">${esc(text)}</q>`, true); }
 }
+/* combining never writes from here: it asks in the chat, and Claude plans it and asks the user */
+async function combineOption(name) {
+  const text = L.combineOptMsg(name, S.data.option || (currentOption() || {}).name || "", S.data.project);
+  try { await sendMessage(text); S.notice.hint = { html: esc(L.sent) }; }
+  catch (e) { S.notice.hint = { html: `${esc(L.notSent())} <q dir="auto">${esc(text)}</q>`, err: true }; }
+  const n = $("hnotice"); if (n) { n.className = "notice" + (S.notice.hint.err ? " err" : ""); n.innerHTML = S.notice.hint.html; }
+}
 async function loadOlder() {
   const d = S.data, n = d.versions.length, want = Math.min(200, n + 60);
   S.loadingOlder = true; S.notice.older = ""; renderList(d); requestAnimationFrame(drawGraph);
@@ -887,7 +949,8 @@ document.addEventListener("click", ev => {
   const t = ev.target.closest("button");
   if (!t || t.disabled) return;
   const v = S.sel && S.byShort.get(S.sel);
-  if (t.classList.contains("card")) { t.dataset.s === S.sel && matchMedia("(min-width:760px)").matches ? closeDetail() : select(t.dataset.s); }
+  if (t.dataset.option && t.dataset.action === "combine") combineOption(t.dataset.option);
+  else if (t.classList.contains("card")) { t.dataset.s === S.sel && matchMedia("(min-width:760px)").matches ? closeDetail() : select(t.dataset.s); }
   else if (t.classList.contains("lg") || t.dataset.go) { const s = t.dataset.head || t.dataset.go; if (s) { if (S.byShort.get(s) && S.byShort.get(s).automatic) S.showAuto = true; select(s); } }
   else if (t.id === "autoT") { S.showAuto = !S.showAuto; render(); }
   else if (t.id === "fullT") {
@@ -899,6 +962,7 @@ document.addEventListener("click", ev => {
   else if (t.id === "cmp" && v) compareNow(v);
   else if (t.id === "dwcmp" && v) compareDrawings(v);
   else if (t.id === "goback" && v && !v.thinned) chatAction(v, L.goBackMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sent);
+  else if (t.id === "combine" && v) chatAction(v, L.combineVerMsg(v.short, v.message, S.data.project), L.sent);
   else if (t.id === "ask" && v) chatAction(v, L.askMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sentAsk);
   else if (t.id === "older") loadOlder();
   else if (t.id === "saveFirst") sendMessage(L.saveFirstMsg(S.data.project)).then(() => { $("emptyNotice").textContent = L.sentAsk; }, () => { $("emptyNotice").textContent = L.notSent() + " " + L.saveFirstMsg(S.data.project); });

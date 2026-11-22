@@ -14,21 +14,24 @@
  "options": [
   {
    "name": "ראשי",
-   "head": "64ed9e5",
+   "head": "9e2c102",
    "current": true,
-   "lane": 0
+   "lane": 0,
+   "included": true
   },
   {
    "name": "חצר פנימית",
    "head": "f5b52ea",
    "current": false,
-   "lane": 1
+   "lane": 1,
+   "included": true
   },
   {
    "name": "קומה נוספת",
    "head": "b247a6b",
    "current": false,
-   "lane": 2
+   "lane": 2,
+   "included": false
   }
  ],
  "approvals": [
@@ -55,6 +58,67 @@
  ],
  "versions": [
   {
+   "id": "9e2c102883163b2942a37832c585f039096f229e",
+   "short": "9e2c102",
+   "message": "שולבה החלופה \"חצר פנימית\" בחלופה \"ראשי\"",
+   "date": "2026-10-29T17:53:00+02:00",
+   "author": "נועה לוי",
+   "lane": 0,
+   "parents": [
+    "30681ea",
+    "f5b52ea"
+   ],
+   "heads": [
+    "ראשי"
+   ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "תוכניות/קומת-קרקע.dwg",
+    "מודל/נפחים.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "תוכניות/קומת-קרקע.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "combined_from": {
+    "option": "חצר פנימית",
+    "lane": 1,
+    "version": "f5b52ea"
+   },
+   "included": true
+  },
+  {
+   "id": "30681eafe4e590ab4a727bdc7b9d583d9c698545",
+   "short": "30681ea",
+   "message": "נלקח \"מרפסת גג ופרגולה\" מהחלופה \"קומה נוספת\"",
+   "date": "2026-10-29T15:53:00+02:00",
+   "author": "נועה לוי",
+   "lane": 0,
+   "parents": [
+    "64ed9e5"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "מודל/נפחים.3dm"
+   ],
+   "deleted": [],
+   "pictures": [],
+   "combined_from": null,
+   "included": true
+  },
+  {
    "id": "64ed9e55e7c084069d2af5eb545ec657144f0818",
    "short": "64ed9e5",
    "message": "חתך א-א מחדש עם גובהי תקרה",
@@ -64,9 +128,7 @@
    "parents": [
     "0697da6"
    ],
-   "heads": [
-    "ראשי"
-   ],
+   "heads": [],
    "approvals": [],
    "automatic": false,
    "thinned": false,
@@ -90,7 +152,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "b247a6b2ce7da1d642954875fc3756e8c2bcd424",
@@ -113,7 +177,9 @@
     "גיליונות/היתר.indd"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "0697da64dc5bbfc081808a9febe68b66f28d50ef",
@@ -149,7 +215,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "9173b584ca9e7ece81955247deb5443a28ea0020",
@@ -172,7 +240,9 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "956cf08104e0281fabee0a0ce62f087975b11c3e",
@@ -200,7 +270,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "ee8845f80ca822623ee4845074d387c4f4481982",
@@ -223,7 +295,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "d1b34b228e53aeb47cdd7fe4cc6682f5bc743e88",
@@ -260,7 +334,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "aa4425e505f8efb5c76bf9907391658aef6bd266",
@@ -283,7 +359,9 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "4d29a8bab7bdfd73cfa5f510fa50367f0628bccf",
@@ -312,7 +390,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "e3cd404e4b12cfb9563ffd8d0fe5364e470b7820",
@@ -348,7 +428,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "f5b52ead9d614b66f5f4f9d402da0f4476844d5a",
@@ -385,7 +467,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "be8e501093ab446a3ba1bc8066d7297dab20c2ed",
@@ -408,7 +492,9 @@
    ],
    "changed": [],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "3b0a53cb0e1d61e19b2575f4d1f96385eb325490",
@@ -443,7 +529,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "3d28ff6914a507ad5748b68c3749a0758e108469",
@@ -473,7 +561,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cc90fce03cf159c1e81b95f2b574484544f3bfe3",
@@ -509,7 +599,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "0235be8c67dd0429b35cb0cce35b4ac176729405",
@@ -532,7 +624,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c7ed2dbe1ebdf71358338991412e1db383025c82",
@@ -554,7 +648,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "388c7d09144b290702a25828d66ed961f67208bf",
@@ -584,7 +680,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c72242bc41f4c924ed66304ebe000eb31dd9e2fa",
@@ -613,7 +711,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "4f50480058c50dedabf03f60da9823d5bbefe0b4",
@@ -641,7 +741,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "0f1b23d7b17bbe289e0786e6cb77502fc9effe13",
@@ -663,7 +765,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cd81cfa1f6a3043cce62bcb6e43db295f7fb3527",
@@ -693,7 +797,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cae84289a85ec09f936a05f242c7a8aeb610f83a",
@@ -714,7 +820,9 @@
     "חזיתות/דרום.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "5ee625ec7bae920a23198761a96bbe92727c9e35",
@@ -752,7 +860,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "22a67f53ce12ae3abb4655ceb36ef9ff5c1c981c",
@@ -782,7 +892,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "74d69e9ff6f6a2a2343460d08bdaec845d88e11a",
@@ -805,7 +917,9 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "a1fc5f6fac7cfe6dcfec28e6a08fb775afd5884e",
@@ -826,7 +940,9 @@
     "חזיתות/דרום.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "f0107f2bde8f368bad67718e68aba73df9ab9922",
@@ -864,7 +980,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "bf5f7125d9f17bdc016d21c983eff7b3fe0af37d",
@@ -892,7 +1010,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "b3a769ccdf117f575709ae0c9ca8ac661deab3d3",
@@ -916,7 +1036,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "e5e3a8861c0c0d5a6e0af5cddd532eee16242265",
@@ -944,7 +1066,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "540c8f3f8de8496ad0000d62311d8857a133c486",
@@ -972,7 +1096,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "1eeb2093e3ec3ef658100e7030280f4081381ff4",
@@ -1000,7 +1126,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c6b0b49c820c3d37ef9b024b6f1ad7c5c216dc62",
@@ -1033,12 +1161,14 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   }
  ],
  "more": false,
  "storage": {
   "history_bytes": 48300000,
-  "versions": 34
+  "versions": 36
  }
 }

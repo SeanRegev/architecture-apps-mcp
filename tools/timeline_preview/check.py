@@ -9,7 +9,8 @@ shows the drawings, pictures of what changed only via project_compare_picture fo
 picture, a failing project_compare keeps the file list; "What changed in the drawings" sends
 old=parent new=version; "Go back" sends a
 ui/message with the short id and never calls project_versions or any other write tool; "Load
-older" calls project_timeline with a higher limit; theme/locale changes apply; a host that refuses
+older" calls project_timeline with a higher limit; theme/locale changes apply; a combined version shows its tag and joining line, and "Combine
+into the current option" only sends a ui/message; a host that refuses
 tools or messages is handled; the empty project state; no console errors in the screen.
 """
 from __future__ import annotations
@@ -228,6 +229,29 @@ def main():
         check(v.locator("#list").is_hidden() and v.locator("#detail").is_visible(), "narrow: detail replaces the list")
         v.locator("#back").click()
         check(v.locator("#list").is_visible(), "narrow: back to timeline")
+        check(not errors, f"no console errors ({errors})")
+        page.close()
+
+        print("combined versions (Phase 5)")
+        page, errors = open_page(browser, base, w=980)
+        v = preview.view(page)
+        preview.wait_cards(page, 3)
+        preview.wait_quiet(page, 600)
+        comb = next(x for x in sample["versions"] if len(x["parents"]) == 2)
+        row = v.locator(f'li.row[data-s="{comb["short"]}"]')
+        check(row.locator(".comb").inner_text().strip() == f'Combined from {comb["combined_from"]["option"]}',
+              "a combined version shows which option it was combined from")
+        check(v.locator(f'#graph path[data-join="{comb["short"]}"]').count() == 1, "one line joins into the combined version")
+        btn = v.locator('#detail [data-action="combine"]')
+        check(btn.count() == 1 and btn.get_attribute("data-option") == "Extra storey",
+              "Combine into the current option only for options not already part of it")
+        btn.click()
+        page.wait_for_timeout(300)
+        um = sent(page, "ui/message")
+        check(len(um) == 1 and um[0]["params"]["content"][0]["text"] ==
+              f'Combine option "Extra storey" into the current option "{sample["option"]}" of {sample["project"]}.',
+              "Combine sends a ui/message to the chat")
+        check(not sent(page, "tools/call", "project_combine"), "the screen never calls project_combine")
         check(not errors, f"no console errors ({errors})")
         page.close()
 

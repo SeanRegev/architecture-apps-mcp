@@ -57,7 +57,8 @@ def test_no_versions_yet(proj):
     (proj / "notes.txt").write_text("x")
     t = timeline.timeline(str(proj / "plan.dwg"))
     assert t["project"] == "Villa" and t["root"] == str(proj.resolve()) and t["option"] == "main"
-    assert t["options"] == [{"name": "main", "head": None, "current": True, "lane": 0}]
+    assert t["options"] == [{"name": "main", "head": None, "current": True, "lane": 0,
+                             "included": False}]
     assert t["versions"] == [] and t["approvals"] == [] and t["more"] is False
     assert t["uncommitted"] == {"added": ["notes.txt", "plan.dwg"], "changed": [], "deleted": []}
     assert t["storage"]["versions"] == 0 and t["storage"]["history_bytes"] > 0
@@ -85,7 +86,9 @@ def test_one_option_details(proj, clock):
     assert va["added"] == ["plan.dwg"]
     assert not vb["automatic"] and not vb["thinned"] and vb["pictures"] == []
     assert t["uncommitted"] == {"added": [], "changed": ["plan.dwg"], "deleted": ["site.3dm"]}
-    assert t["options"] == [{"name": "main", "head": b["short"], "current": True, "lane": 0}]
+    assert t["options"] == [{"name": "main", "head": b["short"], "current": True, "lane": 0,
+                             "included": True}]
+    assert vb["combined_from"] is None and vb["included"] and va["included"]
     assert t["storage"]["versions"] == 2
     assert dt.datetime.fromisoformat(vb["date"]).utcoffset() is not None
 
@@ -197,7 +200,80 @@ def test_merge_made_by_another_git_tool(proj, clock):
     order = [v["short"] for v in t["versions"]]
     assert order == [m2.id.decode()[:8], m.id.decode()[:8], c["short"], b["short"], a["short"]]
     assert t["versions"][1]["parents"] == [c["short"], b["short"]]
-    assert [v["lane"] for v in t["versions"]] == [0, 0, 0, 0, 0]
+    # lanes follow first parents: m2 -> a is main's line, b stays on B's lane, and m and c (only
+    # reached through m2's second parent, no option of their own) sit on the extra lane
+    assert [v["lane"] for v in t["versions"]] == [0, 2, 2, 1, 0]
+    assert t["versions"][1]["combined_from"] == {"option": "B", "lane": 1, "version": b["short"]}
+    assert t["versions"][0]["combined_from"] == {"option": None, "lane": 2,
+                                                 "version": m.id.decode()[:8]}
+    assert all(v["included"] for v in t["versions"])
+    assert [(o["name"], o["included"]) for o in t["options"]] == [("main", True), ("B", True)]
+
+
+def combine(proj: Path, other: str, msg: str) -> dict:
+    """A combined version on the current option: parents [its last version, `other`'s last]."""
+    with project._open(str(proj)) as p:
+        ours = p.head()
+        theirs = p.branches_map()[other][1]
+        m = p.make_commit(p.obj(ours).tree, [ours, theirs], msg)  # files: ours (as on disk)
+        p.repo.refs[p.branch_ref()] = m.id
+    return {"short": project._short(m.id), "id": m.id.decode()}
+
+
+def test_combined_version(proj, clock):
+    a = save(proj, b"1", "first")
+    project.create_branch(str(proj), "חלופה ב")
+    b1 = save(proj, b"b1", "facade on B")
+    b2 = save(proj, b"b2", "facade 2 on B")
+    project.switch(str(proj), "main")
+    project.create_branch(str(proj), "Courtyard", switch=False)
+    c = save(proj, b"3", "on main")
+    m = combine(proj, "חלופה ב", 'Combined option "חלופה ב" into "main"')
+    t = timeline.timeline(str(proj))
+    v = by_short(t)
+    assert v[m["short"]]["parents"] == [c["short"], b2["short"]]
+    assert v[m["short"]]["lane"] == 0 and v[m["short"]]["heads"] == ["main"]
+    assert v[m["short"]]["combined_from"] == {"option": "חלופה ב", "lane": 2, "version": b2["short"]}
+    # the combined option's versions stay on its own lane, though main now contains them
+    assert {k: v[x["short"]]["lane"] for k, x in (("a", a), ("b1", b1), ("b2", b2), ("c", c))} == {
+        "a": 0, "b1": 2, "b2": 2, "c": 0}
+    assert all(x["included"] for x in t["versions"])
+    assert [(o["name"], o["included"]) for o in t["options"]] == [
+        ("main", True), ("Courtyard", True), ("חלופה ב", True)]
+    json.dumps(t, ensure_ascii=False)
+
+    # from the other option: main's versions after the split are not part of it
+    project.switch(str(proj), "חלופה ב")
+    t = timeline.timeline(str(proj))
+    v = by_short(t)
+    assert [(o["name"], o["included"]) for o in t["options"]] == [
+        ("חלופה ב", True), ("Courtyard", True), ("main", False)]
+    assert not v[m["short"]]["included"] and not v[c["short"]]["included"]
+    assert v[b2["short"]]["included"] and v[a["short"]]["included"]
+    assert v[m["short"]]["lane"] == 2 and v[b2["short"]]["lane"] == 0
+
+
+def test_combined_from_a_deleted_option_and_beyond_the_limit(proj, clock):
+    save(proj, b"1", "first")
+    project.create_branch(str(proj), "B")
+    b1 = save(proj, b"b1", "on B")
+    b2 = save(proj, b"b2", "on B again")
+    project.switch(str(proj), "main")
+    for i in range(3):
+        save(proj, f"m{i}".encode(), f"main {i}")
+    m = combine(proj, "B", "combined B")
+    with project._open(str(proj)) as p:
+        del p.repo.refs[b"refs/heads/B"]
+    t = timeline.timeline(str(proj))
+    v = by_short(t)
+    assert [o["name"] for o in t["options"]] == ["main"]
+    assert v[m["short"]]["combined_from"] == {"option": None, "lane": 1, "version": b2["short"]}
+    assert v[b2["short"]]["lane"] == 1 and v[b1["short"]]["lane"] == 1
+    # the second parent is older than what's returned: its option is still known
+    project.create_branch(str(proj), "B", from_ref=b2["short"], switch=False)
+    t = timeline.timeline(str(proj), limit=2)
+    assert b2["short"] not in by_short(t) and t["more"]
+    assert t["versions"][0]["combined_from"] == {"option": "B", "lane": 1, "version": b2["short"]}
 
 
 def test_thinned_versions(tmp_path, monkeypatch):

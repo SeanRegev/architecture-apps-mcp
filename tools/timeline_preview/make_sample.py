@@ -1,7 +1,9 @@
 """Generate sample timeline data for the preview host (no dependencies).
 
 Writes, next to this file:
-  sample.json      English project, 3 options, newest 25 of 31 versions (more: true)
+  sample.json      English project, 3 options, newest 25 of 34 versions (more: true); the newest
+                   two show Phase 5: a version that took one change from another option, and a
+                   combined version (two parents) that brought in the Courtyard option
   sample_full.json the same project with all 31 versions (what "Load older" returns)
   sample_he.json   a Hebrew project (Hebrew option names and messages)
   empty.json       a project with no versions yet
@@ -381,6 +383,51 @@ def _ap_key(key: str, offset: int) -> str:
     return key
 
 
+def combine(spec, versions, options):
+    """Phase 5 (project_combine): on the main option, a version that took one change from
+    "Extra storey" (one parent, message 'Took "..."') and then a combined version that brought in
+    "Courtyard" (two parents: [main's last, Courtyard's last]). Adds "combined_from" and
+    "included" (timeline.py) to every version and "included" to every option."""
+    by = {v["short"]: v for v in versions}
+    head = {o["lane"]: by[o["head"]] for o in options}
+    main, court, storey = head[0], head[1], head[2]
+    took_from = next(v for v in versions if v["lane"] == 2 and ("pergola" in v["message"] or "פרגולה" in v["message"]))
+    t0 = max(datetime.fromisoformat(v["date"]) for v in versions)
+    en = spec is EN
+    took_id, comb_id = sid(spec["project"] + "took"), sid(spec["project"] + "combined")
+    took = {"id": took_id, "short": took_id[:7],
+            "message": (f'Took "{took_from["message"]}" from option "{spec["options"][2]}"' if en else
+                        f'נלקח "{took_from["message"]}" מהחלופה "{spec["options"][2]}"'),
+            "date": (t0 + timedelta(hours=3)).isoformat(), "author": spec["author"], "lane": 0,
+            "parents": [main["short"]], "heads": [], "approvals": [], "automatic": False, "thinned": False,
+            "added": [], "changed": [spec["files"][4]], "deleted": [], "pictures": []}
+    comb = {"id": comb_id, "short": comb_id[:7],
+            "message": (f'Combined option "{spec["options"][1]}" into "{spec["options"][0]}"' if en else
+                        f'שולבה החלופה "{spec["options"][1]}" בחלופה "{spec["options"][0]}"'),
+            "date": (t0 + timedelta(hours=5)).isoformat(), "author": spec["author"], "lane": 0,
+            "parents": [took["short"], court["short"]], "heads": [spec["options"][0]], "approvals": [],
+            "automatic": False, "thinned": False, "added": [], "changed": [spec["files"][0], spec["files"][4]],
+            "deleted": [], "pictures": [{"file": spec["files"][0], "app": "autocad", "width": 240, "height": 160}]}
+    main["heads"] = [h for h in main["heads"] if h != spec["options"][0]]
+    options[0]["head"] = comb["short"]
+    versions[:0] = [comb, took]
+    by = {v["short"]: v for v in versions}
+    reach, todo = set(), [comb["short"]]
+    while todo:
+        s = todo.pop()
+        if s in reach or s not in by:
+            continue
+        reach.add(s)
+        todo += by[s]["parents"]
+    for v in versions:
+        v["combined_from"] = None
+        v["included"] = v["short"] in reach
+    comb["combined_from"] = {"option": spec["options"][1], "lane": 1, "version": court["short"]}
+    for o in options:
+        o["included"] = o["head"] in reach
+    assert storey["short"] not in reach and court["short"] in reach
+
+
 def payload(spec, versions, options, approvals, limit, files_now):
     shown = versions[:limit]
     return {
@@ -411,6 +458,7 @@ def main():
         approvals.append({"name": versions[-1]["approvals"][0], "version": orphan_id[:7], "message": ""})
         versions.sort(key=lambda x: x["date"], reverse=True)
         approvals.sort(key=lambda a: next(x["date"] for x in versions if x["short"] == a["version"]), reverse=True)
+        combine(spec, versions, options)
         if name == "sample":
             (HERE / "sample.json").write_text(json.dumps(payload(spec, versions, options, approvals, 25, now),
                                                          ensure_ascii=False, indent=1), encoding="utf-8")

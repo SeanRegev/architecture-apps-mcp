@@ -19,6 +19,12 @@ Behaviour rules checked:
   new=<version>), only for versions with a parent and a changed drawing;
 - only read-only tools are ever called;
 - "go back" only as a ui/message to the chat (role user), never a write tool;
+- a combined version (two parents, Phase 5) is one card with a line joining into its dot from the
+  other option's lane (also when that version is older than the loaded ones) and a "Combined from
+  <option>" tag ("שולב מ<option>"), from combined_from or, for an older server, the loaded data;
+- "Combine into the current option" (options list, and a version's detail panel) appears only for
+  options/versions not part of the current option, and only sends a ui/message to the chat: it
+  never calls project_combine or any other write tool;
 - Hebrew messages render right-to-left;
 - nothing is fetched from the network.
 """
@@ -220,7 +226,7 @@ window.addEventListener('message', (ev) => {
                       containerDimensions: {maxHeight: 1400, width: 900},
                       toolInfo: {tool: {name: 'project_timeline', inputSchema: {type: 'object'}}}}});
     case 'tools/call': return handleTool(m.id, m.params);
-    case 'ui/message': return reply(m.id, {});
+    case 'ui/message': return window.__msgFail ? fail(m.id, -32000, 'refused') : reply(m.id, {});
     case 'ui/open-link': return reply(m.id, {});
     case 'ui/update-model-context': return reply(m.id, {});
     case 'ui/request-display-mode': return reply(m.id, {mode: 'inline'});
@@ -233,13 +239,13 @@ document.body.appendChild(frame);
 """
 
 
-def _host_html() -> str:
+def _host_html(sample: dict = SAMPLE) -> str:
     def blob(x: str) -> str:
         return x.replace("</", "<\\/")
     screen = HTML_FILE.read_text(encoding="utf-8")
     return ("<!doctype html><html><head><meta charset='utf-8'><title>fake host</title></head><body>"
             f"<script type='application/json' id='screen-html'>{blob(json.dumps(screen))}</script>"
-            f"<script type='application/json' id='sample'>{blob(json.dumps(SAMPLE))}</script>"
+            f"<script type='application/json' id='sample'>{blob(json.dumps(sample))}</script>"
             f"<script type='text/plain' id='png'>{base64.b64encode(_png()).decode()}</script>"
             f"<script type='text/plain' id='marker'>{COMPARE_MARKER}</script>"
             f"<script type='application/json' id='compare'>{blob(json.dumps(COMPARE_RESULT))}</script>"
@@ -297,6 +303,10 @@ class Host:
 
 @pytest.fixture
 def host(browser):
+    yield from _open_host(browser, SAMPLE, VERSIONS)
+
+
+def _open_host(browser, sample, versions):
     context = browser.new_context(viewport={"width": 1000, "height": 1500})
     network: list[str] = []
     errors: list[str] = []
@@ -304,7 +314,7 @@ def host(browser):
     def route(r):
         url = r.request.url
         if url == HOST_URL:
-            r.fulfill(status=200, content_type="text/html; charset=utf-8", body=_host_html())
+            r.fulfill(status=200, content_type="text/html; charset=utf-8", body=_host_html(sample))
         else:
             network.append(url)
             r.abort()
@@ -319,7 +329,7 @@ def host(browser):
     h = Host(page, network, errors)
     h.wait_for(lambda: page.evaluate("window.__initialized"), 8.0, "ui/notifications/initialized")
     # let the screen render the tool result
-    h.wait_for(lambda: all(v["message"] in h.text() for v in VERSIONS if not v["automatic"]), 8.0,
+    h.wait_for(lambda: all(v["message"] in h.text() for v in versions if not v["automatic"]), 8.0,
                "the version messages to appear")
     yield h
     context.close()
@@ -694,3 +704,184 @@ def test_compare_in_hebrew_is_right_to_left(host):
     assert "חדש" in plan.locator(".leg").inner_text()
     assert "AutoCAD" in host.screen.locator('.dw[data-file="site.dwg"]').inner_text()
     assert host.errors == []
+
+
+# ------------------------------------------------------------------ combined versions (Phase 5)
+
+def _cv(c, message, lane, parents, *, combined_from=None, included=True, **kw):
+    v = _v(c, message, lane, parents, **kw)
+    v["combined_from"] = combined_from
+    v["included"] = included
+    return v
+
+
+SHORT = {c: _id(c)[:7] for c in ("m9", "t8", "z8", "z7", "d4", "c3", "b2", "a1", "x0")}
+COMBINED_MSG = 'Combined option "חלופה ב" into "main"'
+TOOK_MSG = 'Took "Zen roof" from option "Zen"'
+COMBINED_VERSIONS = [
+    _cv("m9", COMBINED_MSG, 0, ["t8", "c3"], heads=["main"], changed=["plan.3dm"],
+        date="2026-11-19T18:00:00+02:00",
+        combined_from={"option": "חלופה ב", "lane": 1, "version": SHORT["c3"]}),
+    # Zen brought main in, but main's version is older than the loaded ones (a0 not returned)
+    _cv("z8", "Zen up to date with main", 2, ["z7", "x0"], heads=["Zen"], included=False,
+        date="2026-11-19T17:30:00+02:00",
+        combined_from={"option": "main", "lane": 0, "version": SHORT["x0"]}),
+    _cv("t8", TOOK_MSG, 0, ["d4"], changed=["roof.3dm"], date="2026-11-19T17:00:00+02:00"),
+    _cv("z7", "Zen roof", 2, ["b2"], included=False, added=["roof.3dm"], date="2026-11-19T16:30:00+02:00"),
+    _cv("d4", "Stairs moved to the north wall", 0, ["b2"], changed=["plan.3dm"],
+        date="2026-11-19T16:00:00+02:00"),
+    _cv("c3", HEBREW_MESSAGE, 1, ["b2"], heads=["חלופה ב"], changed=["plan.3dm"],
+        date="2026-11-19T15:00:00+02:00", author="דנה"),
+    _cv("b2", "Client meeting layout", 0, ["a1"], changed=["plan.3dm"], date="2026-11-18T12:00:00+02:00"),
+]
+COMBINED_SAMPLE = {
+    **SAMPLE, "approvals": [],
+    "options": [{"name": "main", "head": SHORT["m9"], "current": True, "lane": 0, "included": True},
+                {"name": "חלופה ב", "head": SHORT["c3"], "current": False, "lane": 1, "included": True},
+                {"name": "Zen", "head": SHORT["z8"], "current": False, "lane": 2, "included": False}],
+    "versions": COMBINED_VERSIONS, "more": True,
+    "storage": {"history_bytes": 1000, "versions": 9},
+}
+COMBINE_BTN = '[data-action="combine"]'
+
+
+def _older_server(sample: dict) -> dict:
+    """The same data from a server before Phase 5: no combined_from / included."""
+    vs = [{k: x for k, x in v.items() if k not in ("combined_from", "included")} for v in sample["versions"]]
+    opts = [{k: x for k, x in o.items() if k != "included"} for o in sample["options"]]
+    return {**sample, "versions": vs, "options": opts}
+
+
+@pytest.fixture(params=["new", "older-server"])
+def chost(browser, request):
+    sample = COMBINED_SAMPLE if request.param == "new" else _older_server(COMBINED_SAMPLE)
+    for h in _open_host(browser, sample, COMBINED_VERSIONS):
+        h.mode = request.param
+        yield h
+
+
+def _row(h: Host, c: str):
+    return h.screen.locator(f'li.row[data-s="{SHORT[c]}"]')
+
+
+def _messages(h: Host) -> list[str]:
+    return [" ".join(b.get("text", "") for b in (m.get("params") or {}).get("content", []))
+            for m in h.requests("ui/message")]
+
+
+def _no_writes(h: Host):
+    for call in h.tool_calls():
+        assert call.get("name") in READ_ONLY_TOOLS, f"the screen called a non-read-only tool: {call}"
+    assert not h.tool_calls("project_combine")
+    assert [u for u in h.network if not re.match(r"^(about|data|blob):", u)] == []
+    assert h.errors == []
+
+
+def test_combined_version_is_one_card_with_a_joining_line(chost):
+    h = chost
+    assert h.screen.locator(".card[data-version]").count() == len(COMBINED_VERSIONS)
+    assert h.screen.locator(f'.card[data-version="{SHORT["m9"]}"]').count() == 1
+    h.wait_for(lambda: h.screen.locator('#graph path[data-join]').count() >= 1, 3.0, "the graph")
+    joins = h.screen.evaluate("() => [...document.querySelectorAll('#graph path[data-join]')].map(p => "
+                              "({s: p.dataset.join, d: p.getAttribute('d'), stroke: p.getAttribute('stroke'),"
+                              " op: p.getAttribute('opacity')}))")
+    by = {}
+    for j in joins:
+        by.setdefault(j["s"], []).append(j)
+    assert set(by) == {SHORT["m9"], SHORT["z8"]} and all(len(x) == 1 for x in by.values()), joins
+    # the line comes in the other option's colour and ends on the combined version's dot
+    m9 = by[SHORT["m9"]][0]
+    assert m9["stroke"] == "var(--l1)" and m9["op"] is None, m9
+    nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", m9["d"])]
+    dots = h.screen.evaluate("() => [...document.querySelectorAll('#graph circle')].map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')])")
+    assert any(abs(cx - nums[-2]) < .01 and abs(cy - nums[-1]) < .01 for cx, cy in dots), (m9, dots)
+    # ...and starts on the second parent's dot (the Hebrew option's newest version)
+    assert any(abs(cx - nums[0]) < .01 and abs(cy - nums[1]) < .01 for cx, cy in dots), (m9, dots)
+    assert nums[0] != nums[-2], "the line comes from another lane"
+    # the other side's version is older than the loaded ones: a faint line from main's lane
+    z8 = by[SHORT["z8"]][0]
+    assert z8["op"] == ".45", z8
+    # main's lane when the server says so; an older server can't know: it stays on Zen's lane
+    assert z8["stroke"] == ("var(--l0)" if h.mode == "new" else "var(--l2)"), z8
+    # a version that took one change from another option is a normal one-parent version
+    t8 = _row(h, "t8")
+    assert t8.locator(".comb").count() == 0
+    _no_writes(h)
+
+
+def test_combined_from_tag(chost):
+    h = chost
+    tag = _row(h, "m9").locator(".comb")
+    assert tag.count() == 1 and tag.inner_text().strip() == "Combined from חלופה ב"
+    assert h.screen.locator("#list .comb").count() == 2
+    z8 = _row(h, "z8").locator(".comb").inner_text().strip()
+    # an older server doesn't say the option of a version it didn't return
+    assert z8 == ("Combined from main" if h.mode == "new" else "Combined"), z8
+    h.screen.locator(f'.card[data-version="{SHORT["m9"]}"]').click()
+    h.page.wait_for_timeout(200)
+    d = h.screen.locator("#detail").inner_text()
+    assert "Combined from חלופה ב" in d and f"Brings in version {SHORT['c3']}" in d, d
+    assert h.screen.locator(f"#detail {COMBINE_BTN}").count() == 0, "already part of the current option"
+    _no_writes(h)
+
+
+def test_combine_an_option_only_asks_in_the_chat(chost):
+    h = chost
+    btns = h.screen.locator(f"#detail {COMBINE_BTN}")
+    assert btns.count() == 1, "only Zen is not part of the current option yet"
+    assert btns.first.get_attribute("data-option") == "Zen"
+    btns.first.focus()
+    h.page.keyboard.press("Enter")
+    h.wait_for(lambda: h.requests("ui/message"), 5.0, "a ui/message")
+    assert _messages(h) == ['Combine option "Zen" into the current option "main" of Villa Carmel.']
+    assert h.requests("ui/message")[-1]["params"]["role"] == "user"
+    h.wait_for(lambda: "Claude" in h.screen.locator("#hnotice").inner_text(), 3.0, "the sent notice")
+    _no_writes(h)
+
+
+def test_combine_one_version_only_asks_in_the_chat(chost):
+    h = chost
+    for c in ("m9", "t8", "d4", "c3"):  # part of the current option: nothing to combine
+        h.screen.locator(f'.card[data-version="{SHORT[c]}"]').click()
+        h.page.wait_for_timeout(100)
+        assert h.screen.locator(f"#detail {COMBINE_BTN}").count() == 0, c
+    h.screen.locator(f'.card[data-version="{SHORT["z7"]}"]').click()
+    btn = h.screen.locator(f"#detail {COMBINE_BTN}")
+    assert btn.count() == 1 and btn.inner_text() == "Combine into the current option"
+    btn.click()
+    h.wait_for(lambda: h.requests("ui/message"), 5.0, "a ui/message")
+    assert _messages(h) == [f'From version {SHORT["z7"]} ("Zen roof"), take only its changes into the '
+                            'current option of Villa Carmel.']
+    h.wait_for(lambda: "Claude" in h.screen.locator("#dnotice").inner_text(), 3.0, "the sent notice")
+    _no_writes(h)
+
+
+def test_combine_refused_by_the_host_shows_the_text(chost):
+    h = chost
+    h.page.evaluate("window.__msgFail = true")
+    h.screen.locator(f"#detail {COMBINE_BTN}").first.click()
+    h.wait_for(lambda: "err" in (h.screen.locator("#hnotice").get_attribute("class") or ""), 5.0, "the error")
+    assert 'Combine option "Zen"' in h.screen.locator("#hnotice").inner_text()
+    _no_writes(h)
+
+
+def test_combined_in_hebrew_is_right_to_left(chost):
+    h = chost
+    h.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed',"
+                    " params: {locale: 'he-IL'}})")
+    h.wait_for(lambda: h.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
+    tag = _row(h, "m9").locator(".comb span")
+    assert tag.inner_text().strip() == "שולב מחלופה ב"
+    assert tag.evaluate("e => getComputedStyle(e).direction") == "rtl"
+    z8 = _row(h, "z8").locator(".comb span").inner_text().strip()
+    assert z8 == ("שולב מ-main" if h.mode == "new" else "שולב"), z8
+    # the joining line is mirrored: it still ends on the combined version's dot
+    d = h.screen.locator(f'#graph path[data-join="{SHORT["m9"]}"]').get_attribute("d")
+    nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", d)]
+    assert nums[0] < nums[-2], "in RTL the other lane is to the left"
+    btn = h.screen.locator(f"#detail {COMBINE_BTN}").first
+    assert btn.inner_text() == "שילוב בחלופה הנוכחית"
+    btn.click()
+    h.wait_for(lambda: h.requests("ui/message"), 5.0, "a ui/message")
+    assert _messages(h) == ['שלב את החלופה "Zen" בחלופה הנוכחית "main" של Villa Carmel.']
+    _no_writes(h)

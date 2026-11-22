@@ -1,4 +1,6 @@
-"""Take the preview screenshots into ./screenshots (light/dark, wide/narrow, detail, Hebrew, empty).
+"""Take the preview screenshots into ./screenshots (light/dark, wide/narrow, detail, Hebrew, empty,
+drawing compare: "compare" = Compare with now on the newest version, scrolled to the drawings;
+"drawings" = What changed in the drawings on the newest version).
 
     python tools/timeline_preview/shots.py
 """
@@ -27,6 +29,13 @@ SHOTS = [
     ("hebrew-narrow-dark", 380, dict(theme="dark", w=380, data="he"), None),
     ("fullscreen-light", 1280, dict(theme="light", mode="fullscreen"), "detail"),
     ("empty-light", 760, dict(theme="light", w=740, data="empty"), None),
+    ("compare-wide-light", 1000, dict(theme="light", w=980), "compare"),
+    ("compare-wide-dark", 1000, dict(theme="dark", w=980), "compare"),
+    ("compare-narrow-light", 380, dict(theme="light", w=380), "compare"),
+    ("compare-hebrew-light", 1000, dict(theme="light", w=980, data="he"), "compare"),
+    ("compare-hebrew-narrow-dark", 380, dict(theme="dark", w=380, data="he"), "compare"),
+    ("drawings-wide-light", 1000, dict(theme="light", w=980), "drawings"),
+    ("drawings-hebrew-dark", 1000, dict(theme="dark", w=980, data="he"), "drawings"),
 ]
 
 
@@ -61,6 +70,19 @@ def main():
                 v.locator("#cmpres").wait_for()
                 preview.wait_quiet(page, 700)
                 v.locator("#detail").evaluate("e => e.scrollTop = 0")
+            elif action in ("compare", "drawings"):
+                v.locator(".row:not(.auto) .card").first.click()
+                if action == "compare":
+                    v.locator("#cmp").click()
+                    v.locator("#cmpres .dw").first.wait_for()
+                    sec = "#cmpres"
+                else:
+                    v.locator("#dwcmp").click()
+                    v.locator("#dwres .dw").first.wait_for()
+                    sec = "#dwres"
+                v.locator(sec).evaluate("e => { const d = document.getElementById('detail');"
+                                        " d.scrollTop += e.getBoundingClientRect().top - d.getBoundingClientRect().top - 8; }")
+                preview.wait_quiet(page, 1200)
             target = page if params.get("mode") == "fullscreen" else page.locator("#view")
             target.screenshot(path=str(OUT / f"{name}.png"))
             shrink(OUT / f"{name}.png")

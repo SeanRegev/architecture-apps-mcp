@@ -9,7 +9,15 @@ Behaviour rules checked:
 - the handshake (ui/initialize first, then ui/notifications/initialized);
 - one card per version of the tool result;
 - pictures only through tools/call project_picture (and only for versions that have pictures);
-- "compare with now" only through tools/call project_history with show="changes";
+- "compare with now" only through tools/call project_history with show="changes", plus
+  project_compare(old=<version>, new="") for what changed inside the drawings: counts per kind
+  (only non-zero), the top 5 layers, layer table changes, the note of file-level drawings, the
+  other files; when project_compare fails (isError, or a server without it) the file list stays;
+- pictures of what changed only through tools/call project_compare_picture, and only for drawings
+  project_compare marked picture: true, with a colour legend;
+- "What changed in the drawings" (Files in this version) sends project_compare(old=<parent>,
+  new=<version>), only for versions with a parent and a changed drawing;
+- only read-only tools are ever called;
 - "go back" only as a ui/message to the chat (role user), never a write tool;
 - Hebrew messages render right-to-left;
 - nothing is fetched from the network.
@@ -88,6 +96,43 @@ SAMPLE = {
     "storage": {"history_bytes": 12_345_678, "versions": 5},
 }
 COMPARE_MARKER = "compare-marker-new-wing.3dm"
+NOTE_DWG = ("DWG drawings can't be read without AutoCAD, so only the file is compared. "
+            "The pictures saved with the versions show the difference.")
+HEBREW_LAYER = "קירות חוץ"
+SIXTH_LAYER = "Z-SIXTH-LAYER"
+
+
+def _layer(layer, added=0, removed=0, changed=0, moved=0):
+    return {"layer": layer, "added": added, "removed": removed, "changed": changed, "moved": moved}
+
+
+def _entry(file, status, counts, by_layer, layers=None, moved=()):
+    c = {"added": 0, "removed": 0, "changed": 0, "moved": 0, "unchanged": 40, **counts}
+    return {"file": file, "kind": "rhino", "status": status, "compared": "objects", "note": None,
+            "picture": True, "units": "cm", "objects_before": 40, "objects_after": 45, "counts": c,
+            "by_layer": by_layer, "by_type": [], "more": False, "summary": [],
+            "layers": layers or {"added": [], "removed": [], "renamed": [], "changed": []},
+            "objects": {"added": [], "removed": [], "changed": [], "moved": list(moved)}}
+
+
+# a project_compare result shaped like drawing_compare.compare() (old/new are filled in by the host)
+COMPARE_RESULT = {
+    "drawings": [
+        _entry(COMPARE_MARKER, "added", {"added": 3}, [_layer("A-WALL", added=3)]),
+        _entry("plan.3dm", "changed", {"added": 2, "changed": 1, "moved": 4},
+               [_layer("A-WALL-EXT", added=2, moved=2), _layer(HEBREW_LAYER, changed=1, moved=1),
+                _layer("A-DOOR", moved=1), _layer("L4"), _layer("L5"), _layer(SIXTH_LAYER)],
+               {"added": [], "removed": ["OLD-NOTES"], "renamed": [{"from": "WALLS", "to": "A-WALL-EXT"}],
+                "changed": []},
+               moved=[{"id": "m1", "type": "line", "layer": "A-DOOR", "name": "", "what": [],
+                       "by": [120, 0, 0], "distance": 120.0}]),
+        {"file": "site.dwg", "kind": "dwg", "status": "changed", "compared": "file", "note": NOTE_DWG,
+         "picture": False},
+    ],
+    "other_files": {"added": [], "changed": ["sheet.ai"], "deleted": []},
+    "more_drawings": 0,
+    "summary": ["plan.3dm: 2 added, 4 moved, 1 changed (45 objects now)."],
+}
 
 
 def _png(w=4, h=3) -> bytes:
@@ -114,6 +159,8 @@ const SCREEN = JSON.parse(document.getElementById('screen-html').textContent);
 const SAMPLE = JSON.parse(document.getElementById('sample').textContent);
 const PNG = document.getElementById('png').textContent.trim();
 const COMPARE_MARKER = document.getElementById('marker').textContent.trim();
+const COMPARE = JSON.parse(document.getElementById('compare').textContent);
+window.__cmpMode = 'ok';  // 'ok' | 'error' (isError result) | 'missing' (JSON-RPC error: no such tool)
 window.__log = [];       // every message from the screen: {seq, dir:"in", msg}
 window.__sent = [];      // every message to the screen
 window.__initialized = false;
@@ -123,6 +170,7 @@ frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
 frame.style.width = '900px'; frame.style.height = '1400px'; frame.style.border = '0';
 const toolResult = {content: [{type: 'text', text: JSON.stringify(SAMPLE)}], structuredContent: SAMPLE};
 function send(msg) { window.__sent.push({seq: ++seq, msg}); frame.contentWindow.postMessage(msg, '*'); }
+window.__send = send;
 function reply(id, result) { send({jsonrpc: '2.0', id, result}); }
 function fail(id, code, message) { send({jsonrpc: '2.0', id, error: {code, message}}); }
 function toolText(obj) { return {content: [{type: 'text', text: JSON.stringify(obj)}], structuredContent: obj}; }
@@ -135,6 +183,12 @@ function handleTool(id, params) {
     const old = args.old || 'HEAD';
     return reply(id, toolText({changes: {old: String(old).slice(0, 7), new: 'disk',
       added: [COMPARE_MARKER], changed: ['plan.3dm'], deleted: []}}));
+  }
+  if (name === 'project_compare' || name === 'project_compare_picture') {
+    if (window.__cmpMode === 'missing') return fail(id, -32602, 'Unknown tool: ' + name);
+    if (window.__cmpMode === 'error') return reply(id, {isError: true, content: [{type: 'text', text: 'It broke.'}]});
+    if (name === 'project_compare_picture') return reply(id, {content: [{type: 'image', data: PNG, mimeType: 'image/png'}]});
+    return reply(id, toolText({...COMPARE, old: String(args.old).slice(0, 7), new: args.new ? String(args.new).slice(0, 7) : 'disk'}));
   }
   if (name === 'project_timeline') return reply(id, toolResult);
   return reply(id, {isError: true, content: [{type: 'text', text: 'fake host: tool ' + name + ' not allowed'}]});
@@ -188,6 +242,7 @@ def _host_html() -> str:
             f"<script type='application/json' id='sample'>{blob(json.dumps(SAMPLE))}</script>"
             f"<script type='text/plain' id='png'>{base64.b64encode(_png()).decode()}</script>"
             f"<script type='text/plain' id='marker'>{COMPARE_MARKER}</script>"
+            f"<script type='application/json' id='compare'>{blob(json.dumps(COMPARE_RESULT))}</script>"
             f"<script>{HOST_JS}</script></body></html>")
 
 
@@ -495,7 +550,8 @@ def test_never_calls_a_write_tool(host):
             ok.click()
     host.page.wait_for_timeout(500)
     allowed = READ_ONLY_TOOLS
-    assert {"project_picture", "project_history", "project_timeline"} <= allowed
+    assert {"project_picture", "project_history", "project_timeline", "project_compare",
+            "project_compare_picture"} <= allowed
     for call in host.tool_calls():
         assert call.get("name") in allowed, f"the screen called a non-read-only tool: {call}"
         assert call.get("name") not in ("project_versions", "project_save")
@@ -513,4 +569,128 @@ def test_nothing_is_fetched_from_the_network(host):
 def test_no_script_errors(host):
     open_card(host, HEBREW_MESSAGE)
     host.page.wait_for_timeout(300)
+    assert host.errors == []
+
+
+# ------------------------------------------------------------------ drawing compare
+
+DRAWINGS = re.compile(r"what changed in the drawings|מה השתנה בשרטוטים", re.I)
+PICTURE_FILES = {e["file"] for e in COMPARE_RESULT["drawings"] if e["picture"]}
+
+
+def _compare_now(h: Host, msg: str):
+    c = open_card(h, msg)
+    btn = find_action(h, c, COMPARE, ("compare", "diff"))
+    assert btn is not None
+    btn.click()
+    return h.wait_for(lambda: h.tool_calls("project_compare"), 5.0, "a project_compare call")
+
+
+def _show_pictures(h: Host):
+    """Scroll every drawing picture into view (they load lazily)."""
+    for k in range(h.screen.locator(".dpic").count()):
+        h.screen.locator(".dpic").nth(k).scroll_into_view_if_needed()
+        h.page.wait_for_timeout(150)
+
+
+def test_compare_with_now_shows_what_changed_inside_the_drawings(host):
+    target = next(v for v in VERSIONS if v["message"] == "Stairs moved to the north wall")
+    calls = _compare_now(host, target["message"])
+    args = calls[-1].get("arguments") or {}
+    assert _matches_version(args.get("old"), target), args
+    assert not args.get("new") and args.get("path") == PROJECT_ROOT, args
+    assert host.tool_calls("project_history"), "the file comparison is still asked"
+    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "three drawings")
+    plan = host.screen.locator('.dw[data-file="plan.3dm"]')
+    text = plan.inner_text()
+    for word in ("2 added", "1 changed", "4 moved", "up to 120 cm", "A-WALL-EXT", HEBREW_LAYER, "A-DOOR", "L5"):
+        assert word in text, (word, text)
+    assert "removed" not in plan.locator(".bdg").inner_text(), "zero counts are left out"
+    assert SIXTH_LAYER not in text and "1 more layer" in text, "only the top 5 layers are listed"
+    lyr = plan.locator(".lyr").inner_text()
+    assert "WALLS" in lyr and "OLD-NOTES" in lyr and "renamed" in lyr and "removed" in lyr, lyr
+    assert NOTE_DWG in host.screen.locator('.dw[data-file="site.dwg"]').inner_text()
+    assert "sheet.ai" in host.text() and "Other files" in host.text()
+    assert COMPARE_MARKER in host.text()
+    assert host.errors == []
+
+
+def test_compare_pictures_only_for_drawings_with_picture(host):
+    target = next(v for v in VERSIONS if v["message"] == "Stairs moved to the north wall")
+    _compare_now(host, target["message"])
+    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    assert host.screen.locator('.dw[data-file="site.dwg"] .dpic').count() == 0
+    _show_pictures(host)
+    calls = host.wait_for(lambda: len(host.tool_calls("project_compare_picture")) >= len(PICTURE_FILES) and
+                          host.tool_calls("project_compare_picture"), 5.0, "the compare pictures")
+    for c in calls:
+        a = c.get("arguments") or {}
+        assert a.get("file") in PICTURE_FILES, a
+        assert _matches_version(a.get("old"), target) and not a.get("new") and a.get("path") == PROJECT_ROOT, a
+    assert len({c["arguments"]["file"] for c in calls}) == len(calls), "each picture asked once"
+    host.wait_for(lambda: host.screen.locator(".dpic img").count() == len(PICTURE_FILES), 5.0, "the pictures shown")
+    srcs = host.screen.evaluate("() => [...document.querySelectorAll('.dpic img')].map(i => i.src)")
+    assert all(s.startswith("data:image/png") for s in srcs), srcs
+    legend = host.screen.locator('.dw[data-file="plan.3dm"] .leg')
+    assert legend.locator("svg").count() == 3
+    lt = legend.inner_text()
+    assert "new" in lt and "removed or old place" in lt and "unchanged" in lt, lt
+    assert not [u for u in host.network if not re.match(r"^(about|data|blob):", u)]
+
+
+def test_what_changed_in_the_drawings_sends_parent_and_version(host):
+    target = next(v for v in VERSIONS if v["message"] == "Client meeting layout")
+    parent = next(v for v in VERSIONS if v["short"] == target["parents"][0])
+    c = open_card(host, target["message"])
+    btn = find_action(host, c, DRAWINGS, ("drawings",))
+    assert btn is not None, "no 'What changed in the drawings' button"
+    btn.click()
+    calls = host.wait_for(lambda: host.tool_calls("project_compare"), 5.0, "a project_compare call")
+    a = calls[-1]["arguments"]
+    assert _matches_version(a.get("old"), parent) and _matches_version(a.get("new"), target), a
+    assert host.tool_calls("project_history") == [], "only the drawings were compared"
+    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    _show_pictures(host)
+    pics = host.wait_for(lambda: host.tool_calls("project_compare_picture"), 5.0, "a compare picture")
+    assert all(_matches_version(p["arguments"].get("new"), target) and
+               _matches_version(p["arguments"].get("old"), parent) for p in pics), pics
+    # cached: opening another version and coming back doesn't ask again
+    open_card(host, "Stairs moved to the north wall")
+    open_card(host, target["message"])
+    host.page.wait_for_timeout(300)
+    assert len(host.tool_calls("project_compare")) == 1
+    assert host.screen.locator(".dw").count() == 3
+    # no parent: no button
+    c = open_card(host, "First sketch of the villa")
+    assert host.screen.locator('[data-action="drawings"]').count() == 0
+
+
+@pytest.mark.parametrize("mode", ["error", "missing"])
+def test_compare_falls_back_to_the_file_list(host, mode):
+    host.page.evaluate(f"window.__cmpMode = '{mode}'")
+    _compare_now(host, "Stairs moved to the north wall")
+    host.wait_for(lambda: COMPARE_MARKER in host.text(), 5.0, "the file list")
+    host.page.wait_for_timeout(400)
+    assert host.screen.locator(".dw").count() == 0
+    assert host.screen.locator("#cmpres .fl li").count() == 2
+    assert "It broke" not in host.text() and "couldn't" not in host.text()
+    assert host.tool_calls("project_compare_picture") == []
+    assert host.errors == []
+
+
+def test_compare_in_hebrew_is_right_to_left(host):
+    host.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed',"
+                       " params: {locale: 'he-IL'}})")
+    host.wait_for(lambda: host.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
+    _compare_now(host, "Stairs moved to the north wall")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    plan = host.screen.locator('.dw[data-file="plan.3dm"]')
+    t = plan.inner_text()
+    assert "2 נוספו" in t and "4 הוזזו" in t and "ס\"מ" in t, t
+    he = plan.locator(".ln", has_text=HEBREW_LAYER)
+    en = plan.locator(".ln", has_text="A-DOOR")
+    assert he.evaluate("e => getComputedStyle(e).direction") == "rtl"
+    assert en.evaluate("e => getComputedStyle(e).direction") == "ltr", "layer names keep their own direction"
+    assert "חדש" in plan.locator(".leg").inner_text()
+    assert "AutoCAD" in host.screen.locator('.dw[data-file="site.dwg"]').inner_text()
     assert host.errors == []

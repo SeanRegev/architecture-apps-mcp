@@ -4,7 +4,10 @@
 
 Asserts: the ui/initialize handshake and initialized notification; one card per version; pictures
 only for versions that list them, at most 4 at a time; clicking a card asks for its picture;
-"Compare with now" calls project_history(changes) with the project root; "Go back" sends a
+"Compare with now" calls project_history(changes) and project_compare with the project root and
+shows the drawings, pictures of what changed only via project_compare_picture for drawings marked
+picture, a failing project_compare keeps the file list; "What changed in the drawings" sends
+old=parent new=version; "Go back" sends a
 ui/message with the short id and never calls project_versions or any other write tool; "Load
 older" calls project_timeline with a higher limit; theme/locale changes apply; a host that refuses
 tools or messages is handled; the empty project state; no console errors in the screen.
@@ -21,7 +24,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import preview  # noqa: E402
 
-READ_TOOLS = {"project_picture", "project_history", "project_timeline"}
+READ_TOOLS = {"project_picture", "project_history", "project_timeline", "project_compare", "project_compare_picture"}
 ok_count = 0
 
 
@@ -108,6 +111,27 @@ def main():
         check(len(hist) == 1 and hist[0]["params"]["arguments"] == {"path": sample["root"], "show": "changes",
                                                                      "old": target["short"], "new": ""},
               "Compare with now calls project_history(path=root, show=changes, old=<short>, new='')")
+        v.locator("#cmpres .dw").first.wait_for(timeout=5000)
+        pc = sent(page, "tools/call", "project_compare")
+        check(len(pc) == 1 and pc[0]["params"]["arguments"] == {"path": sample["root"], "old": target["short"], "new": ""},
+              "Compare with now also calls project_compare(path=root, old=<short>, new='')")
+        check(v.locator("#cmpres .bdg").count() >= 1, "object counts shown for a Rhino drawing")
+        for k in range(v.locator("#cmpres .dpic").count()):
+            v.locator("#cmpres .dpic").nth(k).scroll_into_view_if_needed()
+        page.wait_for_timeout(600)
+        cp = sent(page, "tools/call", "project_compare_picture")
+        check(cp and all(c["params"]["arguments"]["file"].endswith(".3dm") and c["params"]["arguments"]["new"] == ""
+                         for c in cp), "compare pictures only for drawings marked picture (not the DWGs on disk)")
+
+        newest = sample["versions"][0]
+        v.locator(f'.card[data-version="{newest["short"]}"]').click()
+        v.locator('[data-action="drawings"]').click()
+        v.locator("#dwres .dw").first.wait_for(timeout=5000)
+        pc = sent(page, "tools/call", "project_compare")
+        check(pc[-1]["params"]["arguments"] == {"path": sample["root"], "old": newest["parents"][0], "new": newest["short"]},
+              "What changed in the drawings sends old=parent, new=version")
+        v.locator(f'.card[data-version="{target["short"]}"]').click()
+        v.locator("#cmpres").wait_for(timeout=5000)
 
         v.locator('[data-action="go-back"]').click()
         page.wait_for_timeout(400)
@@ -151,6 +175,19 @@ def main():
 
         called = {m["params"]["name"] for m in sent(page, "tools/call")}
         check(called <= READ_TOOLS and "project_versions" not in called, f"only read tools were called: {sorted(called)}")
+        check(not errors, f"no console errors ({errors})")
+        page.close()
+
+        print("older server without drawing compare")
+        page, errors = open_page(browser, base, w=980, cmp="0")
+        v = preview.view(page)
+        preview.wait_cards(page, 3)
+        v.locator(".row:not(.auto) .card").first.click()
+        v.locator('[data-action="compare"]').click()
+        v.locator("#cmpres .fl").wait_for(timeout=5000)
+        page.wait_for_timeout(700)
+        check(v.locator("#cmpres .fl li").count() >= 1 and v.locator(".dw").count() == 0,
+              "a failing project_compare keeps the plain file list")
         check(not errors, f"no console errors ({errors})")
         page.close()
 

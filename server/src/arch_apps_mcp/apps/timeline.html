@@ -11,11 +11,13 @@
   --f-bg:#fbfbfa;--f-bg2:#f2f4f3;--f-bg3:#e7eaea;--f-ink:#1b252a;--f-ink2:#56626a;--f-ink3:#879297;
   --f-line:#d3d9db;--f-line2:#e5e9ea;--f-ok:#2b6a49;--f-ring:#2d5cad;--f-danger:#a1372b;
   --l0:#26333a;--l1:#3962a9;--l2:#8f6a24;--l3:#4a7a66;--paper:#fff;
+  --add:#16a34a;--del:#dc2626;--same:#a3a3a3;
 }
 :root[data-theme=dark]{
   --f-bg:#151a1c;--f-bg2:#1b2124;--f-bg3:#242b2f;--f-ink:#e2e7e8;--f-ink2:#a0aaae;--f-ink3:#6f7a7f;
   --f-line:#353d41;--f-line2:#293033;--f-ok:#6dbf8f;--f-ring:#7ea4ea;--f-danger:#e08a7c;
   --l0:#c5cfd2;--l1:#7fa4ea;--l2:#d4ae62;--l3:#86c1a7;--paper:#f4f5f3;
+  --add:#3fbf6e;--del:#f0625a;--same:#8a9094;
 }
 :root{
   --bg:var(--color-background-primary,var(--f-bg));--bg2:var(--color-background-secondary,var(--f-bg2));
@@ -162,8 +164,38 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .hint .stamp{flex:none;max-width:60%}
 .hint .lnk{color:var(--ink);overflow-wrap:anywhere}
 .hint .small{color:var(--ink3);font-size:var(--fxs);margin-inline-start:auto;white-space:nowrap}
+/* drawing compare */
+.dwl{list-style:none;margin:2px 0 8px;padding:0}
+.dw{padding:9px 0 11px;border-bottom:var(--hair) solid var(--line2)}
+.dwf{margin:0;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;font-weight:var(--w5)}
+.dwf .p{overflow-wrap:anywhere;min-width:0}
+.dwf .dir{color:var(--ink3);font-weight:400}
+.dws{font-size:var(--fxs);color:var(--ink3);font-weight:400}
+.bdg{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 0;align-items:center;font-size:var(--fxs)}
+.b{display:inline-flex;align-items:center;gap:5px;border:var(--hair) solid var(--line);border-radius:var(--r);padding:0 7px;line-height:1.7;white-space:nowrap}
+.b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink3)}
+.b-added::before{background:var(--add)}.b-removed::before{background:var(--del)}
+.b small{color:var(--ink3);font-size:inherit}
+.tot{color:var(--ink3)}
+.bl{list-style:none;margin:6px 0 0;padding:0;font-size:var(--fxs)}
+.bl li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:1px 0;border-top:var(--hair) dotted var(--line2)}
+.bl li:first-child{border-top:0}
+.bl .ln{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
+.bl .lc{color:var(--ink2);margin-inline-start:auto}
+.bl .mo{color:var(--ink3)}
+.lyr,.oth,.dwn{margin:6px 0 0;font-size:var(--fxs);color:var(--ink2);overflow-wrap:anywhere}
+.lyr .k,.oth .k{color:var(--ink)}
+.dpic{position:relative;margin:8px 0 0;border:var(--hair) solid var(--line);background:var(--paper)}
+.dpic.wait{aspect-ratio:3/2;background:var(--bg2)}
+.dpic.none{aspect-ratio:5/1;background:repeating-linear-gradient(135deg,var(--line2) 0 1px,transparent 1px 7px),var(--bg)}
+.dpic.none span{position:absolute;inset:auto 0 0;padding:2px 5px;font-size:11px;color:var(--ink3);background:var(--bg)}
+.dpic img{display:block;width:100%;height:auto}
+.leg{display:flex;flex-wrap:wrap;gap:2px 14px;margin:4px 0 0;padding:0;list-style:none;font-size:var(--fxs);color:var(--ink2)}
+.leg li{display:inline-flex;align-items:center;gap:6px}
+.leg svg{flex:none}
+.sec .acts{margin:10px 0 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion:no-preference){.thumb img,.big img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
+@media (prefers-reduced-motion:no-preference){.thumb img,.big img,.dpic img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
 </style>
 </head>
 <body>
@@ -216,6 +248,16 @@ const W = {
     approvalsT: "Approvals", optionsT: "Options", noApprovals: "No approvals yet.", headOf: "latest version",
     deletedOpts: "Deleted options", deletedOne: "a deleted option",
     now: "just now", selected: m => `Selected: ${m}`,
+    cnt: { added: n => `${n} added`, changed: n => `${n} changed`, moved: n => `${n} moved`, removed: n => `${n} removed` },
+    upTo: d => `up to ${d}`, objects: n => n === "1" ? "1 object" : `${n} objects`,
+    nothing: o => `Nothing changed inside the drawing (${o}).`,
+    dwSt: { added: "new drawing", deleted: "drawing deleted", same: "same in both versions" },
+    layersK: "Layers", lyAdded: "added", lyRemoved: "removed", lyRenamed: "renamed", lyChanged: "changed",
+    moreLayers: n => `and ${n} more layers`, otherK: "Other files", moreDw: n => n === 1 ? "1 more drawing wasn't compared." : `${n} more drawings weren't compared.`,
+    legNew: "new", legOld: "removed or old place", legSame: "unchanged", legDiff: "what differs", legPanels: "left: before · middle: after",
+    dwBtn: "What changed in the drawings", dwBusy: "Comparing the drawings…", dwFail: "The drawings couldn't be compared.",
+    dwNone: "No drawing differs.", dwPic: f => `What changed in ${f}`, dwWait: "Looking inside the drawings…",
+    units: { mm: "mm", cm: "cm", m: "m", km: "km", in: "in", ft: "ft" }, notes: {},
   },
   he: {
     loading: "טוען את ציר הזמן…", standalone: "המסך הזה נפתח בתוך הצ'אט, ליד כלי ציר הזמן של הפרויקט.",
@@ -251,6 +293,21 @@ const W = {
     approvalsT: "אישורים", optionsT: "חלופות", noApprovals: "עדיין אין אישורים.", headOf: "הגרסה האחרונה",
     deletedOpts: "חלופות שנמחקו", deletedOne: "שנמחקה",
     now: "עכשיו", selected: m => `נבחרה: ${m}`,
+    cnt: { added: n => `${n} נוספו`, changed: n => `${n} שונו`, moved: n => `${n} הוזזו`, removed: n => `${n} הוסרו` },
+    upTo: d => `עד ${d}`, objects: n => n === "1" ? "אובייקט אחד" : `${n} אובייקטים`,
+    nothing: o => `לא השתנה דבר בתוך השרטוט (${o}).`,
+    dwSt: { added: "שרטוט חדש", deleted: "השרטוט נמחק", same: "זהה בשתי הגרסאות" },
+    layersK: "שכבות", lyAdded: "נוספו", lyRemoved: "הוסרו", lyRenamed: "שם שונה", lyChanged: "שונו",
+    moreLayers: n => `ועוד ${n} שכבות`, otherK: "קבצים אחרים", moreDw: n => n === 1 ? "עוד שרטוט אחד לא הושווה." : `עוד ${n} שרטוטים לא הושוו.`,
+    legNew: "חדש", legOld: "הוסר או המקום הקודם", legSame: "ללא שינוי", legDiff: "מה ששונה", legPanels: "משמאל: לפני · באמצע: אחרי",
+    dwBtn: "מה השתנה בשרטוטים", dwBusy: "משווה את השרטוטים…", dwFail: "לא ניתן היה להשוות את השרטוטים.",
+    dwNone: "אין שרטוט ששונה.", dwPic: f => `מה השתנה ב-${f}`, dwWait: "בודק מה יש בתוך השרטוטים…",
+    units: { mm: "מ\"מ", cm: "ס\"מ", m: "מ'", km: "ק\"מ", in: "אינץ'", ft: "רגל" },
+    notes: { DWG: "אי אפשר לקרוא שרטוטי DWG בלי AutoCAD, ולכן מושווה רק הקובץ. התמונות שנשמרו עם הגרסאות מראות את ההבדל.",
+      "This drawing is too": "השרטוט גדול מדי להשוואה אובייקט-אובייקט (מעל 200MB).",
+      "Reading this": "קריאת שרטוט מהסוג הזה לא זמינה במחשב הזה.",
+      "This drawing couldn't": "לא ניתן היה לקרוא את השרטוט, ולכן מושווה רק הקובץ.",
+      "The contents": "התוכן של הגרסה הישנה דולל כדי לחסוך מקום, ולכן אי אפשר להשוות את השרטוט." },
   },
 };
 let L = W.en, locale = "en-US", timeZone, rtl = false;
@@ -348,7 +405,7 @@ function reportSize() {
 }
 
 /* ------------------------------------------------------------- data */
-const S = { data: null, byShort: new Map(), sel: null, showAuto: true, pic: {}, cmp: {}, notice: {}, loadingOlder: false };
+const S = { data: null, byShort: new Map(), sel: null, showAuto: true, pic: {}, cmp: {}, dc: {}, notice: {}, loadingOlder: false };
 let toolArgs = {}, path = "";
 const projectPath = () => (S.data && S.data.root) || path; /* tools get the project root (any path inside works) */
 function textOf(r) { return (r && r.content || []).filter(c => c && c.type === "text").map(c => c.text).join("\n"); }
@@ -559,9 +616,13 @@ function drawGraph() {
 const picCache = new Map(), queue = [];
 let active = 0, io;
 function getPicture(short, file, urgent) {
-  const key = short + "|" + file;
+  return getImage(short + "|" + file, "project_picture", { path: projectPath(), version: short, file }, urgent);
+}
+/* the picture of what changed in one drawing: only for drawings project_compare marked picture: true */
+const getCmpPicture = (o, n, file) => getImage(`c|${o}|${n}|${file}`, "project_compare_picture", { path: projectPath(), old: o, new: n, file });
+function getImage(key, name, args, urgent) {
   if (picCache.has(key)) return picCache.get(key);
-  const p = new Promise((resolve, reject) => { const job = { short, file, resolve, reject }; urgent ? queue.unshift(job) : queue.push(job); });
+  const p = new Promise((resolve, reject) => { const job = { name, args, resolve, reject }; urgent ? queue.unshift(job) : queue.push(job); });
   picCache.set(key, p);
   p.catch(() => picCache.delete(key));
   pump();
@@ -570,7 +631,7 @@ function getPicture(short, file, urgent) {
 function pump() {
   while (active < 4 && queue.length) {
     const job = queue.shift(); active++;
-    request("tools/call", { name: "project_picture", arguments: { path: projectPath(), version: job.short, file: job.file } }, 45000)
+    request("tools/call", { name: job.name, arguments: job.args }, job.name === "project_picture" ? 45000 : 120000)
       .then(r => {
         if (r.isError) throw new Error(textOf(r) || L.picFail);
         const img = (r.content || []).find(c => c && c.type === "image" && c.data);
@@ -608,6 +669,90 @@ function fileList(c) {
   const h = fileRows("c", L.changed, c.changed || []) + fileRows("a", L.added, c.added || []) + fileRows("d", L.deleted, c.deleted || []);
   return h ? `<ul class="fl">${h}</ul>` : "";
 }
+/* ------------------------------------------------------------- drawing compare (project_compare) */
+const DRAWING = /\.(3dm|dxf|dwg)$/i;
+const isCompare = o => o && typeof o === "object" && Array.isArray(o.drawings);
+const num = n => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+const bdi = t => `<bdi dir="auto">${esc(t)}</bdi>`;
+function noteText(t) {
+  for (const k in L.notes) if (String(t).startsWith(k)) return L.notes[k];
+  return t;
+}
+function countWords(c) { return ["added", "changed", "moved", "removed"].filter(k => c[k] > 0).map(k => L.cnt[k](num(c[k]))); }
+function legendHTML(objects) {
+  const sw = (c, dash, w) => `<svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke="${c}" stroke-width="${w}"${dash ? ' stroke-dasharray="4 3"' : ""}/></svg>`;
+  if (!objects) return `<ul class="leg"><li>${esc(L.legPanels)}</li><li>${sw("var(--del)", 0, 2)}${esc(L.legDiff)}</li></ul>`;
+  return `<ul class="leg"><li>${sw("var(--add)", 0, 2)}${esc(L.legNew)}</li><li>${sw("var(--del)", 1, 2)}${esc(L.legOld)}</li><li>${sw("var(--same)", 0, 1.2)}${esc(L.legSame)}</li></ul>`;
+}
+function layersLine(ly) {
+  if (!ly) return "";
+  const parts = [];
+  if ((ly.added || []).length) parts.push(`${esc(L.lyAdded)} ${ly.added.map(bdi).join(", ")}`);
+  if ((ly.removed || []).length) parts.push(`${esc(L.lyRemoved)} ${ly.removed.map(bdi).join(", ")}`);
+  for (const r of ly.renamed || []) parts.push(`${esc(L.lyRenamed)} ${bdi(r.from)} ${rtl ? "←" : "→"} ${bdi(r.to)}`);
+  if ((ly.changed || []).length) parts.push(`${esc(L.lyChanged)} ${ly.changed.map(c => bdi(c.layer)).join(", ")}`);
+  return parts.length ? `<p class="lyr"><span class="k">${esc(L.layersK)}:</span> ${parts.join(" · ")}</p>` : "";
+}
+function entryHTML(e, o, n) {
+  const f = String(e.file || ""), i = f.lastIndexOf("/");
+  const name = i >= 0 ? `<span class="dir">${esc(f.slice(0, i + 1))}</span>${esc(f.slice(i + 1))}` : esc(f);
+  const st = L.dwSt[e.status];
+  let h = `<li class="dw" data-file="${esc(f)}"><p class="dwf"><span class="p" dir="auto">${name}</span>${st ? `<span class="dws">${esc(st)}</span>` : ""}</p>`;
+  if (e.compared === "objects") {
+    const c = e.counts || {}, words = countWords(c);
+    const total = L.objects(num(e.status === "deleted" ? e.objects_before || 0 : e.objects_after || 0));
+    if (words.length) {
+      const far = Math.max(0, ...((e.objects || {}).moved || []).map(m => +m.distance || 0));
+      const u = L.units[e.units] || "";
+      h += `<p class="bdg num">` + ["added", "changed", "moved", "removed"].filter(k => c[k] > 0).map(k =>
+        `<span class="b b-${k}">${esc(L.cnt[k](num(c[k])))}${k === "moved" && far && u ? ` <small dir="auto">${esc(L.upTo(num(far) + " " + u))}</small>` : ""}</span>`).join("") +
+        `<span class="tot">${esc(total)}</span></p>`;
+    } else h += `<p class="dwn">${esc(L.nothing(total))}</p>`;
+    const bl = e.by_layer || [];
+    if (bl.length) h += `<ul class="bl">` + bl.slice(0, 5).map(r => `<li><span class="ln" dir="auto" title="${esc(r.layer)}">${esc(r.layer)}</span><span class="lc num">${esc(countWords(r).join(", "))}</span></li>`).join("") +
+      (bl.length > 5 ? `<li><span class="mo">${esc(L.moreLayers(num(bl.length - 5)))}</span></li>` : "") + `</ul>`;
+    h += layersLine(e.layers);
+  } else if (e.note) h += `<p class="dwn">${esc(noteText(e.note))}</p>`;
+  if (e.picture) h += `<div class="dpic wait" data-o="${esc(o)}" data-n="${esc(n)}" data-f="${esc(f)}"></div>` + legendHTML(e.compared === "objects");
+  return h + `</li>`;
+}
+function drawingsHTML(r, o, n) {
+  const ds = r.drawings || [], of = r.other_files || {};
+  let h = ds.length ? `<ul class="dwl">${ds.map(e => entryHTML(e, o, n)).join("")}</ul>` : `<p class="dwn">${esc(L.dwNone)}</p>`;
+  if (r.more_drawings) h += `<p class="dwn">${esc(L.moreDw(r.more_drawings))}</p>`;
+  const oa = of.added || [], oc = of.changed || [], od = of.deleted || [], all = [...oc, ...oa, ...od];
+  if (all.length) h += `<p class="oth"><span class="k">${esc(L.otherK)}:</span> ${esc(L.counts(oa.length, oc.length, od.length))} ` +
+    `(${all.slice(0, 3).map(f => bdi(f.split("/").pop())).join(", ")}${all.length > 3 ? ", …" : ""})</p>`;
+  return h;
+}
+async function askCompare(o, n) {
+  try {
+    const r = await request("tools/call", { name: "project_compare", arguments: { path: projectPath(), old: o, new: n } }, 120000);
+    if (r.isError) throw new Error(textOf(r) || L.dwFail);
+    const x = pickObject(r, isCompare);
+    if (!x) throw new Error(L.dwFail);
+    return x;
+  } catch (e) { return { error: e.message || String(e) }; }
+}
+function dropPictures(o, n) { for (const k of [...picCache.keys()]) if (k.startsWith(`c|${o}|${n}|`)) picCache.delete(k); }
+async function compareDrawings(v) { /* "What changed in the drawings": parent -> this version, cached per (old, new) */
+  const o = (v.parents || [])[0], key = o + "|" + v.short;
+  if (!o || S.dc[key] === "busy") return;
+  S.dc[key] = "busy"; renderDetail();
+  S.dc[key] = await askCompare(o, v.short);
+  if (S.sel === v.short) { renderDetail(); const s = $("dwres"); s && s.scrollIntoView({ block: "nearest" }); }
+}
+let io2;
+function observeCmpPics() {
+  if (io2) io2.disconnect();
+  const els = $("detail").querySelectorAll(".dpic.wait");
+  const fill = el => getCmpPicture(el.dataset.o, el.dataset.n, el.dataset.f).then(url => {
+    el.className = "dpic"; el.innerHTML = `<img alt="${esc(L.dwPic(el.dataset.f))}" src="${url}">`;
+  }, () => { el.className = "dpic none"; el.innerHTML = `<span>${esc(L.picFail)}</span>`; });
+  if (!("IntersectionObserver" in window)) { els.forEach(fill); return; }
+  io2 = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io2.unobserve(e.target); fill(e.target); } }), { rootMargin: "200px 0px" });
+  els.forEach(el => io2.observe(el));
+}
 function renderDetail() {
   const el = $("detail"), d = S.data, v = S.sel && S.byShort.get(S.sel);
   $("app").dataset.view = v ? "detail" : "list";
@@ -640,13 +785,24 @@ function renderDetail() {
     if (c.error) h += `<section class="sec"><h3>${esc(L.cmpFail)}</h3><p class="lead">${esc(c.error)}</p></section>`;
     else {
       const total = (c.added || []).length + (c.changed || []).length + (c.deleted || []).length;
-      h += `<section class="sec" id="cmpres"><h3>${esc(L.cmpTitle)}</h3><p class="lead">${esc(total ? L.cmpLead(v.short, L.files(total)) : L.cmpSame)}</p>${fileList(c)}</section>`;
+      const dc = S.dc[v.short + "|"];
+      const body = dc && dc !== "busy" && !dc.error && total ? drawingsHTML(dc, v.short, "") :
+        fileList(c) + (dc === "busy" && total ? `<p class="dwn">${esc(L.dwWait)}</p>` : "");
+      h += `<section class="sec" id="cmpres"><h3>${esc(L.cmpTitle)}</h3><p class="lead">${esc(total ? L.cmpLead(v.short, L.files(total)) : L.cmpSame)}</p>${body}</section>`;
     }
   }
-  const own = fileList(v);
-  h += `<section class="sec"><h3>${esc(L.inVersion)}</h3>${own ? `<p class="lead">${esc(L.inVersionLead)}</p>` + own : `<p class="lead">${esc(L.noFiles)}</p>`}</section></div>`;
+  const own = fileList(v), po = (v.parents || [])[0];
+  h += `<section class="sec"><h3>${esc(L.inVersion)}</h3>${own ? `<p class="lead">${esc(L.inVersionLead)}</p>` + own : `<p class="lead">${esc(L.noFiles)}</p>`}`;
+  if (po && [...(v.added || []), ...(v.changed || []), ...(v.deleted || [])].some(f => DRAWING.test(f))) {
+    const dv = S.dc[po + "|" + v.short];
+    if (dv && dv !== "busy" && !dv.error) h += `<div id="dwres">${drawingsHTML(dv, po, v.short)}</div>`;
+    else h += `<div class="acts"><button class="btn" id="dwcmp" data-action="drawings" ${dv === "busy" ? "disabled" : ""}>${esc(dv === "busy" ? L.dwBusy : L.dwBtn)}</button></div>` +
+      (dv && dv.error ? `<p class="notice err">${esc(L.dwFail)} ${esc(dv.error)}</p>` : "");
+  }
+  h += `</section></div>`;
   el.innerHTML = h;
   if (pics.length) showBig(v.short, curFile);
+  observeCmpPics();
 }
 function showBig(short, file) {
   const big = $("big");
@@ -692,7 +848,10 @@ async function sendMessage(text) {
   return request("ui/message", { role: "user", content: [{ type: "text", text }] }, 120000);
 }
 async function compareNow(v) {
-  S.cmp[v.short] = "busy"; renderDetail();
+  const key = v.short + "|";
+  S.cmp[v.short] = "busy"; S.dc[key] = "busy"; dropPictures(v.short, ""); renderDetail();
+  /* the drawings, object by object; when it fails (or an older server lacks the tool) the file list stays */
+  const dc = askCompare(v.short, "").then(x => { S.dc[key] = x; if (S.sel === v.short && S.cmp[v.short] !== "busy") renderDetail(); });
   try {
     const r = await request("tools/call", { name: "project_history", arguments: { path: projectPath(), show: "changes", old: v.short, new: "" } }, 60000);
     if (r.isError) throw new Error(textOf(r) || L.cmpFail);
@@ -701,6 +860,7 @@ async function compareNow(v) {
     S.cmp[v.short] = o.changes;
   } catch (e) { S.cmp[v.short] = { error: e.message || String(e) }; }
   if (S.sel === v.short) { renderDetail(); const s = $("cmpres"); s && s.scrollIntoView({ block: "nearest" }); }
+  await dc;
 }
 async function chatAction(v, text, okText) {
   try { await sendMessage(text); setNotice(v.short, esc(okText)); }
@@ -737,6 +897,7 @@ document.addEventListener("click", ev => {
   else if (t.id === "back") closeDetail();
   else if (t.classList.contains("ptab") && v) { S.pic[v.short] = t.dataset.f; $("detail").querySelectorAll(".ptab").forEach(b => b.setAttribute("aria-selected", b === t)); showBig(v.short, t.dataset.f); }
   else if (t.id === "cmp" && v) compareNow(v);
+  else if (t.id === "dwcmp" && v) compareDrawings(v);
   else if (t.id === "goback" && v && !v.thinned) chatAction(v, L.goBackMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sent);
   else if (t.id === "ask" && v) chatAction(v, L.askMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sentAsk);
   else if (t.id === "older") loadOlder();

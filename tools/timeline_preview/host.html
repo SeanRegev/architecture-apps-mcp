@@ -9,6 +9,7 @@
   (python -m http.server) and open /tools/timeline_preview/host.html. Query parameters:
     data=sample|he|empty   theme=light|dark   locale=en-US|he-IL   mode=inline|fullscreen
     w=<px> width of the chat column   tools=0 (host refuses tools/call)   msg=0 (host refuses ui/message)
+    cmp=0 (project_compare answers isError, like an older server without drawing compare)
   Everything the screen sends is logged below and in window.__log (used by check.py).
 -->
 <style>
@@ -40,7 +41,7 @@ const files = { sample: "sample.json", he: "sample_he.json", empty: "empty.json"
 let theme = q.get("theme") || "light", locale = q.get("locale") || (q.get("data") === "he" ? "he-IL" : "en-US");
 let mode = q.get("mode") || "inline";
 const colW = +(q.get("w") || 760);
-const toolsOK = q.get("tools") !== "0", msgOK = q.get("msg") !== "0";
+const toolsOK = q.get("tools") !== "0", msgOK = q.get("msg") !== "0", cmpOK = q.get("cmp") !== "0";
 const frame = document.getElementById("view"), logEl = document.getElementById("log");
 document.getElementById("col").style.maxWidth = colW + "px";
 window.__log = []; window.__state = { initialized: false };
@@ -80,7 +81,7 @@ function applyPage() {
   document.body.classList.toggle("full", mode === "fullscreen");
 }
 
-let data, full, pictures = {};
+let data, full, pictures = {}, cmpPictures = {};
 const shiftDates = d => {
   if (!d.versions.length) return d;
   const newest = Math.max(...d.versions.map(v => Date.parse(v.date)));
@@ -93,6 +94,7 @@ async function load() {
   data = shiftDates(await (await fetch(name)).json());
   if (name === "sample.json") full = shiftDates(await (await fetch("sample_full.json")).json());
   pictures = await (await fetch("pictures.json")).json();
+  cmpPictures = await (await fetch("compare_pictures.json")).json();
 }
 const textResult = obj => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj });
 
@@ -105,6 +107,54 @@ function changesSince(short) {
   (src.uncommitted.changed || []).forEach(f => changed.add(f));
   added.forEach(f => changed.delete(f));
   return { old: short, new: "disk", added: [...added].sort(), changed: [...changed].sort(), deleted: [] };
+}
+
+/* ---- drawing compare: sample answers shaped like drawing_compare.compare() */
+const DRAWING = /\.(3dm|dxf|dwg)$/i;
+const NOTE_DWG = "DWG drawings can't be read without AutoCAD, so only the file is compared. The pictures saved with the versions show the difference.";
+const LAYERS = {
+  en: { pergola: "Pergola", roof: "Massing::Roof", terrace: "Terrace", old: "Roof terrace", trees: "Site::Trees", walls: "A-WALL", doors: "A-DOOR", furn: "I-FURN" },
+  he: { pergola: "פרגולה", roof: "נפחים::גג", terrace: "מרפסת", old: "מרפסת גג", trees: "שטח::עצים", walls: "A-WALL", doors: "A-DOOR", furn: "ריהוט" },
+};
+function objectsEntry(file, status) {
+  const he = (data.project || "").match(/[֐-׿]/), N = LAYERS[he ? "he" : "en"];
+  const row = (layer, added, removed, changed, moved) => ({ layer, added, removed, changed, moved });
+  const rhino = /\.3dm$/i.test(file);
+  const by_layer = rhino
+    ? [row(N.pergola, 8, 0, 0, 0), row(N.roof, 0, 1, 2, 0), row(N.terrace, 1, 1, 0, 1), row(N.trees, 0, 0, 1, 0)]
+    : [row(N.walls, 2, 0, 1, 0), row(N.doors, 0, 0, 0, 1), row(N.furn, 0, 1, 0, 0)];
+  const counts = { added: 0, removed: 0, changed: 0, moved: 0 };
+  by_layer.forEach(r => { for (const k in counts) counts[k] += r[k]; });
+  counts.unchanged = rhino ? 205 : 361;
+  const after = counts.unchanged + counts.added + counts.changed + counts.moved, before = after - counts.added + counts.removed;
+  return {
+    file, kind: rhino ? "rhino" : "dxf", status, compared: "objects", note: null, picture: true,
+    units: "cm", objects_before: status === "added" ? 0 : before, objects_after: after, counts, by_layer,
+    by_type: [], more: false, summary: [],
+    layers: rhino ? { added: [N.pergola], removed: [], renamed: [{ from: N.old, to: N.terrace }], changed: [] }
+                  : { added: [], removed: [], renamed: [], changed: [{ layer: N.doors, what: ["colour"] }] },
+    objects: { added: [], removed: [], changed: [],
+               moved: [{ id: "c0ffee", type: rhino ? "polysurface" : "block", layer: rhino ? N.terrace : N.doors, name: "", what: [], by: [-30, 0, 0], distance: rhino ? 120 : 30 }] },
+  };
+}
+function filesBetween(old, nw) {
+  const src = full || data;
+  if (!nw) return changesSince(old);
+  const v = src.versions.find(x => x.short === nw);
+  return v && { old, new: nw, added: v.added, changed: v.changed, deleted: v.deleted };
+}
+function hasPic(short, file) { const v = (full || data).versions.find(x => x.short === short); return !!v && (v.pictures || []).some(p => p.file === file); }
+function compareAnswer(a) {
+  const ch = filesBetween(a.old, a.new);
+  if (!ch) return null;
+  const all = [...ch.changed.map(f => [f, "changed"]), ...ch.added.map(f => [f, "added"]), ...ch.deleted.map(f => [f, "deleted"])]
+    .filter(([f]) => DRAWING.test(f) && (!a.file || f === a.file)).sort((x, y) => x[0] < y[0] ? -1 : 1);
+  const drawings = all.map(([f, st]) => /\.dwg$/i.test(f)
+    ? { file: f, kind: "dwg", status: st, compared: "file", note: NOTE_DWG, picture: !!a.new && st === "changed" && hasPic(a.old, f) && hasPic(a.new, f) }
+    : objectsEntry(f, st));
+  const other = k => a.file ? [] : ch[k].filter(f => !DRAWING.test(f));
+  return { old: a.old, new: a.new || "disk", drawings, other_files: { added: other("added"), changed: other("changed"), deleted: other("deleted") },
+           more_drawings: 0, summary: [] };
 }
 
 async function onRequest(m) {
@@ -126,6 +176,18 @@ async function onRequest(m) {
         const ch = changesSince(a.old);
         if (!ch) return reply(m.id, { isError: true, content: [{ type: "text", text: `Unknown version ${a.old}` }] });
         return reply(m.id, textResult({ changes: ch }));
+      }
+      if (p.name === "project_compare") {
+        await new Promise(r => setTimeout(r, 400));
+        const c = cmpOK && compareAnswer(a);
+        if (!c) return reply(m.id, { isError: true, content: [{ type: "text", text: cmpOK ? `Unknown version ${a.old}` : "Unknown tool: project_compare" }] });
+        return reply(m.id, textResult(c));
+      }
+      if (p.name === "project_compare_picture") {
+        const c = compareAnswer(a), e = c && c.drawings.find(d => d.file === a.file);
+        if (!e || !e.picture) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture of what changed in ${a.file}` }] });
+        const kind = /\.3dm$/i.test(a.file) ? "massing" : /\.dxf$/i.test(a.file) ? "plan" : "pix";
+        return reply(m.id, { content: [{ type: "image", data: cmpPictures[kind], mimeType: "image/png" }] });
       }
       if (p.name === "project_timeline") return reply(m.id, textResult(full && a.limit > data.versions.length ? full : data));
       return fail(m.id, -32602, `Tool ${p.name} isn't available to screens`);

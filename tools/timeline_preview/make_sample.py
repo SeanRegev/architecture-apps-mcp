@@ -6,6 +6,8 @@ Writes, next to this file:
   sample_he.json   a Hebrew project (Hebrew option names and messages)
   empty.json       a project with no versions yet
   pictures.json    {"<short>|<file>": base64 PNG}: small generated plan drawings
+  compare_pictures.json  {"plan" | "massing" | "pix": base64 PNG}: what project_compare_picture
+                   draws (red/green plan overlays, and the old | new | changes panels for DWG)
 The data follows the contract in server/src/arch_apps_mcp/timeline.py.
 Dates are relative to a fixed point; host.html shifts them so the newest is ~2 hours old.
 """
@@ -73,6 +75,118 @@ def plan(seed: int, w: int = 240, h: int = 160, variant: str = "plan") -> bytes:
         fx, fy = r.randint(vx + 10, w - m - 40), r.randint(m + 6, max(m + 6, hy - 36))
         rect(fx, fy, fx + r.randint(14, 30), fy + r.randint(8, 14), 170)
     return png(w, h, px)
+
+
+# ------------------------------------------------------------------ colour pictures for drawing compare
+ADD, DEL, GREY, BG = (22, 163, 74), (220, 38, 38), (176, 176, 176), (255, 255, 255)
+
+
+class Canvas:
+    """An RGB canvas with thick (optionally dashed) lines, like compare_picture draws."""
+
+    def __init__(self, w, h):
+        self.w, self.h, self.px = w, h, [list(BG) for _ in range(w * h)]
+
+    def dot(self, x, y, c, a=1.0):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            p = self.px[y * self.w + x]
+            for i in range(3):
+                p[i] = round(p[i] * (1 - a) + c[i] * a)
+
+    def rect(self, x0, y0, x1, y1, c, a=1.0):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                self.dot(x, y, c, a)
+
+    def line(self, x0, y0, x1, y1, c, width=1, dash=0):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1):
+            if dash and (i // dash) % 2:
+                continue
+            x, y = round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)
+            for dx in range(width):
+                for dy in range(width):
+                    self.dot(x + dx, y + dy, c)
+
+    def poly(self, pts, c, width=1, dash=0, closed=False):
+        pts = pts + [pts[0]] if closed else pts
+        for (a, b), (cc, d) in zip(pts, pts[1:]):
+            self.line(a, b, cc, d, c, width, dash)
+
+    def arc(self, cx, cy, r, a0, a1, c, width=1, dash=0):
+        import math
+        pts = [(round(cx + r * math.cos(math.radians(a))), round(cy + r * math.sin(math.radians(a))))
+               for a in range(a0, a1 + 1, 6)]
+        self.poly(pts, c, width, dash)
+
+    def png(self):
+        raw = b"".join(b"\x00" + bytes(v for p in self.px[y * self.w:(y + 1) * self.w] for v in p) for y in range(self.h))
+        def chunk(t, d):
+            return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", self.w, self.h, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def _walls(cv, ox=0, oy=0, k=1.0, c=GREY, width=1, door_x=150):
+    """A small apartment plan in grey (scaled by k, offset by ox/oy)."""
+    def L(*pts):
+        cv.poly([(round(ox + x * k), round(oy + y * k)) for x, y in pts], c, width)
+    L((30, 30), (450, 30), (450, 290), (30, 290), (30, 30))
+    L((30, 34), (450, 34)); L((30, 286), (450, 286)); L((34, 30), (34, 290)); L((446, 30), (446, 290))
+    L((200, 30), (200, 130)); L((200, 170), (200, 290))
+    L((30, 160), (door_x - 20, 160)); L((door_x + 20, 160), (200, 160))
+    L((320, 30), (320, 200)); L((320, 240), (320, 290))
+    for i in range(8):                                   # stair
+        L((230 + i * 10, 220), (230 + i * 10, 270))
+    L((230, 220), (300, 220)); L((230, 270), (300, 270))
+    L((360, 60), (420, 60), (420, 100), (360, 100), (360, 60))   # kitchen island
+
+
+def compare_plan() -> bytes:
+    cv = Canvas(480, 320)
+    cv.rect(94, 126, 156, 196, ADD, 0.15)                # halos
+    cv.rect(124, 126, 186, 196, DEL, 0.15)
+    cv.rect(320, 104, 452, 120, ADD, 0.15)
+    _walls(cv, door_x=150)
+    cv.rect(131, 157, 171, 164, BG)                      # the door's old gap is drawn by the change
+    cv.line(30, 160, 130, 160, GREY); cv.line(170, 160, 200, 160, GREY)
+    cv.line(150, 160, 150, 190, DEL, 2, 4); cv.arc(150, 160, 30, 0, 90, DEL, 2, 4)   # old door
+    cv.line(120, 160, 120, 190, ADD, 2); cv.arc(120, 160, 30, 0, 90, ADD, 2)         # door, new place
+    cv.line(100, 160, 100, 161, GREY)
+    cv.line(322, 110, 446, 110, ADD, 2); cv.line(322, 114, 446, 114, ADD, 2)         # new wall
+    cv.poly([(360, 60), (420, 60), (420, 100), (360, 100)], DEL, 2, 4, closed=True)  # island removed
+    return cv.png()
+
+
+def compare_massing() -> bytes:
+    cv = Canvas(480, 320)
+    cv.rect(260, 40, 444, 150, ADD, 0.13)
+    for b in ((40, 60, 250, 280), (250, 150, 440, 280)):
+        cv.poly([(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])], GREY, 1, closed=True)
+    for x in range(60, 250, 30):
+        cv.line(x, 60, x, 280, (205, 205, 205))
+    cv.poly([(250, 70), (420, 70), (420, 150)], DEL, 2, 4)                          # old terrace edge
+    cv.poly([(266, 46), (438, 46), (438, 150), (266, 150)], ADD, 2, closed=True)    # pergola
+    for x in range(286, 438, 18):
+        cv.line(x, 46, x, 150, ADD, 1)
+    return cv.png()
+
+
+def compare_pix() -> bytes:
+    """old | new | changes, like compare_picture.pixel_diff for a DWG."""
+    pw, ph, m = 220, 148, 10
+    cv = Canvas(3 * pw + 4 * m, ph + 2 * m)
+    k = pw / 480
+    for i, door in enumerate((150, 120, 120)):
+        ox = m + i * (pw + m)
+        c = (230, 230, 230) if i == 2 else (40, 40, 40)
+        _walls(cv, ox, m, k, c, 1, door)
+        if i == 1:
+            cv.line(ox + round(322 * k), m + round(112 * k), ox + round(446 * k), m + round(112 * k), (40, 40, 40))
+    ox = m + 2 * (pw + m)
+    for x0, y0, x1, y1 in ((112, 160, 132, 192), (140, 160, 162, 192), (322, 108, 446, 116)):
+        cv.rect(ox + round(x0 * k), m + round(y0 * k), ox + round(x1 * k), m + round(y1 * k), DEL, 0.85)
+    return cv.png()
 
 
 # ------------------------------------------------------------------ versions
@@ -281,7 +395,7 @@ def main():
     pics = {}
     for spec, name in ((EN, "sample"), (HE, "sample_he")):
         versions, options, approvals, raw = build(spec)
-        now = {"added": [], "changed": [spec["files"][0], spec["files"][2]], "deleted": []}
+        now = {"added": [], "changed": [spec["files"][0], spec["files"][2], spec["files"][4]], "deleted": []}
         # a version on a deleted option that an approval still reaches: lane = len(options), no options entry
         base = next(x for x in versions if x["lane"] == 0 and x["message"].startswith(("Structural", "תיאום")))
         when = datetime.fromisoformat(base["date"]) + timedelta(hours=5)
@@ -311,6 +425,9 @@ def main():
                 variant = "section" if "section" in p["file"] or "חתך" in p["file"] else "plan"
                 pics[f'{v["short"]}|{p["file"]}'] = base64.b64encode(plan(seed, variant=variant)).decode()
     (HERE / "pictures.json").write_text(json.dumps(pics), encoding="utf-8")
+    cmp = {"plan": compare_plan(), "massing": compare_massing(), "pix": compare_pix()}
+    (HERE / "compare_pictures.json").write_text(json.dumps({k: base64.b64encode(v).decode() for k, v in cmp.items()}),
+                                                encoding="utf-8")
     empty = {"project": "New library extension", "root": "/Users/noa/Projects/Library", "option": "Main scheme",
              "uncommitted": {"added": ["plans/site.dwg"], "changed": [], "deleted": []},
              "options": [{"name": "Main scheme", "head": None, "current": True, "lane": 0}],

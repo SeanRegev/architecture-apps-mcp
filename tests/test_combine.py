@@ -799,13 +799,14 @@ def test_real_rhino_object_conflict(tmp_path):
     r3 = pytest.importorskip("rhino3dm")
     root = tmp_path / "דירה"
     root.mkdir()
-    ids = {k: uuid.uuid4() for k in ("wall", "stair")}
+    ids = {k: uuid.uuid4() for k in ("wall", "stair", "layer")}
 
     def write(wall_y, stair_x):
         f = r3.File3dm()
         f.Settings.ModelUnitSystem = r3.UnitSystem.Centimeters
         la = r3.Layer()
         la.Name = "Walls"
+        la.Id = ids["layer"]  # Rhino keeps layer ids between saves
         f.Layers.Add(la)
         for key, a, b in (("wall", (0, wall_y), (1000, wall_y)),
                           ("stair", (stair_x, 0), (stair_x, 300))):
@@ -829,7 +830,7 @@ def test_real_rhino_object_conflict(tmp_path):
     pj.commit(str(root), "wall and stair there")
     plan = combine.plan(str(root), OPT)
     keys = [c["key"] for c in plan["conflicts"]]
-    assert any(k.startswith("model.3dm#") for k in keys), plan
+    assert keys == [f"model.3dm#obj:{ids['wall']}"], plan  # only the wall: both moved it
     choices = {k: "theirs" for k in keys}
     combine.apply(str(root), plan["token"], choices)
     f = r3.File3dm.FromByteArray((root / "model.3dm").read_bytes())

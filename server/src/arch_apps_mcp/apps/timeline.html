@@ -115,7 +115,7 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .head::before{content:"";display:inline-block;width:7px;height:7px;border:1.5px solid currentColor;margin-inline-end:5px;vertical-align:-.5px}
 .thin{color:var(--ink3);border:var(--hair) dashed var(--ink3);padding:0 6px;border-radius:1px;line-height:1.6}
 .comb{display:inline-flex;align-items:center;gap:5px;color:var(--lc,var(--ink2));min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.comb svg{flex:none}.comb span{color:var(--ink2)}[dir=rtl] .comb svg{transform:scaleX(-1)}
+.comb svg{flex:none}.comb span{color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis}[dir=rtl] .comb svg{transform:scaleX(-1)}
 .row.auto .card{grid-template-columns:minmax(0,1fr);padding:4px 8px;border-bottom-style:dashed}
 .row.auto .msg{font-size:var(--fxs);font-weight:400;color:var(--ink3);-webkit-line-clamp:1}
 .row.auto .meta{display:inline-flex;margin:0 0 0 8px}

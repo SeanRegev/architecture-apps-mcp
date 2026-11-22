@@ -165,14 +165,28 @@ def _rhino_layer_state(la, parent):
              round(float(la.PlotWeight), 9), la.RenderMaterialIndex, la.IgesLevel))
 
 
+_PLAIN = (bool, int, float, str, tuple, uuid.UUID)
+
+
 def _rhino_table(table) -> list:
+    """Fingerprints of a table's entries by their readable settings, without Id/Index
+    (rhino3dm gives a default entry it makes up while reading, e.g. the default dimension
+    style, a new random Id each time, and the Id is inside Encode()'s checksum)."""
     out = []
     for item in table:
-        try:
-            out.append(item.Encode()["data"])
-        except Exception:  # noqa: BLE001 - can't fingerprint it: by its name
-            out.append(repr(getattr(item, "Name", "")))
-    return out
+        props = {}
+        for k in dir(item):
+            if k.startswith("_") or k in ("Id", "Index"):
+                continue
+            try:
+                v = getattr(item, k)
+            except Exception:  # noqa: BLE001
+                continue
+            if callable(v) and not hasattr(v, "name"):
+                continue
+            props[k] = repr(v) if isinstance(v, _PLAIN) or hasattr(v, "name") else type(v).__name__
+        out.append(_sha(props))
+    return sorted(out)
 
 
 def _rhino_side(r, data: bytes, drawing) -> _Side:
@@ -649,20 +663,15 @@ def merge3(kind: str, base: bytes | None, ours: bytes | None, theirs: bytes | No
     """See the module docstring."""
     if kind not in ("rhino", "dxf") or base is None or ours is None or theirs is None:
         return _empty("file_only", NOTE_NOT_THREE)
-    sides = []
-    for data in (base, ours, theirs):
-        data = bytes(data)
+    sides, read = [bytes(x) for x in (base, ours, theirs)], []
+    for data in sides:
         try:
-            dc.load(kind, data)
+            read.append(_read_side(kind, data))
         except CompareError as e:
             return _empty("file_only", str(e))
-        sides.append(data)
-    try:
-        sb, so, st = (_read_side(kind, x) for x in sides)
-    except CompareError as e:       # pragma: no cover - load() above already read them
-        return _empty("file_only", str(e))
-    except Exception:  # noqa: BLE001 - odd content dc.load accepted but we can't fingerprint
-        return _empty("file_only", NOTE_UNSUPPORTED)
+        except Exception:  # noqa: BLE001 - drawing_compare read it, but its details can't be
+            return _empty("file_only", dc.NOTE_UNREADABLE)
+    sb, so, st = read
     if len({sb.drawing.units, so.drawing.units, st.drawing.units}) > 1:
         return _empty("file_only", NOTE_UNITS)
     if so.extras != sb.extras or st.extras != sb.extras:

@@ -75,11 +75,12 @@ apply(path, token, choices=None, message="", put_aside=False) -> dict
 
 DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
   - Names: in mode "option" "from.name" is the option only when `source` is exactly an option
-    name; "B~2", a version id or an approval give None (message 'Combined version <short>...'). In mode "version" "from.name" is the option the
-    version comes from: the option named in `source`, else the first other option (by name) whose
-    history holds it, else None. `source` naming the current option (or "HEAD") is refused in
-    mode "option" ("That is the option you're on already."); in mode "version" it is simply
-    already included.
+    name; "B~2", a version id or an approval give None (message 'Combined version <short>...').
+    In mode "version" "from.name" is the option the version comes from: the option named in
+    `source` ("B", "B~1"); for a version id or approval, the first OTHER option (sorted by name,
+    ignoring case) whose history holds that version; else None (message '... from version <short>').
+    `source` naming the current option (or "HEAD") is refused in mode "option" ("That is the
+    option you're on already."); in mode "version" it is simply already included.
   - "already_included" is True when theirs is already in ours' history, and in mode "version"
     also when nothing would change (this option already has those changes). apply then refuses
     plainly ("nothing to combine"). In mode "option" a combine that changes no file still saves

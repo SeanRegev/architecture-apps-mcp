@@ -138,14 +138,15 @@
 ;; this error handler (only while live mode is on) still hands AutoCAD back cleanly.
 (defun aa-error (msg)
   (if (eq *error* aa-error) (setq *error* *aa-old-error*))
+  (if (not msg) (setq msg ""))
   (if (and *aa-on* (not *aa-stopping*))
     (progn
       (setq *aa-stopping* T)
-      (if (not msg) (setq msg ""))
       (aa-log (strcat "stopped: " msg))
       (aa-end-files (if (wcmatch (strcase msg) "*CANCEL*,*QUIT*,*EXIT*,*BREAK*") "key pressed" (strcat "error: " msg)))
       (aa-stopped)
     )
+    (if *aa-old-error* (*aa-old-error* msg) (princ (strcat "\n; error: " msg)))
   )
   (princ)
 )

@@ -86,6 +86,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import math
 import os
 from pathlib import Path
@@ -110,7 +111,7 @@ _BAD_SIZE = "The picture size has to be a number of pixels."
 _BAD_PICTURE = "One of the saved pictures can't be opened."
 _MIN, _MAX = 200, 3000
 _HALO = 6            # px the halo reaches past the bbox
-_HALO_MIN = 12       # px, smallest halo side
+_HALO_MIN = 2 * _HALO  # px, smallest halo side (comes from the inflation)
 _PAD = 8             # px inside the free area kept for halos/strokes on the frame's edge
 _DIFF_LEVEL = 40
 _FALLBACK = (drawing_compare.NOTE_DWG, drawing_compare.NOTE_TOO_BIG,
@@ -226,19 +227,19 @@ def _dashes(pts, box):
     cur = []
     pos = 0.0           # distance along the polyline
     period = 2 * DASH
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+    for (ax, ay), (bx, by) in itertools.pairwise(pts):
         seg = math.hypot(bx - ax, by - ay)
         if seg == 0:
             continue
         c = _clip(ax, ay, bx, by, *box)
         if c is None:
-            if cur:
+            if cur:  # pragma: no cover - only when a vertex lies exactly on the box edge
                 out.append(cur)
                 cur = []
             pos += seg
             continue
         t0, t1 = c
-        if t0 > 0 and cur:
+        if t0 > 0 and cur:  # pragma: no cover - as above
             out.append(cur)
             cur = []
         d = seg * t0
@@ -329,16 +330,10 @@ def render(old: Drawing | None, new: Drawing | None, status: dict[str, str],
             for b in boxes:
                 if b is None:
                     continue
+                # inflating by _HALO on each side makes it at least _HALO_MIN px; every
+                # changed bbox is inside the frame, so halos are always (partly) in view
                 x0, x1 = ox + b[0] * s - _HALO, ox + b[2] * s + _HALO
                 y0, y1 = oy - b[3] * s - _HALO, oy - b[1] * s + _HALO
-                if x1 - x0 < _HALO_MIN:
-                    c = (x0 + x1) / 2
-                    x0, x1 = c - _HALO_MIN / 2, c + _HALO_MIN / 2
-                if y1 - y0 < _HALO_MIN:
-                    c = (y0 + y1) / 2
-                    y0, y1 = c - _HALO_MIN / 2, c + _HALO_MIN / 2
-                if x1 < 0 or y1 < 0 or x0 > iw or y0 > ih:
-                    continue
                 hd.rectangle((max(-1, x0), max(-1, y0), min(iw, x1), min(ih, y1)), fill=colour)
         canvas = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
 

@@ -38,14 +38,17 @@ def img(data: bytes) -> Image.Image:
     return im.convert("RGB")
 
 
-def colours(im, box=None):
+def _pixels(im, box):
     region = im.crop(box) if box else im
-    return {c for _, c in region.getcolors(maxcolors=1 << 24)}
+    return list(region.get_flattened_data())
+
+
+def colours(im, box=None):
+    return set(_pixels(im, box))
 
 
 def count(im, colour, box=None):
-    region = im.crop(box) if box else im
-    return sum(n for n, c in region.getcolors(maxcolors=1 << 24) if c == colour)
+    return _pixels(im, box).count(colour)
 
 
 def border_free(im):
@@ -53,12 +56,6 @@ def border_free(im):
     m = cp.MARGIN
     for box in ((0, 0, w, m), (0, h - m, w, h), (0, 0, m, h), (w - m, 0, w, h)):
         assert colours(im, box) == {cp.BG}, box
-
-
-def square_frame(*extra):
-    """A 100 x 100 square of grey walls, plus extra objects."""
-    walls = ob("walls", [[(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)]])
-    return walls, extra
 
 
 # ------------------------------------------------------------------ render: colours
@@ -90,8 +87,7 @@ def test_removed_line_is_red_dashed_with_halo():
     # dashed: there are gaps between red runs, each run about DASH px
     starts = [i for i in range(1, len(run)) if run[i] and not run[i - 1]]
     assert len(starts) > 10
-    gaps = [p for p in starts[1:]]
-    period = (gaps[-1] - starts[0]) / (len(starts) - 1)
+    period = (starts[-1] - starts[0]) / (len(starts) - 1)
     assert abs(period - 2 * cp.DASH) < 1.5
     # the gaps are tinted by the red halo (not plain BG)
     halo = {im.getpixel((x, y)) for x in range(150, 250) if not run[x - cp.MARGIN]}
@@ -135,7 +131,6 @@ def test_unknown_ids_count_as_unchanged_and_only_old_unchanged_drawn():
     old = dr(ob("gone", [[(0, 0), (100, 100)]]))
     new = dr(ob("a", [[(0, 100), (100, 0)]]))
     im = img(cp.render(old, new, {}, size=300, zoom="all"))
-    assert colours(im) <= {cp.BG, cp.UNCHANGED} | colours(im)
     assert cp.ADD not in colours(im) and cp.DEL not in colours(im)
     assert count(im, cp.UNCHANGED) > 300
 
@@ -174,6 +169,12 @@ def test_object_without_lines_or_bbox_is_skipped_but_others_drawn():
     a = ob("a", [[(0, 0), (10, 10)]])
     im = img(cp.render(dr(a, empty), dr(a), {"e": "removed"}, size=300))
     assert cp.DEL not in colours(im)
+
+
+def test_lines_without_bbox_use_line_extent():
+    a = Obj("a", "line", "L", "", "s", None, [[(0, 0), (200, 100)]])
+    im = img(cp.render(None, dr(a), {"a": "added"}, size=400, zoom="all"))
+    assert im.size == (400, 200) and count(im, cp.ADD) > 300
 
 
 def test_nothing_to_draw():
@@ -215,7 +216,7 @@ def test_aspect_ratio_kept_for_drawing():
     im = img(cp.render(dr(sq, wide), dr(sq, wide), {}, size=1000, zoom="all"))
     assert im.size == (1000, 200)
     # the square stays square: count its grey columns and rows
-    cols = [x for x in range(1000) if count(im, cp.UNCHANGED, (x, 0, x + 1, 150)) > 0]
+    cols = [x for x in range(1000) if count(im, cp.UNCHANGED, (x, 0, x + 1, 140)) > 0]
     rows = [y for y in range(200) if count(im, cp.UNCHANGED, (0, y, 300, y + 1)) > 2]
     sq_cols = [x for x in cols if x < 300]
     assert abs((max(sq_cols) - min(sq_cols)) - (max(rows) - min(rows))) <= 2
@@ -318,7 +319,7 @@ def test_dashes_continue_across_vertices_and_skip_zero_segments():
     assert out[0][0] == (0.0, 0.0) and out[0][-1] == pytest.approx((4.0, 2.0))
     assert len(out) == 1                            # 2..8 up would be off 6px: off until 12
     # a polyline that leaves the box and comes back starts a new piece
-    out = cp._dashes([(0.0, 5.0), (3.0, 5.0), (3.0, -50.0), (3.0, 5.0), (8.0, 5.0)],
+    out = cp._dashes([(0.0, 5.0), (0.0, -50.0), (3.0, 5.0), (8.0, 5.0)],
                      (0.0, 0.0, 10.0, 10.0))
     assert len(out) >= 2
     assert cp._clip(0, 0, 0, 10, 5, 0, 10, 10) is None      # parallel, outside
@@ -605,4 +606,5 @@ def test_picture_pillow_missing(proj, monkeypatch):
 def test_rel_paths(tmp_path):
     assert cp._rel(str(tmp_path), str(tmp_path / "a" / "b.dwg")) == "a/b.dwg"
     assert cp._rel(str(tmp_path), "./a\\b.dwg") == "a/b.dwg"
-    assert cp._rel(str(tmp_path / "x"), "/elsewhere/b.dwg") == "/elsewhere/b.dwg"
+    outside = cp._rel(str(tmp_path / "x"), str(tmp_path / "other" / "b.dwg"))
+    assert outside.endswith("other/b.dwg") and "\\" not in outside

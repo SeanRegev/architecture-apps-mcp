@@ -322,7 +322,7 @@ def test_compare_tools_over_stdio(proj):
     assert len(names) == 38 and set(TOOLS) <= names
     for t in listed:
         if t.name in TOOLS:
-            assert t.annotations.readOnlyHint is True
+            assert t.annotations.read_only_hint is True
     err = lambda r: getattr(r, "is_error", getattr(r, "isError", None))  # noqa: E731
     assert not err(cmp_), cmp_
     sc = getattr(cmp_, "structuredContent", None) or getattr(cmp_, "structured_content", None)
@@ -332,6 +332,7 @@ def test_compare_tools_over_stdio(proj):
     assert data["drawings"][0]["file"] == "plan.dxf"
     assert not err(pic), pic
     imgs = [c for c in pic.content if c.type == "image"]
-    assert len(imgs) == 1 and imgs[0].mimeType == "image/png"
+    assert len(imgs) == 1
+    assert (getattr(imgs[0], "mime_type", None) or getattr(imgs[0], "mimeType", None)) == "image/png"
     assert base64.b64decode(imgs[0].data)[:8] == PNG_SIG
     assert err(bad) and "nosuchversion" in bad.content[0].text and "Traceback" not in bad.content[0].text

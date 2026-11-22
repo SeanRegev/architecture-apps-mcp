@@ -55,6 +55,10 @@ removed). For an id in both:
   TOL = 1e-6 * max(1.0, largest bbox extent of both drawings).
   Moved and changed entries carry "what": the list of what differs, from
   ["shape", "layer", "name"] in that order ("shape" never appears for moved).
+  "Same layer" means the same Layer.id when both drawings know the layer by that name (so
+  objects on a renamed layer are not "changed"); otherwise the layer names are compared.
+  Likewise a removed object whose layer still exists under a new name is listed and counted
+  with the layer's new name.
 Layers are matched by Layer.id: in both with a different name -> renamed; different colour /
 visible / locked -> changed with "what" from ["colour", "visibility", "lock"] in that order;
 only in new -> added; only in old -> removed (names listed).
@@ -139,7 +143,7 @@ import json
 import math
 import os
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import project
@@ -543,6 +547,9 @@ def _load_dxf(data: bytes) -> Drawing:
                    bb.extmax.z) if bb.has_data else None
         except Exception:  # noqa: BLE001
             box = None
+        if box is None and e.dxftype() == "INSERT":
+            p = e.dxf.get("insert")
+            box = None if p is None else (p[0], p[1], p[2], p[0], p[1], p[2])
         objs.append(Obj(oid, typ, str(e.dxf.get("layer", "0")), name, shape, box))
         raw[oid] = _dxf_lines(disassemble, e, typ, box)
     _finish(objs, raw)
@@ -626,8 +633,18 @@ def _tol(old: Drawing | None, new: Drawing | None) -> float:
     return 1e-6 * max(1.0, _extent(boxes))
 
 
-def _classify(o: Obj, n: Obj, tol: float) -> tuple[str, list[str], list[float] | None]:
-    what = [w for w, a, b in (("shape", o.shape, n.shape), ("layer", o.layer, n.layer),
+def _layer_key(d: Drawing | None):
+    """Layer name -> layer id, so an object on a renamed layer is still on the same layer."""
+    if d is None:
+        return {}
+    return {la.name: la.id for la in d.layers.values()}
+
+
+def _classify(o: Obj, n: Obj, tol: float, okeys: dict | None = None,
+              nkeys: dict | None = None) -> tuple[str, list[str], list[float] | None]:
+    ol = (okeys or {}).get(o.layer, ("name", o.layer))
+    nl = (nkeys or {}).get(n.layer, ("name", n.layer))
+    what = [w for w, a, b in (("shape", o.shape, n.shape), ("layer", ol, nl),
                               ("name", o.name, n.name)) if a != b]
     if not what:
         return "unchanged", [], None
@@ -646,16 +663,21 @@ def _statuses(old: Drawing | None, new: Drawing | None):
     oo = old.objects if old is not None else {}
     no = new.objects if new is not None else {}
     tol = _tol(old, new)
+    okeys, nkeys = _layer_key(old), _layer_key(new)
     out = []
     for oid, n in no.items():
         o = oo.get(oid)
         if o is None:
             out.append(("added", n, [], None))
         else:
-            st, what, by = _classify(o, n, tol)
+            st, what, by = _classify(o, n, tol, okeys, nkeys)
             out.append((st, n, what, by))
+    now = {la.id: la.name for la in new.layers.values()} if new is not None else {}
     for oid, o in oo.items():
         if oid not in no:
+            lid = okeys.get(o.layer)
+            if lid in now and now[lid] != o.layer:      # its layer was renamed since
+                o = replace(o, layer=now[lid])
             out.append(("removed", o, [], None))
     return out
 

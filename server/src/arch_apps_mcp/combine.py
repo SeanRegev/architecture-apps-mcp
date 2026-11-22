@@ -89,7 +89,10 @@ DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
   - "both" is offered for a file conflict only when the file exists on both sides (keeping
     "both" of a removed file means nothing); otherwise options are ["ours", "theirs"].
   - Descriptions: file level "<file>: changed in this option, removed in the other option."
-    ("... in that version." in mode "version"); object level "<file>: " + merge3's description.
+    ("... in that version." in mode "version"); object level: merge3's description as it is
+    (the drawing is in "file"). Summary line 1 counts "drawings combined object by object" =
+    the drawings listed under "merged" (a drawing with object conflicts counts only as things
+    to decide).
   - A drawing bigger than drawing_compare.MAX_BYTES is a FILE conflict with NOTE_TOO_BIG; one
     whose base content was thinned out is passed to merge3 with base None (-> NOTE_NOT_THREE).
     If merge3 raises anything unexpectedly, the drawing is a FILE conflict with the note
@@ -301,7 +304,7 @@ def _work(p, s: dict) -> dict:
                 objs[f].append(c["id"])
                 conflicts.append({
                     "key": f"{f}#{c['id']}", "file": f, "level": "object",
-                    "description": f"{f}: {c.get('description', '')}",
+                    "description": c.get("description", ""),
                     "options": ["ours", "theirs"], "note": None,
                     **{k: c.get(k) for k in ("what", "type", "layer", "name", "ours", "theirs")}})
             continue
@@ -327,7 +330,7 @@ def _summary(s: dict, w: dict, included: bool) -> list[str]:
         if included:
             return [f"'{into}' already has the changes of {what}, so there is nothing to take."]
         head = f"Taking {what} into '{into}'"
-    n_take, n_merge, n_dec = len(w["take"]), len(w["objs"]), len(w["conflicts"])
+    n_take, n_merge, n_dec = len(w["take"]), len(w["merged"]), len(w["conflicts"])
     first = (f"{head}: {_plural(n_take, 'file comes', 'files come')} in, "
              f"{_plural(n_merge, 'drawing')} combined object by object, "
              f"{_plural(n_dec, 'thing')} to decide.")

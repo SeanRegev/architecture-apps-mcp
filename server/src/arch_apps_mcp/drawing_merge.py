@@ -70,6 +70,45 @@ merge3(kind, base, ours, theirs, choices=None) -> dict
     DXF:   ezdxf; same DXF version and format (ASCII/binary) as ours; entities copied from theirs
            with their resources (ezdxf.xref or equivalent).
   Imports of rhino3dm / ezdxf are lazy (missing -> file_only with NOTE_NO_LIBRARY).
+
+Details decided while implementing (Phase 5):
+  - DXF: an id in ours and theirs but NOT in base whose objects differ is two DIFFERENT new
+    objects that got the same handle (both sides count handles from the same seed): both are
+    kept, ours keeps the handle, theirs' object gets a new handle and is listed in
+    "renumbered"; never a conflict. The same for a DXF layer both sides added under one handle
+    with different names (theirs' layer gets a new handle; layers aren't listed in
+    "renumbered"). Rhino GUIDs don't collide: the normal rules apply.
+  - A layer both sides ADDED under the same (full, case-insensitive) name is one layer (ours'
+    id); theirs' objects on it go on ours' layer. Different settings -> a layer conflict
+    ("added" / "added").
+  - Kept layers: a layer the result would remove (either side removed it) is kept while an
+    object of the result or a kept child layer is on it: with ours' settings if ours has it,
+    else theirs'. Two layers ending up with the same full name -> NOTE_VERIFY_FAILED.
+  - Rhino layer state also holds linetype, plot colour/weight, render material and IGES level;
+    DXF layer state is every DXF attribute of the layer (colour sign = on/off, flags, linetype,
+    lineweight, plot, ...). A DXF layer brought from theirs loses its extension dictionary.
+  - Rhino tables (materials, linetypes, dimension styles, groups) are compared by their
+    readable settings (rhino3dm makes up a default dimension style with a new random Id on
+    every read, so Encode() isn't stable). Hatch patterns can't be read with rhino3dm: a change
+    only to the hatch-pattern table isn't seen (hatch objects are unsupported anyway).
+  - The unsupported object types ("text", "dimension", "leader", "hatch") also apply to DXF
+    (the note says so); a DXF INSERT follows the block rule instead. A DXF object of theirs
+    that has an extension dictionary, points to an object ours doesn't have, or that ezdxf
+    can't copy -> NOTE_UNSUPPORTED. XDATA application names it needs are added to ours.
+  - "applied" counts only what really came in: a change both sides made the same way isn't
+    counted. "layers": "added" = layers new in theirs that went in, "removed" = layers theirs
+    removed that were removed (base name), "changed" = layers whose changed settings came from
+    theirs, by their NEW (merged) name. All sorted.
+  - A choice other than "ours"/"theirs" counts as no choice. A conflict "name" for a layer is
+    its full name; the object "layer" is ours' layer name when ours has the object, else the
+    merged name of theirs' layer.
+  - Nothing comes in from theirs -> "merged" with ours' bytes untouched (nothing rewritten).
+  - Any failure while writing or reading the result back -> NOTE_VERIFY_FAILED. The read-back
+    goes through drawing_compare.load and this module's own full-state reader; the result must
+    also hold ours' blocks/tables/sheets unchanged.
+  - DXF tables ezdxf makes up while reading a file that lacks them (e.g. UCS, VIEW) get a
+    handle above every handle of both sides, so they never take a handle of theirs.
+  - Replaced objects go to the end of the drawing order.
 """
 from __future__ import annotations
 
@@ -376,13 +415,15 @@ def _plan(kind, base: _Side, ours: _Side, theirs: _Side, choices: dict) -> dict:
     tmap, tobjs, tlayers = _theirs_states(kind, base, ours, theirs)
     db, do, dt = base.drawing, ours.drawing, theirs.drawing
     ids = sorted(set(base.objs) | set(ours.objs) | set(tobjs))
-    # unsupported content: a changed object of an unsupported type, on either side
+    # unsupported content: a changed object of an unsupported type on either side (DXF: INSERTs
+    # follow the block rule instead); DXF: an object of theirs that can't be copied safely
+    bad = _UNSUPPORTED_TYPES if kind == "rhino" else _UNSUPPORTED_TYPES - {"block"}
     for oid in ids:
         b, o, t = base.objs.get(oid), ours.objs.get(oid), tobjs.get(oid)
         rid = _real(oid)
         for d, s in ((do, o), (dt, t)):
-            if s != b and any(x.objects.get(rid) is not None
-                              and x.objects[rid].type in _UNSUPPORTED_TYPES for x in (db, d)):
+            if s != b and any(x.objects.get(rid) is not None and x.objects[rid].type in bad
+                              for x in (db, d)):
                 raise _Unsupported
         if kind == "dxf" and t is not None and t != b and t != o:
             _dxf_check_copy(theirs, ours, rid)
@@ -422,10 +463,9 @@ def _plan(kind, base: _Side, ours: _Side, theirs: _Side, choices: dict) -> dict:
                 layer = _path(ours.layers, t[1]) if t[1] in ours.layers else pt.layer
             wo = _word(st_o.get(oid), b is not None, o is not None)
             wt = _word(st_t.get(oid), b is not None, t is not None)
-            named = f' "{ob.name}"' if ob.name else ""
             conflicts.append({"id": "obj:" + oid, "what": "object", "type": ob.type,
                               "layer": layer, "name": ob.name, "ours": wo, "theirs": wt,
-                              "description": f"{ob.type[:1].upper()}{ob.type[1:]}{named} on "
+                              "description": f"{ob.type[:1].upper()}{ob.type[1:]} on "
                                              f"{layer}: {wo} in this option, {wt} in the other.",
                               "chosen": chosen})
     conflicts.sort(key=lambda c: c["id"])
@@ -552,6 +592,23 @@ def _dxf_write(ours: _Side, theirs: _Side, plan: dict, objs: dict, layers: dict)
         except ValueError:      # pragma: no cover - handles are hex
             pass
     doc.entitydb.handles.reset("%X" % (top + 1))   # new handles never hit one of theirs
+    try:
+        seed = int(str(doc.header.get("$HANDSEED", "0")), 16)
+    except ValueError:      # pragma: no cover - a broken header: relocate nothing
+        seed = top + 1
+    for table in (doc.layers, doc.linetypes, doc.styles, doc.dimstyles, doc.ucs, doc.appids,
+                  doc.views, doc.viewports, doc.block_records):
+        # a table missing from the file is made up while reading, with a handle that isn't in
+        # the file (the next free one): move it out of the way of theirs' handles
+        head = table.head
+        h = head.dxf.handle
+        if h is not None and int(h, 16) >= seed:
+            del doc.entitydb[h]
+            used.discard(h)
+            nh = doc.entitydb.next_handle()
+            head.dxf.handle = nh
+            doc.entitydb[nh] = head
+            table.update_owner_handles()
 
     def keep_or_new(h: str) -> str:
         return doc.entitydb.next_handle() if h in used or h in doc.entitydb else h

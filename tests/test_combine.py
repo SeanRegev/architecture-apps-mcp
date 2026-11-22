@@ -351,9 +351,9 @@ def test_object_conflicts(objconf):
     assert c["file"] == DXF and c["options"] == ["ours", "theirs"] and c["note"] is None
     assert (c["what"], c["type"], c["layer"], c["name"], c["ours"], c["theirs"]) == (
         "object", "line", "A-WALL", "a", "changed", "changed")
-    assert c["description"] == f"{DXF}: Line on A-WALL: changed in this option, changed in the other."
+    assert c["description"] == "Line on A-WALL: changed in this option, changed in the other."
     assert plan["merged"] == []
-    assert "1 drawing combined object by object, 3 things to decide." in plan["summary"][0]
+    assert "0 drawings combined object by object, 3 things to decide." in plan["summary"][0]
     with pytest.raises(ProjectError) as e:
         combine.apply(str(objconf), plan["token"], ALL_CHOICES)
     assert "Please decide these first" in str(e.value) and "Line on A-WALL" in str(e.value)

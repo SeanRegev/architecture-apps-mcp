@@ -385,10 +385,10 @@ def test_apply_refused_with_missing_or_bad_choices(full):
     with pytest.raises(ProjectError) as e:
         combine.apply(str(root), p["token"])
     for c in p["conflicts"]:
-        assert c["description"] in str(e.value)
+        assert c["description"].rstrip(".") in str(e.value)
     with pytest.raises(ProjectError) as e:
         combine.apply(str(root), p["token"], {"facade.dwg": "ours"})
-    assert conf[full["obj_key"]]["description"] in str(e.value)
+    assert conf[full["obj_key"]]["description"].rstrip(".") in str(e.value)
     for bad in ({"facade.dwg": "maybe", full["obj_key"]: "ours"},
                 {"facade.dwg": "ours", full["obj_key"]: "both"}):
         with pytest.raises(ProjectError):

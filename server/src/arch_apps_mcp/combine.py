@@ -89,8 +89,12 @@ DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
     "both" of a removed file means nothing); otherwise options are ["ours", "theirs"].
   - Descriptions: file level "<file>: changed in this option, removed in the other option."
     ("... in that version." in mode "version"); object level "<file>: " + merge3's description.
-  - A drawing bigger than drawing_compare.MAX_BYTES, one whose base content was thinned out, or
-    one merge3 fails on, is a FILE conflict (with a plain note).
+  - A drawing bigger than drawing_compare.MAX_BYTES is a FILE conflict with NOTE_TOO_BIG; one
+    whose base content was thinned out is passed to merge3 with base None (-> NOTE_NOT_THREE).
+    If merge3 raises anything unexpectedly, the drawing is a FILE conflict with the note
+    _MERGE_FAILED ("couldn't be combined object by object, so it is combined as a whole file"):
+    nothing is lost, the user picks a side. In apply, a drawing merged at plan time whose merge3
+    no longer returns "merged" is refused ("couldn't be combined as planned: make a new plan").
   - choices: every key of the plan needs a valid value (values are trimmed, any case); keys that
     aren't in the plan are refused too (a typo must never pass silently).
   - The copy name for "both" is cleaned of characters a file name can't hold (slashes, : * ? " < > |

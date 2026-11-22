@@ -12,6 +12,12 @@ ui/message with the short id and never calls project_versions or any other write
 older" calls project_timeline with a higher limit; theme/locale changes apply; a combined version shows its tag and joining line, and "Combine
 into the current option" only sends a ui/message; a host that refuses
 tools or messages is handled; the empty project state; no console errors in the screen.
+Phase 6a (data=merge): one graph column per option with main first (left; right in Hebrew) and merge
+marks; ahead/behind chips and the "Show archived" toggle; Compare two versions calls project_compare
+with old=<older> new=<newer>; the merge request page decides, acknowledges, asks inside the screen
+before project_combine(action="merge"), then reloads the timeline and selects the merge version;
+auto=save / auto=request: the screen loads project_timeline itself and selects the version / opens
+the request; the only write tool is project_combine with a merge-request action.
 """
 from __future__ import annotations
 
@@ -261,6 +267,74 @@ def main():
         check(not sent(page, "tools/call", "project_combine"), "the screen never calls project_combine")
         check(not errors, f"no console errors ({errors})")
         page.close()
+
+        print("Phase 6a: git-like graph, compare two, merge requests")
+        merge = json.loads((HERE / "sample_merge.json").read_text(encoding="utf-8"))
+        page, errors = open_page(browser, base, w=980, data="merge")
+        v = preview.view(page)
+        preview.wait_cards(page, 3)
+        preview.wait_quiet(page, 600)
+        dots = v.locator("#graph circle[data-v]").evaluate_all("cs => cs.map(c => [c.dataset.v, +c.getAttribute('cx'), +c.dataset.col])")
+        lane = {x["short"]: x["lane"] for x in merge["versions"]}
+        cols = {}
+        for s_, x, c in dots:
+            cols.setdefault(lane[s_], set()).add(x)
+        check(all(len(x) == 1 for x in cols.values()) and len({min(x) for x in cols.values()}) == len(cols), "one graph column per option")
+        check(min(cols[0]) == min(min(x) for x in cols.values()), "main is the first column (left in English)")
+        archived = next(o for o in merge["options"] if o.get("archived"))
+        check(archived["lane"] not in cols and v.locator("#archT").count() == 1, "the archived option is hidden behind Show archived")
+        check(v.locator("#graph circle[data-merge]").count() == sum(len(x["parents"]) > 1 for x in merge["versions"]), "every merge has its mark")
+        garden = next(o for o in merge["options"] if o["name"] == "גינה")
+        chips = v.locator('#detail li[data-opt="גינה"] .chip').all_inner_texts()
+        check(chips == [f'{garden["ahead"]} not in main', f'{garden["behind"]} behind main'], f"ahead/behind chips ({chips})")
+        check(v.locator('#detail li[data-opt="בריכה"] .chip[data-chip=merged]').inner_text() == "Merged into main", "merged badge")
+        v.locator("#pairT").click()
+        a, b = merge["versions"][0], merge["versions"][6]
+        v.locator(f'.card[data-version="{a["short"]}"]').click()
+        v.locator(f'.card[data-version="{b["short"]}"]').click()
+        v.locator("#pairres .dw").first.wait_for(timeout=5000)
+        pc = sent(page, "tools/call", "project_compare")
+        check(pc[-1]["params"]["arguments"] == {"path": merge["root"], "old": b["short"], "new": a["short"]}, "Compare two versions: old = older, new = newer")
+        v.locator("#ba img").nth(1).wait_for(timeout=5000)
+        check(v.locator("#ba img").count() == 2, "before/after slider with both pictures")
+        page.keyboard.press("Escape")
+        v.locator('#reqs [data-req="m2"]').click()
+        v.locator("#req").wait_for(timeout=5000)
+        check(v.locator("#mergeB").is_disabled() and v.locator('#checks li[data-ok="false"]').count() == 2, "open request: merge waits for the checks")
+        v.locator('[data-action="decide"][data-choice="theirs"]').first.click()
+        page.wait_for_timeout(600)
+        v.locator('[data-action="decide"][data-choice="both"]').click()
+        page.wait_for_timeout(600)
+        v.locator('[data-action="acknowledge"]').click()
+        page.wait_for_timeout(600)
+        check(v.locator("#mergeB").is_enabled(), "all decided and checked: Merge is enabled")
+        v.locator("#mergeB").click()
+        check(v.locator("#confirm").count() == 1 and not [m for m in sent(page, "tools/call", "project_combine")
+                                                          if m["params"]["arguments"]["action"] == "merge"], "Merge asks inside the screen first")
+        n_tl = len(sent(page, "tools/call", "project_timeline"))
+        v.locator("#yesMerge").click()
+        v.locator(".card[aria-current=true] .mreq").wait_for(timeout=5000)
+        check(len(sent(page, "tools/call", "project_timeline")) > n_tl, "after merging the timeline is loaded again")
+        check("Merged" in v.locator("#dnotice").inner_text(), "the merge version is selected with a notice")
+        acts = [m["params"]["arguments"]["action"] for m in sent(page, "tools/call", "project_combine")]
+        check(acts == ["request", "decide", "decide", "decide", "merge"], f"project_combine actions {acts}")
+        called = {m["params"]["name"] for m in sent(page, "tools/call")}
+        check(called - {"project_combine"} <= READ_TOOLS, f"no other write tool ({sorted(called)})")
+        check(not errors, f"no console errors ({errors})")
+        page.close()
+
+        for auto in ("save", "request"):
+            page, errors = open_page(browser, base, w=980, data="merge_he", auto=auto)
+            v = preview.view(page)
+            (v.locator("#req") if auto == "request" else v.locator(".card[aria-current=true]")).wait_for(timeout=8000)
+            check(sent(page, "tools/call", "project_timeline") and v.locator("html").get_attribute("dir") == "rtl",
+                  f"auto={auto}: the screen loads the timeline itself (Hebrew, RTL)")
+            if auto == "save":
+                he = json.loads((HERE / "sample_merge_he.json").read_text(encoding="utf-8"))
+                check(v.locator(".card[aria-current=true]").get_attribute("data-version") == he["versions"][0]["short"],
+                      "auto=save selects the saved version")
+            check(not errors, f"no console errors ({errors})")
+            page.close()
 
         print("empty project")
         page, errors = open_page(browser, base, w=740, data="empty")

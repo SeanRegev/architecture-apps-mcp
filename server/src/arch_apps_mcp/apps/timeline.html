@@ -253,8 +253,10 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .banner{margin:8px 12px 0}
 @media (max-width:759px){
   .app[data-view=list] .detail{display:block;border-top:var(--hair) solid var(--line)}
-  html.fixed .main{display:block;overflow:auto}
-  html.fixed .list,html.fixed .detail{overflow:visible}
+  /* narrow: the list and the panel below it scroll together inside one frame-sized area */
+  .main{display:block;overflow:auto;max-height:var(--cap);overscroll-behavior:contain}
+  html.fixed .main{max-height:none}
+  .list,.detail{overflow:visible;max-height:none}
 }
 @media (prefers-reduced-motion:no-preference){.thumb img,.big img,.dpic img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
 </style>
@@ -861,7 +863,7 @@ function observeThumbs() {
   const els = $("list").querySelectorAll(".thumb.wait");
   if (!("IntersectionObserver" in window)) { els.forEach(fillThumb); return; }
   io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); fillThumb(e.target); } }),
-    { root: $("list"), rootMargin: "120px 0px" });
+    { root: matchMedia("(min-width:760px)").matches ? $("list") : $("main"), rootMargin: "120px 0px" });
   els.forEach(el => io.observe(el));
 }
 
@@ -1168,7 +1170,7 @@ function showReq(view) {
   S.req = view; S.panel = "req"; S.sel = null; S.confirm = false; S.pairMode = false;
   render();
   const narrow = !matchMedia("(min-width:760px)").matches;
-  $("detail").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0);
+  $("detail").scrollTop = $("main").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0);
 }
 /* the screen's only writes: project_combine open_request / decide / close_request / reopen_request /
    merge (merge only after the in-screen confirm and only when the server says can_merge) */
@@ -1191,7 +1193,7 @@ async function reqAction(args, refresh) {
   let nd = null;
   if (o && refresh) try { nd = await fetchTimeline(); } catch (e) { /* keep the old one */ }
   nd ? setData(nd) : render();
-  if (o && /request$/.test(args.action)) { $("detail").scrollTop = 0; if (!matchMedia("(min-width:760px)").matches) window.scrollTo(0, 0); }
+  if (o && /request$/.test(args.action)) { $("detail").scrollTop = 0; if (!matchMedia("(min-width:760px)").matches) { $("main").scrollTop = 0; window.scrollTo(0, 0); } }
   if (fd && S.panel === "req") { /* keep the keyboard where it was */
     const el = $("detail").querySelector(`[data-action="${fd.action}"]` + (fd.key ? `[data-key="${CSS.escape(fd.key)}"]` + (fd.choice ? `[data-choice="${fd.choice}"]` : "") : ""));
     (el && !el.disabled ? el : $("dtitle")) && (el && !el.disabled ? el : $("dtitle")).focus({ preventScroll: true });

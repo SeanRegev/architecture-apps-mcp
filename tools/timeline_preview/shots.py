@@ -123,7 +123,8 @@ def main():
                         en, he = step[5:].split("|")
                         v.locator(".card[data-version]").filter(has_text=en if params.get("data") != "merge_he" else he).first.click()
                     elif step.startswith("scroll:"):
-                        v.locator(step[7:]).first.evaluate("e => { const d = document.getElementById('detail'); d.scrollTop += e.getBoundingClientRect().top - d.getBoundingClientRect().top - 8; e.scrollIntoView({block: 'start'}); }")
+                        v.locator(step[7:]).first.evaluate("e => { const d = document.getElementById(matchMedia('(max-width:759px)').matches ? 'main' : 'detail');"
+                                                       " d.scrollTop += e.getBoundingClientRect().top - d.getBoundingClientRect().top - 8; }")
                     elif step.endswith("-noop"):
                         continue
                     else:

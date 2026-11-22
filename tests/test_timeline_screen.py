@@ -17,7 +17,10 @@ Behaviour rules checked:
   project_compare marked picture: true, with a colour legend;
 - "What changed in the drawings" (Files in this version) sends project_compare(old=<parent>,
   new=<version>), only for versions with a parent and a changed drawing;
-- only read-only tools are ever called;
+- only read-only tools are ever called, with ONE exception (Phase 6a, merge requests): the screen
+  may call project_combine with action open_request / request / decide / close_request /
+  reopen_request / merge, and merge only after its own in-screen confirm step and only when the
+  request says can_merge (no merge call while a check fails); nothing else writes;
 - "go back" only as a ui/message to the chat (role user), never a write tool;
 - a combined version (two parents, Phase 5) is one card with a line joining into its dot from the
   other option's lane (also when that version is older than the loaded ones) and a "Combined from
@@ -27,6 +30,20 @@ Behaviour rules checked:
   never calls project_combine or any other write tool;
 - Hebrew messages render right-to-left;
 - nothing is fetched from the network.
+Phase 6a (git-like options, timeline.py's PHASE 6a additions; an older server without them degrades):
+- one column per option (dots carry data-col), main first: left in English, right in Hebrew; a merge
+  (two parents) gets a distinct mark (data-merge) and the other option's line joins into it;
+- the options list shows "N not in main" / "N behind main" chips (Hebrew "N שלא בראשי" /
+  "N מאחורי ראשי"), a "Merged into X" badge; archived options (and their own versions) are hidden
+  behind a "Show archived" toggle;
+- "Compare two versions": pick any two cards; project_compare(old=<older>, new=<newer>), the two
+  versions' pictures (project_picture) in a before/after slider; nothing that writes;
+- the merge request page (project_combine open_request / request / decide / merge / close_request /
+  reopen_request): checks, conflicts with choices, overlaps with "I checked it", merge behind an
+  in-screen confirm, then project_timeline and the merge version selected;
+- auto-open: when the tool result is not timeline data (project_save, project_versions,
+  project_combine), the screen calls project_timeline itself and selects the version (saved.short,
+  commit.short, result.commit.short) or opens the merge request page.
 """
 from __future__ import annotations
 
@@ -1052,3 +1069,324 @@ def test_no_pictures_note_never_overlaps_the_first_day(browser, width, lang, fix
         assert h.screen.evaluate("() => { const n = document.querySelector('.note');"
                                  " return n.parentElement.id === 'list' && n.nextElementSibling.id === 'rows'; }")
         assert h.errors == []
+
+
+# ------------------------------------------------------------------ Phase 6a: git-like options, compare two, merge requests
+
+MS = {c: _id(c)[:7] for c in ("m7", "g2", "q2", "m6", "r1", "q1", "g1", "p2", "m5", "p1", "m4")}
+POOL, GARDEN, BOTH, ROOF = "בריכה", "גינה", "בריכה + גינה", "גג ירוק"
+
+
+def _mv2(c, message, lane, parents, date, request=None, **kw):
+    v = _cv(c, message, lane, parents, date=date, pictures=[PIC], changed=["plan.3dm"], **kw)
+    v["request"] = request
+    return v
+
+
+M_VERSIONS = [
+    _mv2("m7", "Permit sheets updated", 0, ["m6"], "2026-11-20T09:00:00+02:00", heads=["main"]),
+    _mv2("g2", "Garden pergola", 2, ["g1"], "2026-11-20T08:00:00+02:00", heads=[GARDEN], included=False),
+    _mv2("q2", f'Combined option "{GARDEN}" into "{BOTH}"', 3, ["q1", "g1"], "2026-11-19T18:00:00+02:00", heads=[BOTH],
+         included=False, combined_from={"option": GARDEN, "lane": 2, "version": MS["g1"]}),
+    _mv2("m6", 'Merge request m1: "בריכה" into "main"', 0, ["m5", "p2"], "2026-11-19T16:00:00+02:00", request="m1",
+         combined_from={"option": POOL, "lane": 1, "version": MS["p2"]}),
+    _mv2("r1", "Green roof study", 4, ["m4"], "2026-11-19T12:00:00+02:00", heads=[ROOF], included=False),
+    _mv2("q1", "Pool next to the lawn", 3, ["p1"], "2026-11-19T10:00:00+02:00", included=False),
+    _mv2("g1", "Garden paths", 2, ["m5"], "2026-11-19T09:00:00+02:00", included=False),
+    _mv2("p2", "Pool fence", 1, ["p1"], "2026-11-18T15:00:00+02:00", heads=[POOL]),
+    _mv2("m5", "Window schedule", 0, ["m4"], "2026-11-18T12:00:00+02:00"),
+    _mv2("p1", "Pool outline", 1, ["m4"], "2026-11-18T10:00:00+02:00"),
+    _mv2("m4", "Stairs moved to the north wall", 0, [], "2026-11-17T10:00:00+02:00"),
+]
+
+
+def _opt(name, head, lane, ahead, behind, merged_into=None, archived=False, requests=(), included=False):
+    return {"name": name, "head": MS[head], "current": name == "main", "lane": lane, "included": included,
+            "ahead": ahead, "behind": behind, "merged_into": merged_into, "archived": archived,
+            "requests": list(requests)}
+
+
+M_SAMPLE = {
+    **SAMPLE, "approvals": [], "option": "main",
+    "options": [_opt("main", "m7", 0, 0, 0, included=True), _opt(POOL, "p2", 1, 0, 2, merged_into="main", included=True),
+                _opt(GARDEN, "g2", 2, 2, 3, requests=["m2"]), _opt(BOTH, "q2", 3, 4, 3), _opt(ROOF, "r1", 4, 1, 4, archived=True)],
+    "versions": M_VERSIONS, "more": False,
+    "requests": [{"id": "m2", "title": f'Merge "{GARDEN}" into "main"', "from": GARDEN, "into": "main", "state": "open",
+                  "created": "2026-11-20T09:30:00+02:00", "merged_version": None},
+                 {"id": "m1", "title": f'Merge "{POOL}" into "main"', "from": POOL, "into": "main", "state": "merged",
+                  "created": "2026-11-19T15:00:00+02:00", "merged_version": MS["m6"]}],
+    "storage": {"history_bytes": 1000, "versions": 11},
+}
+SHOWN = [v for v in M_VERSIONS if v["lane"] != 4]  # the archived option's own version is hidden at first
+CONFLICT_KEY, OVERLAP_KEY = "model/house.3dm#c1", "overlap:plans/site.dxf#4F2A|9C11"
+
+
+def _view(id, src, *, conflicts=(), overlaps=(), docs_ok=True):
+    return {"id": id, "title": f'Merge "{src}" into "main"', "from": src, "into": "main", "state": "open",
+            "created": "2026-11-20T09:30:00+02:00", "author": "Dana", "merged_version": None, "closed": None,
+            "choices": {}, "acknowledged": [],
+            "versions": {"from": [{k: M_VERSIONS[1][k] for k in ("short", "message", "date", "author")}], "into": []},
+            "plan": {"token": "abc", "mode": "option", "into": "main", "from": {"name": src, "version": "x", "message": ""},
+                     "base": MS["m5"], "already_included": False, "take": ["sheets/planting.pdf"],
+                     "merged": [{"file": "plans/site.dxf", "applied": 3, "layers": []}], "conflicts": list(conflicts),
+                     "summary": ["Combining..."]},
+            "plan_note": None, "overlaps": list(overlaps),
+            "checks": [{"key": "on_target", "ok": True, "text": "You're on option 'main'."},
+                       {"key": "conflicts", "ok": not conflicts, "text": "c"}, {"key": "overlaps", "ok": not overlaps, "text": "o"},
+                       {"key": "open_documents", "ok": docs_ok, "text": "Open drawing with unsaved changes." if not docs_ok else "None open."}],
+            "can_merge": False, "needs": []}
+
+
+VIEWS = {
+    "m2": _view("m2", GARDEN, conflicts=[{"key": CONFLICT_KEY, "file": "model/house.3dm", "level": "object",
+                                          "description": 'Both options changed the polysurface "Terrace steps".',
+                                          "options": ["ours", "theirs"], "note": None}],
+                overlaps=[{"key": OVERLAP_KEY, "file": "plans/site.dxf",
+                           "ours": {"id": "4F2A", "type": "polyline", "layer": "POOL", "name": ""},
+                           "theirs": {"id": "9C11", "type": "hatch", "layer": "GARDEN", "name": ""},
+                           "description": 'Polyline on POOL (this option) overlaps hatch on GARDEN (option "גינה").'}]),
+    "m4": _view("m4", BOTH, docs_ok=False),
+}
+ALLOWED_COMBINE = {"open_request", "request", "decide", "merge", "close_request", "reopen_request"}
+
+
+@pytest.fixture
+def mhost(browser):
+    yield from _open_host(browser, M_SAMPLE, SHOWN, views=json.loads(json.dumps(VIEWS)))
+
+
+def _he(h: Host):
+    h.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: {locale: 'he-IL'}})")
+    h.wait_for(lambda: h.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
+    h.page.wait_for_timeout(200)
+
+
+def _clean(h: Host):
+    """Only read tools, plus project_combine with a merge-request action; no network; no script errors."""
+    for call in h.tool_calls():
+        name, args = call.get("name"), call.get("arguments") or {}
+        if name == "project_combine":
+            assert args.get("action") in ALLOWED_COMBINE, call
+        else:
+            assert name in READ_ONLY_TOOLS, f"the screen called a write tool: {call}"
+    assert [u for u in h.network if not re.match(r"^(about|data|blob):", u)] == []
+    assert h.errors == []
+
+
+DOTS_JS = """() => Object.fromEntries([...document.querySelectorAll('#graph circle[data-v]')].map(c =>
+  [c.dataset.v, {x: +c.getAttribute('cx'), col: +c.dataset.col, merge: c.hasAttribute('data-merge')}]))"""
+
+
+def _dots(h: Host) -> dict:
+    h.wait_for(lambda: h.screen.locator("#graph circle[data-v]").count() >= len(SHOWN), 3.0, "the graph dots")
+    return h.screen.evaluate(DOTS_JS)
+
+
+def test_graph_one_column_per_option_main_first(mhost):
+    h = mhost
+    dots = _dots(h)
+    assert set(dots) == {v["short"] for v in SHOWN}, "the archived option's own version is hidden"
+    by_lane = {}
+    for v in SHOWN:
+        by_lane.setdefault(v["lane"], set()).add((dots[v["short"]]["x"], dots[v["short"]]["col"]))
+    assert all(len(x) == 1 for x in by_lane.values()), f"every option's versions share one column: {by_lane}"
+    xs = {lane: next(iter(x))[0] for lane, x in by_lane.items()}
+    assert len(set(xs.values())) == len(xs), "one column per option"
+    assert xs[0] == min(xs.values()) and next(iter(by_lane[0]))[1] == 0, "main is the first column, on the left"
+    # merges get their own mark, and the other option's line joins into them
+    assert {s for s, d in dots.items() if d["merge"]} == {MS["m6"], MS["q2"]}
+    joins = h.screen.evaluate("() => [...document.querySelectorAll('#graph path[data-join]')].map(p => [p.dataset.join, p.getAttribute('d')])")
+    assert sorted(j[0] for j in joins) == sorted([MS["m6"], MS["q2"]]), joins
+    d = dict(joins)[MS["m6"]]
+    nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", d)]
+    assert abs(nums[0] - dots[MS["p2"]]["x"]) < .01 and abs(nums[-2] - dots[MS["m6"]]["x"]) < .01, "from the pool option into the merge"
+    # an option's start: a branch line from its first version's dot (garden's g1) to its parent's (main's m5)
+    paths = h.screen.evaluate("() => [...document.querySelectorAll('#graph path:not([data-join])')].map(p => p.getAttribute('d'))")
+    ends = [[float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", p)] for p in paths]
+    assert any(abs(e[0] - dots[MS["g1"]]["x"]) < .01 and abs(e[-2] - dots[MS["m5"]]["x"]) < .01 for e in ends), paths
+    assert h.screen.locator(f'.card[data-version="{MS["m6"]}"] .mreq[data-request="m1"]').count() == 1
+    _clean(h)
+
+
+def test_graph_hebrew_main_on_the_right(mhost):
+    h = mhost
+    _he(h)
+    dots = _dots(h)
+    main_x = {dots[v["short"]]["x"] for v in SHOWN if v["lane"] == 0}
+    assert len(main_x) == 1 and main_x.pop() == max(d["x"] for d in dots.values()), "main is the rightmost column in Hebrew"
+    _clean(h)
+
+
+def _chips(h: Host, option: str) -> list[str]:
+    return h.screen.locator(f'#detail li[data-opt="{option}"] .chip').all_inner_texts()
+
+
+def test_ahead_behind_chips_and_merged_badge(mhost):
+    h = mhost
+    assert _chips(h, "main") == []
+    assert _chips(h, POOL) == ["2 behind main", "Merged into main"]
+    assert _chips(h, GARDEN) == ["2 not in main", "3 behind main"]
+    _he(h)
+    assert _chips(h, GARDEN) == ["2 שלא בראשי", "3 מאחורי ראשי"]
+    assert _chips(h, POOL)[1] == "מוזגה ל-main"
+    _clean(h)
+
+
+def test_archived_options_behind_a_toggle(mhost):
+    h = mhost
+    assert h.screen.locator(f'#detail li[data-opt="{ROOF}"]').count() == 0
+    assert ROOF not in h.screen.locator("#bar").inner_text()
+    assert h.screen.locator(f'.card[data-version="{MS["r1"]}"]').count() == 0
+    toggle = h.screen.locator("#archT")
+    assert toggle.inner_text() == "Show archived (1)"
+    toggle.click()
+    h.wait_for(lambda: h.screen.locator(f'.card[data-version="{MS["r1"]}"]').count() == 1, 3.0, "the archived version")
+    assert "Archived" in _chips(h, ROOF) and ROOF in h.screen.locator("#bar").inner_text()
+    assert h.screen.locator(f'#graph circle[data-v="{MS["r1"]}"]').count() == 1
+    h.screen.locator("#archT").click()
+    h.wait_for(lambda: h.screen.locator(f'.card[data-version="{MS["r1"]}"]').count() == 0, 3.0, "hidden again")
+    _clean(h)
+
+
+def test_older_server_has_no_chips_or_requests(host):
+    assert host.screen.locator(".chip").count() == 0 and host.screen.locator("#reqs").count() == 0
+    assert host.screen.locator('[data-action="open-request"]').count() == 0
+    assert host.errors == []
+
+
+def test_compare_any_two_versions(mhost):
+    h = mhost
+    h.screen.locator('[data-action="pick-two"]').click()
+    h.screen.locator(f'.card[data-version="{MS["g2"]}"]').click()   # the newer one first
+    h.page.wait_for_timeout(150)
+    assert not h.tool_calls("project_compare")
+    h.screen.locator(f'.card[data-version="{MS["p1"]}"]').click()
+    calls = h.wait_for(lambda: h.tool_calls("project_compare"), 5.0, "project_compare")
+    assert calls[-1]["arguments"] == {"path": PROJECT_ROOT, "old": MS["p1"], "new": MS["g2"]}, "old = the older version"
+    assert h.screen.locator(f'.card[data-pick="1"][data-version="{MS["g2"]}"]').count() == 1
+    assert h.screen.locator(f'.card[data-pick="2"][data-version="{MS["p1"]}"]').count() == 1
+    h.wait_for(lambda: h.screen.locator("#pairres .dw").count() == N_DRAWINGS, 5.0, "the compare result")
+    h.wait_for(lambda: h.screen.locator("#ba img").count() == 2, 5.0, "both pictures in the slider")
+    pics = {c["arguments"]["version"] for c in h.tool_calls("project_picture")}
+    assert {MS["p1"], MS["g2"]} <= pics
+    slider = h.screen.locator("#baR")
+    slider.focus()
+    h.page.keyboard.press("ArrowRight")
+    assert h.screen.locator("#ba").evaluate("e => e.style.getPropertyValue('--p')") == "51%"
+    assert "Before" in h.screen.locator(".pair").inner_text() and "Pool outline" in h.screen.locator(".pair li").first.inner_text()
+    h.page.keyboard.press("Escape")
+    h.wait_for(lambda: h.screen.locator("[data-pick]").count() == 0, 3.0, "compare mode to end")
+    assert not h.tool_calls("project_combine")
+    _clean(h)
+
+
+def _combine_calls(h: Host) -> list[dict]:
+    return [c["arguments"] for c in h.tool_calls("project_combine")]
+
+
+def test_merge_request_page_flow(mhost):
+    h = mhost
+    h.screen.locator('#reqs [data-req="m2"]').click()
+    h.wait_for(lambda: h.screen.locator("#req").count() == 1, 5.0, "the merge request page")
+    assert _combine_calls(h) == [{"path": PROJECT_ROOT, "action": "request", "id": "m2"}]
+    page = h.screen.locator("#req")
+    assert GARDEN in page.locator(".dmeta").inner_text() and "main" in page.locator(".dmeta").inner_text()
+    oks = page.locator("#checks li").evaluate_all("ls => ls.map(l => [l.dataset.check, l.dataset.ok, l.innerText])")
+    assert [o[:2] for o in oks] == [["on_target", "true"], ["conflicts", "false"], ["overlaps", "false"], ["open_documents", "true"]]
+    assert "✅" in oks[0][2] and "⚠️" in oks[1][2]
+    merge = page.locator("#mergeB")
+    assert merge.is_disabled()
+    merge.click(force=True)
+    h.page.wait_for_timeout(200)
+    assert h.screen.locator("#confirm").count() == 0
+    # decide the conflict (take the other option's), acknowledge the overlap
+    page.locator(f'[data-action="decide"][data-key="{CONFLICT_KEY}"][data-choice="theirs"]').click()
+    h.wait_for(lambda: len(_combine_calls(h)) == 2, 5.0, "decide")
+    assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "decide", "id": "m2", "choices": {CONFLICT_KEY: "theirs"}}
+    h.wait_for(lambda: h.screen.locator(f'[data-choice="theirs"][aria-pressed="true"]').count() == 1, 3.0, "the choice shown")
+    assert h.screen.locator(f'[data-key="{CONFLICT_KEY}"] [data-choice="theirs"]').inner_text() == f"Take {GARDEN}'s"
+    h.screen.locator(f'[data-action="acknowledge"][data-key="{OVERLAP_KEY}"]').click()
+    h.wait_for(lambda: len(_combine_calls(h)) == 3, 5.0, "acknowledge")
+    assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "decide", "id": "m2", "acknowledge": [OVERLAP_KEY]}
+    h.wait_for(lambda: h.screen.locator("#mergeB").is_enabled(), 3.0, "merge enabled")
+    # merge asks first, inside the screen; cancel writes nothing
+    h.screen.locator("#mergeB").click()
+    confirm = h.screen.locator("#confirm")
+    assert confirm.inner_text().startswith(f'Merge "{GARDEN}" into "main"? You can undo it.')
+    assert not [c for c in _combine_calls(h) if c["action"] == "merge"]
+    h.screen.locator("#noMerge").click()
+    assert h.screen.locator("#confirm").count() == 0
+    h.screen.locator("#mergeB").click()
+    h.screen.locator("#yesMerge").click()
+    h.wait_for(lambda: [c for c in _combine_calls(h) if c["action"] == "merge"], 5.0, "the merge call")
+    assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "merge", "id": "m2"}
+    # then the timeline is loaded again and the merge version selected
+    h.wait_for(lambda: h.screen.locator('.card[data-version="f6f6f6f"][aria-current="true"]').count() == 1, 5.0, "the merge version")
+    assert h.tool_calls("project_timeline")
+    assert "Merged: version f6f6f6f is now on main" in h.screen.locator("#dnotice").inner_text()
+    _clean(h)
+
+
+def test_merge_request_opened_from_an_option_with_a_failing_check(mhost):
+    h = mhost
+    btn = h.screen.locator(f'#detail li[data-opt="{BOTH}"] [data-action="open-request"]')
+    assert btn.inner_text() == "Open merge request into main"
+    assert h.screen.locator(f'#detail li[data-opt="{GARDEN}"] [data-action="open-request"]').count() == 0, "garden has one open"
+    btn.click()
+    h.wait_for(lambda: h.screen.locator('#req[data-request="m4"]').count() == 1, 5.0, "the request page")
+    assert _combine_calls(h)[0] == {"path": PROJECT_ROOT, "action": "open_request", "source": BOTH}
+    assert h.screen.locator('#checks li[data-check="open_documents"]').get_attribute("data-ok") == "false"
+    merge = h.screen.locator("#mergeB")
+    assert merge.is_disabled()
+    merge.evaluate("b => { b.disabled = false; b.click(); }")  # even a forced click: can_merge is false
+    h.page.wait_for_timeout(300)
+    h.page.keyboard.press("Enter")
+    assert h.screen.locator("#confirm").count() == 0
+    assert not [c for c in _combine_calls(h) if c["action"] == "merge"]
+    h.screen.locator('[data-action="close-request"]').click()
+    h.wait_for(lambda: h.screen.locator('#req[data-state="closed"]').count() == 1, 5.0, "closed")
+    h.screen.locator('[data-action="reopen-request"]').click()
+    h.wait_for(lambda: h.screen.locator('#req[data-state="open"]').count() == 1, 5.0, "reopened")
+    assert [c["action"] for c in _combine_calls(h)] == ["open_request", "close_request", "reopen_request"]
+    _clean(h)
+
+
+def test_merge_request_page_in_hebrew(mhost):
+    h = mhost
+    _he(h)
+    h.screen.locator('#reqs [data-req="m2"]').click()
+    h.wait_for(lambda: h.screen.locator("#req").count() == 1, 5.0, "the merge request page")
+    assert h.screen.locator("#mergeB").inner_text() == "מיזוג"
+    assert h.screen.locator('#checks li[data-check="overlaps"]').inner_text().strip().endswith("יש לבדוק את המקומות שבהם עבודה חדשה משתי החלופות חופפת.")
+    assert h.screen.locator(f'[data-key="{CONFLICT_KEY}"] [data-choice="ours"]').inner_text() == "להשאיר של main"
+    assert h.screen.locator(f'[data-action="acknowledge"]').inner_text() == "בדקתי"
+    assert h.screen.locator("#dtitle").evaluate("e => getComputedStyle(e).direction") == "ltr"  # an English title stays LTR
+    assert h.screen.locator("#req .sec h3").first.evaluate("e => getComputedStyle(e).direction") == "rtl"
+    _clean(h)
+
+
+@pytest.mark.parametrize("shape", ["save", "save-started", "versions", "combine-merge"])
+def test_auto_open_selects_the_version_of_a_save_result(browser, shape):
+    g2 = M_VERSIONS[1]
+    commit = {"id": g2["id"], "short": g2["short"], "message": g2["message"], "branch": GARDEN}
+    first = {"save": {**commit, "apps": {}, "pictures": {"pictures": []}},
+             "save-started": {"started": {"project": "Villa"}, "saved": commit, "apps": {}},
+             "versions": {"commit": commit, "restored": []},
+             "combine-merge": {"request": {**VIEWS["m2"], "state": "merged", "merged_version": g2["short"]},
+                               "result": {"commit": commit}}}[shape]
+    for h in _open_host(browser, M_SAMPLE, SHOWN, views=json.loads(json.dumps(VIEWS)), first=first):
+        calls = h.wait_for(lambda: h.tool_calls("project_timeline"), 5.0, "project_timeline")
+        assert calls[0]["arguments"]["path"] == PROJECT_ROOT
+        h.wait_for(lambda: h.screen.locator(f'.card[data-version="{g2["short"]}"][aria-current="true"]').count() == 1,
+                   5.0, "the saved version selected")
+        assert h.screen.locator("#dtitle").inner_text() == g2["message"]
+        assert not h.tool_calls("project_combine")
+        _clean(h)
+
+
+def test_auto_open_with_a_merge_request_result(browser):
+    for h in _open_host(browser, M_SAMPLE, SHOWN, views=json.loads(json.dumps(VIEWS)), first=VIEWS["m2"]):
+        h.wait_for(lambda: h.screen.locator('#req[data-request="m2"]').count() == 1, 5.0, "the request page")
+        assert h.tool_calls("project_timeline") and not h.tool_calls("project_combine")
+        assert h.screen.locator("#overlaps li").count() == 1
+        _clean(h)

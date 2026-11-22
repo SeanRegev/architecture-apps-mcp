@@ -12,6 +12,11 @@
     cmp=0 (project_compare answers isError, like an older server without drawing compare)
     h=<px> inline with a fixed height (containerDimensions.height, like some hosts give a chat-size frame)
     pics=0 (no version has a picture: the screen shows its "No pictures yet" note)
+    data=merge|merge_he   Phase 6a: options main, בריכה, גינה, בריכה + גינה (+ one archived), merge
+                          requests; the host answers project_combine (open_request, request, decide,
+                          merge, close_request, reopen_request) from requests_merge.json
+    auto=save|request  the tool result is a project_save result (newest version) or a merge request
+                          view (m2) instead of timeline data, as when the screen opens after those tools
   Everything the screen sends is logged below and in window.__log (used by check.py).
 -->
 <style>
@@ -39,8 +44,8 @@
 </div>
 <script>
 const q = new URLSearchParams(location.search);
-const files = { sample: "sample.json", he: "sample_he.json", empty: "empty.json" };
-let theme = q.get("theme") || "light", locale = q.get("locale") || (q.get("data") === "he" ? "he-IL" : "en-US");
+const files = { sample: "sample.json", he: "sample_he.json", empty: "empty.json", merge: "sample_merge.json", merge_he: "sample_merge_he.json" };
+let theme = q.get("theme") || "light", locale = q.get("locale") || (/he$/.test(q.get("data") || "") ? "he-IL" : "en-US");
 let mode = q.get("mode") || "inline";
 const colW = +(q.get("w") || 760), fixedH = +(q.get("h") || 0);
 const toolsOK = q.get("tools") !== "0", msgOK = q.get("msg") !== "0", cmpOK = q.get("cmp") !== "0";
@@ -85,12 +90,14 @@ function applyPage() {
   document.body.classList.toggle("full", mode === "fullscreen");
 }
 
-let data, full, pictures = {}, cmpPictures = {};
+let data, full, pictures = {}, cmpPictures = {}, views = null, delta = 0;
+const shift = t => t ? new Date(Date.parse(t) + delta).toISOString() : t;
 const shiftDates = d => {
   if (!d.versions.length) return d;
   const newest = Math.max(...d.versions.map(v => Date.parse(v.date)));
-  const delta = Date.now() - 2 * 3600e3 - newest;
-  d.versions.forEach(v => { v.date = new Date(Date.parse(v.date) + delta).toISOString(); });
+  delta = Date.now() - 2 * 3600e3 - newest;
+  d.versions.forEach(v => { v.date = shift(v.date); });
+  (d.requests || []).forEach(r => { r.created = shift(r.created); });
   return d;
 };
 async function load() {
@@ -100,6 +107,81 @@ async function load() {
   if (q.get("pics") === "0") for (const d of [data, full]) if (d) d.versions.forEach(v => { v.pictures = []; });
   pictures = await (await fetch("pictures.json")).json();
   cmpPictures = await (await fetch("compare_pictures.json")).json();
+  if (/^merge/.test(q.get("data") || "")) {
+    views = (await (await fetch("requests_merge.json")).json())[q.get("data") === "merge_he" ? "he" : "en"];
+    for (const v of Object.values(views)) { v.created = shift(v.created); v.closed = shift(v.closed); for (const k of ["from", "into"]) v.versions[k].forEach(x => { x.date = shift(x.date); }); }
+  }
+}
+/* ---- merge requests: a stand-in for merge_requests.py behind project_combine */
+function recheck(v) {
+  if (v.state !== "open") { v.checks = []; v.can_merge = false; return v; }
+  const conf = (v.plan && v.plan.conflicts) || [], ovs = v.overlaps || [];
+  const c = conf.filter(x => !v.choices[x.key]).length, o = ovs.filter(x => !v.acknowledged.includes(x.key)).length;
+  const keep = v.checks.filter(x => x.key === "on_target" || x.key === "open_documents");
+  v.checks = [keep[0] || { key: "on_target", ok: true, text: `You're on option '${v.into}'.` },
+    { key: "conflicts", ok: !c, text: c ? `${c} things both options changed need a decision.` : "Everything both options changed is decided." },
+    { key: "overlaps", ok: !o, text: o ? `${o} overlap in the plan needs a look.` : "Every overlap is checked." },
+    keep[1] || { key: "open_documents", ok: true, text: "No project drawing is open with unsaved changes." }];
+  v.can_merge = v.checks.every(x => x.ok);
+  v.needs = v.checks.filter(x => !x.ok).map(x => x.text);
+  return v;
+}
+const listRow = v => ({ id: v.id, title: v.title, from: v.from, into: v.into, state: v.state, created: v.created, merged_version: v.merged_version });
+function syncRequests() { data.requests = Object.values(views).map(listRow).sort((a, b) => a.created < b.created ? 1 : -1);
+  data.options.forEach(o => { o.requests = Object.values(views).filter(v => v.state === "open" && v.from === o.name).map(v => v.id); }); }
+function combineAnswer(a) {
+  const err = t => ({ isError: true, content: [{ type: "text", text: t }] });
+  if (!views) return err("Merge requests aren't in this sample (use data=merge).");
+  let v = views[a.id];
+  if (a.action === "open_request") {
+    const src = data.options.find(o => o.name === a.source);
+    if (!src) return err(`There is no option '${a.source}'.`);
+    v = Object.values(views).find(x => x.state === "open" && x.from === a.source && x.into === data.option);
+    if (!v) {
+      const id = "m" + (Object.keys(views).length + 1), mine = data.versions.filter(x => x.lane === src.lane).slice(0, 5);
+      v = views[id] = { id, title: `Merge "${a.source}" into "${data.option}"`, from: a.source, into: data.option, state: "open", created: new Date().toISOString(),
+        author: "Noa Levi", merged_version: null, closed: null, choices: {}, acknowledged: [],
+        versions: { from: mine.map(x => ({ short: x.short, message: x.message, date: x.date, author: x.author })), into: [] },
+        plan: { token: "0f0f0f0f0f0f", mode: "option", into: data.option, from: { name: a.source, version: src.head, message: "" }, base: null, already_included: false,
+          take: [], merged: mine.some(x => x.changed.includes("plans/site.dxf")) ? [{ file: "plans/site.dxf", applied: 3, layers: [] }] : [], conflicts: [],
+          summary: [`Combining option '${a.source}' into '${data.option}': 1 drawing combined object by object.`] },
+        plan_note: null, overlaps: [], checks: [], can_merge: false, needs: [] };
+      syncRequests();
+    }
+    return textResult(recheck(v));
+  }
+  if (!v) return err(`There is no merge request '${a.id}'.`);
+  if (a.action === "request") return textResult(recheck(v));
+  if (a.action === "decide") {
+    if (v.state !== "open") return err("Only an open merge request can be changed.");
+    const keys = ((v.plan && v.plan.conflicts) || []).map(c => c.key);
+    for (const k in a.choices || {}) if (!keys.includes(k)) return err(`'${k}' isn't one of the things to decide.`);
+    Object.assign(v.choices, a.choices || {});
+    for (const k of a.acknowledge || []) if (!v.acknowledged.includes(k)) v.acknowledged.push(k);
+    return textResult(recheck(v));
+  }
+  if (a.action === "close_request") { if (v.state === "merged") return err("A merged request can't be closed."); v.state = "closed"; v.closed = new Date().toISOString(); syncRequests(); return textResult(recheck(v)); }
+  if (a.action === "reopen_request") { v.state = "open"; v.closed = null; syncRequests(); return textResult(recheck(v)); }
+  if (a.action === "merge") {
+    recheck(v);
+    if (!v.can_merge) return err("This merge request can't be merged yet: " + v.needs.join(" "));
+    const into = data.options.find(o => o.name === v.into), src = data.options.find(o => o.name === v.from);
+    const old = data.versions.find(x => x.short === into.head);
+    const id = Array.from({ length: 40 }, (_, i) => "0123456789abcdef"[(i * 7 + Date.now()) % 16]).join(""), short = id.slice(0, 7);
+    old.heads = old.heads.filter(h => h !== into.name);
+    const nv = { id, short, message: `Merge request ${v.id}: "${v.from}" into "${v.into}"`, date: new Date().toISOString(), author: "Noa Levi",
+      lane: into.lane, parents: [into.head, src.head], heads: [into.name], combined_from: { option: src.name, lane: src.lane, version: src.head },
+      included: true, approvals: [], automatic: false, thinned: false, added: v.plan.take, changed: ["plans/site.dxf", "model/house.3dm"], deleted: [],
+      pictures: [{ file: "plans/site.dxf", app: "autocad", width: 240, height: 160 }], request: v.id };
+    pictures[short + "|plans/site.dxf"] = pictures[src.head + "|plans/site.dxf"] || Object.values(pictures)[0];
+    data.versions.unshift(nv); into.head = short;
+    Object.assign(src, { merged_into: into.name, ahead: 0, included: true });
+    data.versions.forEach(x => { if (x.lane === src.lane) x.included = true; });
+    v.state = "merged"; v.merged_version = short; syncRequests();
+    return textResult({ request: recheck(v), result: { commit: { id, short, message: nv.message, branch: into.name, added: nv.added, changed: nv.changed, deleted: [] },
+      written: nv.changed, deleted: [], copies: [], merged: [{ file: "plans/site.dxf", applied: 7, layers: [], renumbered: 0 }], put_aside: null } });
+  }
+  return err(`Unknown action ${a.action}.`);
 }
 const textResult = obj => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj });
 
@@ -185,7 +267,8 @@ async function onRequest(m) {
     case "tools/call": {
       if (!toolsOK) return fail(m.id, -32601, "This host doesn't let screens call tools");
       await new Promise(r => setTimeout(r, 120 + Math.random() * 250));
-      const a = p.arguments || {};
+      const a = { ...(p.arguments || {}) };
+      if (p.name !== "project_combine") for (const k of ["old", "new", "version"]) { const o = (data.options || []).find(x => x.name === a[k]); if (o) a[k] = o.head; }
       if (p.name === "project_picture") {
         const key = a.version + "|" + a.file, b64 = pictures[key];
         if (!b64) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture for ${key}` }] });
@@ -204,11 +287,12 @@ async function onRequest(m) {
       }
       if (p.name === "project_compare_picture") {
         const c = compareAnswer(a), e = c && c.drawings.find(d => d.file === a.file);
-        if (!e || !e.picture) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture of what changed in ${a.file}` }] });
+        if ((!e || !e.picture) && !(views && DRAWING.test(a.file || ""))) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture of what changed in ${a.file}` }] });
         const kind = /\.3dm$/i.test(a.file) ? "massing" : /\.dxf$/i.test(a.file) || (/\.dwg$/i.test(a.file) && !a.new) ? "plan" : "pix";
         return reply(m.id, { content: [{ type: "image", data: cmpPictures[kind], mimeType: "image/png" }] });
       }
       if (p.name === "project_timeline") return reply(m.id, textResult(full && a.limit > data.versions.length ? full : data));
+      if (p.name === "project_combine") { await new Promise(r => setTimeout(r, 300)); return reply(m.id, combineAnswer(a)); }
       return fail(m.id, -32602, `Tool ${p.name} isn't available to screens`);
     }
     case "ui/message":
@@ -227,7 +311,11 @@ function onNotification(m) {
   if (m.method === "ui/notifications/initialized") {
     window.__state.initialized = true;
     window.__ready.then(() => { send({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { path: data.root + "/plans/ground-floor.dwg" } } });
-    setTimeout(() => send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: textResult(data) }), 150); });
+    const auto = q.get("auto"), newest = data.versions[0];
+    const first = auto === "save" ? { id: newest.id, short: newest.short, message: newest.message, branch: data.option, date: newest.date, author: newest.author,
+        added: newest.added, changed: newest.changed, deleted: [], apps: { saved: [] }, pictures: { pictures: [] } }
+      : auto === "request" && views ? recheck(views.m2) : data;
+    setTimeout(() => send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: textResult(first) }), 150); });
   } else if (m.method === "ui/notifications/size-changed") {
     if (mode === "inline" && m.params.height && !fixedH) frame.style.height = Math.min(m.params.height, 820) + "px";
     window.__state.height = m.params.height;

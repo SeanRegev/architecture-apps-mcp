@@ -1,0 +1,791 @@
+{
+ "project": "וילה בהרצליה",
+ "root": "/Users/noam/פרויקטים/וילה הרצליה",
+ "option": "main",
+ "uncommitted": {
+  "added": [],
+  "changed": [
+   "model/house.3dm"
+  ],
+  "deleted": []
+ },
+ "options": [
+  {
+   "name": "main",
+   "head": "1f440da",
+   "current": true,
+   "lane": 0,
+   "included": true,
+   "ahead": 0,
+   "behind": 0,
+   "merged_into": null,
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "בריכה",
+   "head": "10402f7",
+   "current": false,
+   "lane": 1,
+   "included": true,
+   "ahead": 0,
+   "behind": 5,
+   "merged_into": "main",
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "בריכה + גינה",
+   "head": "d71e295",
+   "current": false,
+   "lane": 2,
+   "included": false,
+   "ahead": 5,
+   "behind": 5,
+   "merged_into": null,
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "גג ירוק",
+   "head": "bb32ab9",
+   "current": false,
+   "lane": 3,
+   "included": false,
+   "ahead": 2,
+   "behind": 8,
+   "merged_into": null,
+   "archived": true,
+   "requests": []
+  },
+  {
+   "name": "גינה",
+   "head": "227cee0",
+   "current": false,
+   "lane": 4,
+   "included": false,
+   "ahead": 3,
+   "behind": 7,
+   "merged_into": null,
+   "archived": false,
+   "requests": [
+    "m2"
+   ]
+  }
+ ],
+ "approvals": [
+  {
+   "name": "הלקוחות אישרו את הקונספט",
+   "version": "ae6706d",
+   "message": "נחתם בפגישה באתר"
+  }
+ ],
+ "versions": [
+  {
+   "id": "227cee0bfe32fe2c532eefb746ad630425556805",
+   "short": "227cee0",
+   "message": "פרגולה בגינה",
+   "date": "2026-11-19T23:54:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 4,
+   "parents": [
+    "38795c1"
+   ],
+   "heads": [
+    "גינה"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "1f440da1706aecf1dcc27812131f435b7f844dd5",
+   "short": "1f440da",
+   "message": "עדכון גיליונות להיתר",
+   "date": "2026-11-18T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "36ec573"
+   ],
+   "heads": [
+    "main"
+   ],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "d71e2954d6ed86be2fb45e3b2158e6bfc03f20e3",
+   "short": "d71e295",
+   "message": "הצללה מעל דק הבריכה",
+   "date": "2026-11-17T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 2,
+   "parents": [
+    "005e5b0"
+   ],
+   "heads": [
+    "בריכה + גינה"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "005e5b04586e3b730eebced31c1261ca8ffd9743",
+   "short": "005e5b0",
+   "message": "Combined option \"גינה\" into \"בריכה + גינה\"",
+   "date": "2026-11-16T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 2,
+   "parents": [
+    "15bd883",
+    "38795c1"
+   ],
+   "heads": [],
+   "combined_from": {
+    "option": "גינה",
+    "lane": 4,
+    "version": "38795c1"
+   },
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "36ec5733d5f888a93556c15be3866fe5779ec42d",
+   "short": "36ec573",
+   "message": "Merge request m1: \"בריכה\" into \"main\"",
+   "date": "2026-11-15T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "5cb3b0f",
+    "10402f7"
+   ],
+   "heads": [],
+   "combined_from": {
+    "option": "בריכה",
+    "lane": 1,
+    "version": "10402f7"
+   },
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": "m1"
+  },
+  {
+   "id": "38795c1c0d1232bdd5d956aa9e9b30662c2e82b5",
+   "short": "38795c1",
+   "message": "עץ זית ומדשאה",
+   "date": "2026-11-14T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 4,
+   "parents": [
+    "baa87ea"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "10402f7e88e7a80fc8e0c98c04928a7cf9d6ae12",
+   "short": "10402f7",
+   "message": "גדר לבריכה",
+   "date": "2026-11-13T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 1,
+   "parents": [
+    "6e7a6c2"
+   ],
+   "heads": [
+    "בריכה"
+   ],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "5cb3b0f79056cb65c9bda97f0af5ddfa0893e3f7",
+   "short": "5cb3b0f",
+   "message": "רשימת חלונות",
+   "date": "2026-11-12T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "2a6efae"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "2a6efaebec7dedf2d1fc672498544ab91d047c20",
+   "short": "2a6efae",
+   "message": "Before Claude's changes",
+   "date": "2026-11-12T02:18:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 0,
+   "parents": [
+    "ae6706d"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [],
+   "request": null
+  },
+  {
+   "id": "15bd8834888934b4f38538a7af5f274e1f424c2f",
+   "short": "15bd883",
+   "message": "הבריכה ליד המדשאה",
+   "date": "2026-11-10T23:54:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 2,
+   "parents": [
+    "6e7a6c2"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "baa87ea297f7baa1a50b12459e17a1496edf46f0",
+   "short": "baa87ea",
+   "message": "שבילים בגינה",
+   "date": "2026-11-09T21:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 4,
+   "parents": [
+    "ae6706d"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "6e7a6c2bfcff9304ff951c1a91e28e7c5646d1c9",
+   "short": "6e7a6c2",
+   "message": "דק ומדרגות לבריכה",
+   "date": "2026-11-08T21:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 1,
+   "parents": [
+    "3c7cc99"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "bb32ab9cb7c286b1be2c94a9a0ddb0ea9ad4b172",
+   "short": "bb32ab9",
+   "message": "שתילה על הגג",
+   "date": "2026-11-07T19:06:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 3,
+   "parents": [
+    "4569a54"
+   ],
+   "heads": [
+    "גג ירוק"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "ae6706d454cb00ffdb862dcd36bb739d0e363a2e",
+   "short": "ae6706d",
+   "message": "מדרגות הועברו לקיר הצפוני",
+   "date": "2026-11-07T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "5f64b44"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [
+    "הלקוחות אישרו את הקונספט"
+   ],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "3c7cc99d9169c508f41befc9871e69679b950a38",
+   "short": "3c7cc99",
+   "message": "קו מתאר לבריכה",
+   "date": "2026-11-05T21:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 1,
+   "parents": [
+    "5f64b44"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "4569a54ed5d0f078c2ac88b9cb1922cdb713995e",
+   "short": "4569a54",
+   "message": "בדיקת גג ירוק",
+   "date": "2026-11-05T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 3,
+   "parents": [
+    "5f64b44"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "5f64b44a233562e19c0ca7df04d9668122d85470",
+   "short": "5f64b44",
+   "message": "מטבח פתוח לגינה",
+   "date": "2026-11-04T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "00f5723"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "00f5723b672b98071a43ed30a146a5e62c65c154",
+   "short": "00f5723",
+   "message": "תוכנית קומת קרקע",
+   "date": "2026-11-01T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "5d8d68c"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "5d8d68c569c23d37f671e6f9da4f2544f9c8ce7b",
+   "short": "5d8d68c",
+   "message": "מדידה וקירות קיימים",
+   "date": "2026-10-30T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [
+    "plans/site.dxf",
+    "model/house.3dm"
+   ],
+   "changed": [],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  }
+ ],
+ "more": false,
+ "requests": [
+  {
+   "id": "m2",
+   "title": "Merge \"גינה\" into \"main\"",
+   "from": "גינה",
+   "into": "main",
+   "state": "open",
+   "created": "2026-11-20T02:18:00+02:00",
+   "merged_version": null
+  },
+  {
+   "id": "m1",
+   "title": "Merge \"בריכה\" into \"main\"",
+   "from": "בריכה",
+   "into": "main",
+   "state": "merged",
+   "created": "2026-11-14T23:54:00+02:00",
+   "merged_version": "36ec573"
+  },
+  {
+   "id": "m3",
+   "title": "לנסות את הגג הירוק בראשי",
+   "from": "גג ירוק",
+   "into": "main",
+   "state": "closed",
+   "created": "2026-11-09T09:30:00+02:00",
+   "merged_version": null
+  }
+ ],
+ "storage": {
+  "history_bytes": 21400000,
+  "versions": 19
+ }
+}

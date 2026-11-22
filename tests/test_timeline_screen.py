@@ -179,6 +179,8 @@ const SAMPLE = JSON.parse(document.getElementById('sample').textContent);
 const PNG = document.getElementById('png').textContent.trim();
 const COMPARE_MARKER = document.getElementById('marker').textContent.trim();
 const COMPARE = JSON.parse(document.getElementById('compare').textContent);
+const VIEWS = JSON.parse(document.getElementById('views').textContent);   // merge request views by id
+const FIRST = JSON.parse(document.getElementById('first').textContent);   // the first tool result (null: SAMPLE)
 window.__cmpMode = 'ok';  // 'ok' | 'error' (isError result) | 'missing' (JSON-RPC error: no such tool)
 window.__log = [];       // every message from the screen: {seq, dir:"in", msg}
 window.__sent = [];      // every message to the screen
@@ -210,8 +212,41 @@ function handleTool(id, params) {
     return reply(id, toolText({...COMPARE, old: String(args.old).slice(0, 7), new: args.new ? String(args.new).slice(0, 7) : 'disk'}));
   }
   if (name === 'project_timeline') return reply(id, toolResult);
+  if (name === 'project_combine') return reply(id, combine(args));
   return reply(id, {isError: true, content: [{type: 'text', text: 'fake host: tool ' + name + ' not allowed'}]});
 }
+// a stand-in for merge_requests.py behind project_combine (checks recomputed like view())
+function recheck(v) {
+  if (v.state !== 'open') { v.checks = []; v.can_merge = false; return v; }
+  const conf = (v.plan && v.plan.conflicts) || [];
+  const c = conf.every(x => v.choices[x.key]), o = (v.overlaps || []).every(x => v.acknowledged.includes(x.key));
+  const fixed = k => v.checks.find(x => x.key === k) || {key: k, ok: true, text: k};
+  v.checks = [fixed('on_target'), {key: 'conflicts', ok: c, text: c ? 'Decided.' : 'Decide the conflicts.'},
+              {key: 'overlaps', ok: o, text: o ? 'Checked.' : 'Check the overlaps.'}, fixed('open_documents')];
+  v.can_merge = v.checks.every(x => x.ok);
+  return v;
+}
+function combine(a) {
+  const err = t => ({isError: true, content: [{type: 'text', text: t}]});
+  let v = VIEWS[a.id];
+  if (a.action === 'open_request') v = Object.values(VIEWS).find(x => x.from === a.source && x.state === 'open');
+  if (!v) return err('There is no such merge request.');
+  if (a.action === 'decide') {
+    Object.assign(v.choices, a.choices || {});
+    for (const k of a.acknowledge || []) v.acknowledged.push(k);
+  } else if (a.action === 'close_request') v.state = 'closed';
+  else if (a.action === 'reopen_request') v.state = 'open';
+  else if (a.action === 'merge') {
+    if (!recheck(v).can_merge) return err('This merge request can\'t be merged yet.');
+    v.state = 'merged'; v.merged_version = window.__mergedShort;
+    SAMPLE.versions.unshift({id: window.__mergedShort.repeat(6).slice(0, 40), short: window.__mergedShort, message: 'Merge request ' + v.id,
+      date: '2026-11-20T10:00:00+02:00', author: 'Dana', lane: 0, parents: [SAMPLE.versions[0].short], heads: [], approvals: [],
+      automatic: false, thinned: false, added: [], changed: [], deleted: [], pictures: [], request: v.id});
+    return toolText({request: recheck(v), result: {commit: {short: window.__mergedShort, message: 'Merge request ' + v.id}}});
+  } else if (!['request'].includes(a.action) && a.action !== 'open_request') return err('fake host: action ' + a.action);
+  return toolText(recheck(v));
+}
+window.__mergedShort = 'f6f6f6f';
 window.addEventListener('message', (ev) => {
   if (ev.source !== frame.contentWindow) return;
   let m = ev.data;
@@ -224,7 +259,7 @@ window.addEventListener('message', (ev) => {
       window.__initialized = true;
       send({jsonrpc: '2.0', method: 'ui/notifications/tool-input',
             params: {arguments: {path: SAMPLE.root, limit: 60}}});
-      send({jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: toolResult});
+      send({jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: FIRST ? toolText(FIRST) : toolResult});
     }
     return;
   }
@@ -252,7 +287,7 @@ document.body.appendChild(frame);
 """
 
 
-def _host_html(sample: dict = SAMPLE) -> str:
+def _host_html(sample: dict = SAMPLE, views: dict | None = None, first: dict | None = None) -> str:
     def blob(x: str) -> str:
         return x.replace("</", "<\\/")
     screen = HTML_FILE.read_text(encoding="utf-8")
@@ -262,6 +297,8 @@ def _host_html(sample: dict = SAMPLE) -> str:
             f"<script type='text/plain' id='png'>{base64.b64encode(_png()).decode()}</script>"
             f"<script type='text/plain' id='marker'>{COMPARE_MARKER}</script>"
             f"<script type='application/json' id='compare'>{blob(json.dumps(COMPARE_RESULT))}</script>"
+            f"<script type='application/json' id='views'>{blob(json.dumps(views or {}))}</script>"
+            f"<script type='application/json' id='first'>{blob(json.dumps(first))}</script>"
             f"<script>{HOST_JS}</script></body></html>")
 
 
@@ -319,7 +356,7 @@ def host(browser):
     yield from _open_host(browser, SAMPLE, VERSIONS)
 
 
-def _open_host(browser, sample, versions):
+def _open_host(browser, sample, versions, views=None, first=None):
     context = browser.new_context(viewport={"width": 1000, "height": 1500})
     network: list[str] = []
     errors: list[str] = []
@@ -327,7 +364,7 @@ def _open_host(browser, sample, versions):
     def route(r):
         url = r.request.url
         if url == HOST_URL:
-            r.fulfill(status=200, content_type="text/html; charset=utf-8", body=_host_html(sample))
+            r.fulfill(status=200, content_type="text/html; charset=utf-8", body=_host_html(sample, views, first))
         else:
             network.append(url)
             r.abort()

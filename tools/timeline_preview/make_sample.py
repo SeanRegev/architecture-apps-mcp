@@ -7,6 +7,9 @@ Writes, next to this file:
   sample_full.json the same project with all 31 versions (what "Load older" returns)
   sample_he.json   a Hebrew project (Hebrew option names and messages)
   empty.json       a project with no versions yet
+  sample_merge.json / sample_merge_he.json  Phase 6a: options main, בריכה, גינה, בריכה + גינה (and an
+                   archived one), ahead/behind/merged_into, a merged and an open merge request
+  requests_merge.json  {"en"|"he": {id: merge_requests.view() result}} answered by host.html
   pictures.json    {"<short>|<file>": base64 PNG}: small generated plan drawings
   compare_pictures.json  {"plan" | "massing" | "pix": base64 PNG}: what project_compare_picture
                    draws (green/orange/red plan overlays, and the old | new | changes panels for DWG)
@@ -446,6 +449,143 @@ def payload(spec, versions, options, approvals, limit, files_now):
     }
 
 
+# ------------------------------------------------------------------ Phase 6a: git-like options, merge requests
+MERGE_TEXT = {
+    "en": {"project": "Herzliya Villa", "root": "/Users/noa/Projects/Herzliya Villa", "author": "Noa Levi",
+           "a": ["Site survey and existing walls", "Ground floor layout", "Kitchen opened to the garden",
+                 "Stairs moved to the north wall", "Window schedule", None, "Permit sheets updated"],
+           "p": ["Pool outline", "Pool deck and steps", "Pool fence"],
+           "g": ["Garden paths", "Olive tree and lawn", "Garden pergola"],
+           "q": ["Pool next to the lawn", None, "Shade over the pool deck"],
+           "r": ["Green roof study", "Roof planting"],
+           "approval": ("Client approved concept", "Signed at the site meeting"),
+           "m3": "Try the green roof on main"},
+    "he": {"project": "וילה בהרצליה", "root": "/Users/noam/פרויקטים/וילה הרצליה", "author": "נועם אשכנזי",
+           "a": ["מדידה וקירות קיימים", "תוכנית קומת קרקע", "מטבח פתוח לגינה", "מדרגות הועברו לקיר הצפוני",
+                 "רשימת חלונות", None, "עדכון גיליונות להיתר"],
+           "p": ["קו מתאר לבריכה", "דק ומדרגות לבריכה", "גדר לבריכה"],
+           "g": ["שבילים בגינה", "עץ זית ומדשאה", "פרגולה בגינה"],
+           "q": ["הבריכה ליד המדשאה", None, "הצללה מעל דק הבריכה"],
+           "r": ["בדיקת גג ירוק", "שתילה על הגג"],
+           "approval": ("הלקוחות אישרו את הקונספט", "נחתם בפגישה באתר"),
+           "m3": "לנסות את הגג הירוק בראשי"},
+}
+M_OPTS = ["main", "בריכה", "בריכה + גינה", "גג ירוק", "גינה"]  # lane order: current first, then by name
+M_FILES = ["plans/site.dxf", "model/house.3dm", "sheets/permit.pdf"]
+
+
+def merge_sample(lang: str):
+    """-> (timeline payload, {id: view}). Dates count back from END."""
+    T = MERGE_TEXT[lang]
+    L = {name: i for i, name in enumerate(M_OPTS)}
+    rows = []  # key, lane name, message, parents, days ago, extra
+
+    def v(key, opt, msg, parents, days, **kw):
+        rows.append(dict(key=key, opt=opt, msg=msg, parents=parents, days=days, **kw))
+    a, pp, g, q, r = T["a"], T["p"], T["g"], T["q"], T["r"]
+    v("a1", "main", a[0], [], 21); v("a2", "main", a[1], ["a1"], 19); v("a3", "main", a[2], ["a2"], 16)
+    v("r1", "גג ירוק", r[0], ["a3"], 15); v("p1", "בריכה", pp[0], ["a3"], 14.5)
+    v("a4", "main", a[3], ["a3"], 13, approval=True); v("r2", "גג ירוק", r[1], ["r1"], 12.6)
+    v("p2", "בריכה", pp[1], ["p1"], 11.5); v("g1", "גינה", g[0], ["a4"], 10.5)
+    v("q1", "בריכה + גינה", q[0], ["p2"], 9.4); v("x1", "main", "Before Claude's changes", ["a4"], 8.3, auto=True)
+    v("a5", "main", a[4], ["x1"], 8); v("p3", "בריכה", pp[2], ["p2"], 7); v("g2", "גינה", g[1], ["g1"], 6)
+    v("a6", "main", f'Merge request m1: "בריכה" into "main"', ["a5", "p3"], 5, request="m1")
+    v("q2", "בריכה + גינה", f'Combined option "גינה" into "בריכה + גינה"', ["q1", "g2"], 4)
+    v("q3", "בריכה + גינה", q[2], ["q2"], 3); v("a7", "main", a[6], ["a6"], 2); v("g3", "גינה", g[2], ["g2"], 0.4)
+    ids = {x["key"]: sid(T["project"] + x["key"]) for x in rows}
+    sh = {k: i[:7] for k, i in ids.items()}
+    by = {x["key"]: x for x in rows}
+    heads = {}
+    for x in rows:
+        heads[x["opt"]] = x["key"]
+
+    def reach(k):
+        out, todo = set(), [k]
+        while todo:
+            c = todo.pop()
+            if c not in out:
+                out.add(c); todo += by[c]["parents"]
+        return out
+    main_set = reach(heads["main"])
+    rnd = random.Random(61)
+    versions = []
+    for x in sorted(rows, key=lambda x: x["days"]):
+        date = END - timedelta(days=x["days"])
+        ch = [] if x["parents"] else []
+        added = M_FILES[:2] if not x["parents"] else []
+        changed = [] if not x["parents"] else sorted(rnd.sample(M_FILES[:2], rnd.randint(1, 2)))
+        pics = [] if x.get("auto") else [{"file": f, "app": "rhino" if f.endswith(".3dm") else "autocad", "width": 240, "height": 160}
+                                         for f in (changed or added) if f.endswith((".dxf", ".3dm"))][:2]
+        two = len(x["parents"]) > 1
+        cf = {"option": by[x["parents"][1]]["opt"], "lane": L[by[x["parents"][1]]["opt"]], "version": sh[x["parents"][1]]} if two else None
+        versions.append({
+            "id": ids[x["key"]], "short": sh[x["key"]], "message": x["msg"], "date": date.isoformat(),
+            "author": "Claude (automatic)" if x.get("auto") else T["author"], "lane": L[x["opt"]],
+            "parents": [sh[p] for p in x["parents"]], "heads": [o for o, k in heads.items() if k == x["key"]],
+            "combined_from": cf, "included": x["key"] in main_set,
+            "approvals": [T["approval"][0]] if x.get("approval") else [], "automatic": bool(x.get("auto")),
+            "thinned": False, "added": added, "changed": changed, "deleted": [], "pictures": pics,
+            "request": x.get("request")})
+    options = []
+    for o in M_OPTS:
+        s_ = reach(heads[o])
+        options.append({"name": o, "head": sh[heads[o]], "current": o == "main", "lane": L[o],
+                        "included": heads[o] in main_set,
+                        "ahead": 0 if o == "main" else len(s_ - main_set),
+                        "behind": 0 if o == "main" else len(main_set - s_),
+                        "merged_into": None if o == "main" else ("main" if s_ <= main_set else None),
+                        "archived": o == "גג ירוק", "requests": ["m2"] if o == "גינה" else []})
+    vd = {x["short"]: x for x in versions}
+    mini = lambda k: {kk: vd[sh[k]][kk] for kk in ("short", "message", "date", "author")}
+    created = lambda days: (END - timedelta(days=days)).isoformat()
+    ok = lambda key, text: {"key": key, "ok": True, "text": text}
+    no = lambda key, text: {"key": key, "ok": False, "text": text}
+    overlap = {"key": "overlap:plans/site.dxf#4F2A|9C11", "file": "plans/site.dxf",
+               "ours": {"id": "4F2A", "type": "polyline", "layer": "POOL", "name": ""},
+               "theirs": {"id": "9C11", "type": "hatch", "layer": "GARDEN", "name": ""},
+               "description": 'Polyline on POOL (this option) overlaps hatch on GARDEN (option "גינה").'}
+    conflict = {"key": "model/house.3dm#c1", "file": "model/house.3dm", "level": "object",
+                "description": 'Both options changed the polysurface "Terrace steps" on layer TERRACE.',
+                "options": ["ours", "theirs"], "note": None, "what": "changed", "type": "polysurface",
+                "layer": "TERRACE", "name": "Terrace steps"}
+    fconf = {"key": "sheets/permit.pdf", "file": "sheets/permit.pdf", "level": "file", "options": ["ours", "theirs", "both"],
+             "description": "sheets/permit.pdf: changed in both options.", "note": None}
+    views = {
+        "m2": {"id": "m2", "title": 'Merge "גינה" into "main"', "from": "גינה", "into": "main", "state": "open",
+               "created": created(0.3), "author": T["author"], "merged_version": None, "closed": None,
+               "choices": {}, "acknowledged": [],
+               "versions": {"from": [mini(k) for k in ("g3", "g2", "g1")], "into": [mini(k) for k in ("a7", "a6", "p3", "p2", "p1", "a5")]},
+               "plan": {"token": "5be0c9a1f2d3", "mode": "option", "into": "main",
+                        "from": {"name": "גינה", "version": sh["g3"], "message": g[2]}, "base": sh["a4"], "already_included": False,
+                        "take": ["sheets/garden-planting.pdf"], "merged": [{"file": "plans/site.dxf", "applied": 7, "layers": []}],
+                        "conflicts": [conflict, fconf],
+                        "summary": ['Combining option "גינה" into "main": 1 file comes in, 1 drawing combined object by object, 2 things to decide.']},
+               "plan_note": None, "overlaps": [overlap],
+               "checks": [ok("on_target", "You're on option 'main'."),
+                          no("conflicts", "2 things both options changed need a decision."),
+                          no("overlaps", "1 overlap in the plan needs a look."),
+                          ok("open_documents", "No project drawing is open with unsaved changes.")],
+               "can_merge": False, "needs": ["Decide the 2 things both options changed.", "Look at the 1 overlap in the plan."]},
+        "m1": {"id": "m1", "title": 'Merge "בריכה" into "main"', "from": "בריכה", "into": "main", "state": "merged",
+               "created": created(5.4), "author": T["author"], "merged_version": sh["a6"], "closed": None,
+               "choices": {}, "acknowledged": [], "versions": {"from": [], "into": []}, "plan": None, "plan_note": None,
+               "overlaps": [], "checks": [], "can_merge": False, "needs": []},
+        "m3": {"id": "m3", "title": T["m3"], "from": "גג ירוק", "into": "main", "state": "closed",
+               "created": created(11), "author": T["author"], "merged_version": None, "closed": created(10),
+               "choices": {}, "acknowledged": [], "versions": {"from": [], "into": []}, "plan": None, "plan_note": None,
+               "overlaps": [], "checks": [], "can_merge": False, "needs": []},
+    }
+    reqs = [{k: views[i][k] for k in ("id", "title", "from", "into", "state", "created", "merged_version")} for i in ("m3", "m2", "m1")]
+    reqs.sort(key=lambda x: x["created"], reverse=True)
+    versions.sort(key=lambda x: x["date"], reverse=True)
+    payload = {"project": T["project"], "root": T["root"], "option": "main",
+               "uncommitted": {"added": [], "changed": ["model/house.3dm"], "deleted": []},
+               "options": options, "approvals": [{"name": T["approval"][0], "version": sh["a4"], "message": T["approval"][1]}],
+               "versions": versions, "more": False, "requests": reqs,
+               "storage": {"history_bytes": 21_400_000, "versions": len(versions)}}
+    return payload, views
+
+
 def main():
     pics = {}
     for spec, name in ((EN, "sample"), (HE, "sample_he")):
@@ -480,6 +620,14 @@ def main():
                 seed = int(v["id"][:6], 16) // 7 if k == 0 else int(v["id"][:6], 16)
                 variant = "section" if "section" in p["file"] or "חתך" in p["file"] else "plan"
                 pics[f'{v["short"]}|{p["file"]}'] = base64.b64encode(plan(seed, variant=variant)).decode()
+    views = {}
+    for lang, name in (("en", "sample_merge"), ("he", "sample_merge_he")):
+        data, views[lang] = merge_sample(lang)
+        (HERE / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        for v in data["versions"]:
+            for k, p in enumerate(v["pictures"]):
+                pics[f'{v["short"]}|{p["file"]}'] = base64.b64encode(plan(int(v["id"][:6], 16) // (7 if k == 0 else 1))).decode()
+    (HERE / "requests_merge.json").write_text(json.dumps(views, ensure_ascii=False, indent=1), encoding="utf-8")
     (HERE / "pictures.json").write_text(json.dumps(pics), encoding="utf-8")
     cmp = {"plan": compare_plan(), "massing": compare_massing(), "pix": compare_pix()}
     (HERE / "compare_pictures.json").write_text(json.dumps({k: base64.b64encode(v).decode() for k, v in cmp.items()}),

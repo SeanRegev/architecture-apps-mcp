@@ -58,7 +58,7 @@ def test_no_versions_yet(proj):
     t = timeline.timeline(str(proj / "plan.dwg"))
     assert t["project"] == "Villa" and t["root"] == str(proj.resolve()) and t["option"] == "main"
     assert t["options"] == [{"name": "main", "head": None, "current": True, "lane": 0,
-                             "included": False}]
+                             "included": False, "ahead": 0, "behind": 0, "merged_into": None, "archived": False, "requests": []}]
     assert t["versions"] == [] and t["approvals"] == [] and t["more"] is False
     assert t["uncommitted"] == {"added": ["notes.txt", "plan.dwg"], "changed": [], "deleted": []}
     assert t["storage"]["versions"] == 0 and t["storage"]["history_bytes"] > 0
@@ -87,7 +87,7 @@ def test_one_option_details(proj, clock):
     assert not vb["automatic"] and not vb["thinned"] and vb["pictures"] == []
     assert t["uncommitted"] == {"added": [], "changed": ["plan.dwg"], "deleted": ["site.3dm"]}
     assert t["options"] == [{"name": "main", "head": b["short"], "current": True, "lane": 0,
-                             "included": True}]
+                             "included": True, "ahead": 0, "behind": 0, "merged_into": None, "archived": False, "requests": []}]
     assert vb["combined_from"] is None and vb["included"] and va["included"]
     assert t["storage"]["versions"] == 2
     assert dt.datetime.fromisoformat(vb["date"]).utcoffset() is not None

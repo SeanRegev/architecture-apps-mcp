@@ -113,11 +113,14 @@ def test_screen_needs_tools_visible_to_the_app():
         assert "app" in ui.get("visibility", ["model", "app"]), name
 
 
-def test_write_tools_are_not_bound_to_a_screen():
+def test_write_tools_open_the_timeline():
+    """Phase 6a: saving, changing versions and combining show the timeline by themselves;
+    project_combine is also callable from the screen (merge requests)."""
     t = tools()
-    for name in ("project_versions", "project_save"):
+    for name in ("project_versions", "project_save", "project_combine"):
         ui = meta_of(t[name]).get("ui") or {}
-        assert "resourceUri" not in ui, name
+        assert ui.get("resourceUri") == UI, name
+    assert "app" in (meta_of(t["project_combine"]).get("ui") or {}).get("visibility", [])
 
 
 # ------------------------------------------------------------------ the resource

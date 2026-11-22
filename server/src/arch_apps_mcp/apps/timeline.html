@@ -68,11 +68,12 @@ html.fixed .app{height:100%}
 .legend li{flex:none}
 .lg b{font-weight:var(--w5);color:var(--ink);text-align:start}
 .lg .cur{font-size:var(--fxs);color:var(--ink3)}
-.tools{display:flex;gap:6px;align-items:center}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tbtn{border:var(--hair) solid var(--line);background:var(--bg);border-radius:var(--r);padding:3px 9px;cursor:pointer;color:var(--ink2);font-size:var(--fxs);white-space:nowrap}
 .tbtn:hover{color:var(--ink);border-color:var(--ink3)}
 .tbtn[aria-pressed=true]{color:var(--ink);background:var(--bg2)}
 /* "no pictures yet": its own block at the top of the list, in the same flow as the day headings */
+.note.pairnote{color:var(--ring);font-weight:var(--w5)}
 .note{display:block;margin:0;padding:10px 20px 4px;color:var(--ink2);font-size:var(--fxs);line-height:1.45;overflow-wrap:anywhere}
 /* main area */
 .main{display:grid;grid-template-columns:minmax(0,1fr);flex:1 1 auto;min-height:0}
@@ -164,8 +165,9 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .hint h3{margin:0 0 6px;color:var(--ink);font-size:var(--fs);font-weight:var(--w6)}
 .hint ul{list-style:none;padding:0;margin:14px 0 0}
 .hint li{border-top:var(--hair) solid var(--line2);display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
-.hint li>button[data-go]{display:flex;gap:10px;align-items:center;flex:1 1 220px;min-width:0;text-align:start;border:0;background:none;padding:7px 0;cursor:pointer}
-.hint li>button[data-go]:hover .lnk{text-decoration:underline}
+.hint li>button[data-go],.hint li>button.rq{display:flex;gap:10px;align-items:center;flex:1 1 220px;min-width:0;text-align:start;border:0;background:none;padding:7px 0;cursor:pointer}
+.hint li>button[data-go]:hover .lnk,.hint li>button.rq:hover .lnk{text-decoration:underline}
+.dtitle:focus{outline:none}
 .hint li>.tbtn{flex:none;margin:0 0 7px;margin-inline-start:32px}
 .hint .notice{margin:8px 0 0}
 .hint .stamp{flex:none;max-width:60%}
@@ -251,8 +253,8 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .banner{margin:8px 12px 0}
 @media (max-width:759px){
   .app[data-view=list] .detail{display:block;border-top:var(--hair) solid var(--line)}
-  html.fixed .main{grid-template-rows:minmax(0,1fr) auto}
-  html.fixed .app[data-view=list] .detail{max-height:40vh}
+  html.fixed .main{display:block;overflow:auto}
+  html.fixed .list,html.fixed .detail{overflow:visible}
 }
 @media (prefers-reduced-motion:no-preference){.thumb img,.big img,.dpic img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
 </style>
@@ -357,7 +359,7 @@ const W = {
     fullscreen: "מסך מלא", exitFull: "חזרה לגודל הצ'אט",
     noPics: "עדיין אין תמונות. תמונה נשמרת עם כל גרסה שנשמרת כשהשרטוט פתוח ב-AutoCAD, Rhino או Revit.",
     noPic: "אין תמונה", thinnedShort: "התוכן דולל", auto: "לפני השינויים של Claude",
-    latestOn: o => `האחרונה ב${o}`, approved: "מאושר",
+    latestOn: o => `האחרונה ב${heMi(o)}`, approved: "מאושר",
     counts: (a, c, d) => [c && `${c} שונו`, a && `${a} נוספו`, d && `${d} נמחקו`].filter(Boolean).join(", ") || "אין שינויים בקבצים",
     loadOlder: "טעינת גרסאות ישנות יותר", loadingOlder: "טוען גרסאות ישנות…",
     askedOlder: "ביקשנו בצ'אט את הגרסאות הישנות.",
@@ -431,6 +433,7 @@ const W = {
 let L = W.en, locale = "en-US", timeZone, rtl = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const msgH = s => esc(s).replace(/&quot;(.+?)&quot;/g, "&quot;<bdi>$1</bdi>&quot;"); /* "names" in a message keep their own direction */
 
 /* ------------------------------------------------------------- JSON-RPC over postMessage */
 const host = window.parent;
@@ -621,7 +624,7 @@ const orphan = l => !!S.data && !optOf(l); /* versions only an approval still re
 /* one column per option, like a git network graph: main first (left in English, right in Hebrew),
    then the other options by lane, then lanes of deleted options; archived options are hidden
    (with their own versions) until "Show archived" */
-let COLS = new Map();
+let COLS = new Map(), HUES = new Map(); /* columns: shown lanes; hues: every lane, so a colour stays with its option */
 const colOf = l => COLS.has(l) ? COLS.get(l) : l;
 const mainOpt = () => { const os = (S.data && S.data.options) || []; return os.find(o => o.name.toLowerCase() === "main") || os.find(o => o.current) || os[0]; };
 const hiddenOpt = o => !!o.archived && !o.current && !S.showArch;
@@ -632,10 +635,13 @@ function layoutCols(d) {
   S.hidden = hid;
   const m = mainOpt(), lanes = new Set((d.options || []).filter(o => !hiddenOpt(o)).map(o => o.lane));
   d.versions.forEach(v => { if (!hid.has(v.short)) lanes.add(v.lane); });
-  COLS = new Map([...lanes].sort((a, b) => (m && b === m.lane) - (m && a === m.lane) || a - b).map((l, i) => [l, i]));
+  const order = ls => [...ls].sort((a, b) => (m && b === m.lane) - (m && a === m.lane) || a - b).map((l, i) => [l, i]);
+  COLS = new Map(order(lanes));
+  HUES = new Map(order(new Set([...(d.options || []).map(o => o.lane), ...d.versions.map(v => v.lane)])));
 }
-const laneColor = l => orphan(l) ? "var(--ink3)" : `var(--l${colOf(l) % 6})`;
-const laneDash = l => orphan(l) ? "1.5 3" : DASH[colOf(l) % 4];
+const hueOf = l => HUES.has(l) ? HUES.get(l) : l;
+const laneColor = l => orphan(l) ? "var(--ink3)" : `var(--l${hueOf(l) % 6})`;
+const laneDash = l => orphan(l) ? "1.5 3" : DASH[hueOf(l) % 4];
 const laneName = l => { const o = optOf(l); return o ? o.name : L.deletedOne; };
 function laneSample(l) {
   return `<svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="${laneColor(l)}" stroke-width="1.6" stroke-dasharray="${laneDash(l)}"/><circle cx="11" cy="4" r="3" fill="${laneColor(l)}"/></svg>`;
@@ -724,6 +730,7 @@ function renderList(d) {
   const vis = visibleVersions();
   const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
   let h = (S.banner ? `<p class="notice err banner" role="alert">${esc(L.toolErr)} <span dir="auto">${esc(S.banner)}</span></p>` : "") +
+    (S.pairMode && S.picks.length < 2 ? `<p class="note pairnote" role="status">${esc(L.pairLead(S.picks.length))}</p>` : "") +
     (anyPics ? "" : `<p class="note" id="note">${esc(L.noPics)}</p>`) + `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
   for (const v of vis) {
     const dt = new Date(v.date), dk = isNaN(dt) ? "" : dayKey(dt);
@@ -740,7 +747,7 @@ function renderList(d) {
     const thumb = pic ? `<span class="thumb wait" data-s="${esc(v.short)}" data-f="${esc(pic.file)}"></span>`
       : `<span class="thumb none"><span>${esc(v.thinned ? L.thinnedShort : L.noPic)}</span></span>`;
     h += `<li class="row" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}"${pa}>${thumb}<span class="tx">` +
-      `<span class="msg" dir="auto">${esc(v.message)}</span>` +
+      `<span class="msg" dir="auto">${msgH(v.message)}</span>` +
       `<span class="meta">${pb}${timeHTML(v.date)}<span dir="auto">${esc(v.author || "")}</span><span class="id num">${esc(v.short)}</span></span>` +
       `<span class="tags"><span class="counts num">${esc(countsText(v))}</span>${tagsHTML(v)}</span></span></button></li>`;
   }
@@ -960,7 +967,7 @@ function observeCmpPics() {
 }
 function renderDetail() {
   const el = $("detail"), d = S.data, v = S.sel && S.byShort.get(S.sel);
-  $("app").dataset.view = v || S.pairMode || S.panel ? "detail" : "list";
+  $("app").dataset.view = v || (S.pairMode && S.picks.length === 2) || S.panel ? "detail" : "list";
   if (S.pairMode) { el.innerHTML = pairHTML(); afterPair(); return; }
   if (S.panel === "req" && S.req) { el.innerHTML = reqHTML(S.req); observeCmpPics(); return; }
   if (!v) { el.innerHTML = d.versions.length ? hintHTML(d) : ""; return; }
@@ -974,7 +981,7 @@ function renderDetail() {
   const combinable = canCombine() && !v.automatic && !v.thinned && !included(v.short);
   const msg = v.automatic ? L.auto : v.message;
   let h = `<div class="dwrap"><div class="dtop"><button class="back" id="back">${esc(L.back)}</button><span class="num">${esc(L.version(v.short, laneName(v.lane)))}</span></div>` +
-    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${esc(msg)}</h2>` +
+    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${msgH(msg)}</h2>` +
     `<p class="dmeta"><span class="num">${isNaN(dt) ? esc(v.date) : esc(exact(dt))}</span>${v.author ? `, <span dir="auto">${esc(L.by(v.author))}</span>` : ""}</p>` + origin +
     `<div class="tags">${tagsHTML(v)}</div>`;
   if (pics.length) {
@@ -1045,8 +1052,8 @@ function hintHTML(d) {
       const chips = [!isMain && o.ahead > 0 && ["ahead", L.ahead(num(o.ahead))], !isMain && o.behind > 0 && ["behind", L.behind(num(o.behind))],
         o.merged_into && ["merged", L.mergedInto(o.merged_into)], o.archived && ["archived", L.archived]].filter(Boolean)
         .map(([k, t]) => `<span class="chip num" data-chip="${k}" dir="auto">${esc(t)}</span>`).join("");
-      return `<li data-opt="${esc(o.name)}"><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button>${act}` +
-        (chips ? `<span class="chips">${chips}</span>` : "") + `</li>`;
+      return `<li data-opt="${esc(o.name)}"><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button>` +
+        (chips ? `<span class="chips">${chips}</span>` : "") + act + `</li>`;
     }).join("") + `</ul>` + (arch ? `<button class="tbtn" id="archT" aria-pressed="${S.showArch}">${esc(S.showArch ? L.hideArch : L.showArch(arch))}</button>` : "") +
     `<div class="notice ${S.notice.hint && S.notice.hint.err ? "err" : ""}" id="hnotice">${S.notice.hint ? S.notice.hint.html : ""}</div></div>` +
     `<div class="sec"><h3>${esc(L.approvalsT)}</h3>` + (ap.length ? `<ul>` + ap.map(a => {
@@ -1118,7 +1125,7 @@ function reqHTML(v) {
   const choices = v.choices || {}, ack = new Set(v.acknowledged || []), checks = v.checks || [];
   const dt = new Date(v.created);
   let h = `<div class="dwrap" id="req" data-request="${esc(v.id)}" data-state="${esc(v.state)}"><div class="dtop"><button class="back show" id="back">${esc(L.back)}</button><span class="num">${esc(L.reqN(v.id))}</span></div>` +
-    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${esc(v.title || L.reqN(v.id))}</h2>` +
+    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${msgH(v.title || L.reqN(v.id))}</h2>` +
     `<p class="dmeta"><span class="st" data-state="${esc(v.state)}">${esc(L.st[v.state] || v.state)}</span> ${fromInto(f, i)}` +
     (v.author || v.created ? ` · <span dir="auto">${esc(L.by2(v.author || "", isNaN(dt) ? v.created || "" : exact(dt)))}</span>` : "") + `</p>`;
   if (v.state === "merged" && v.merged_version) h += `<div class="acts"><button class="btn" data-go="${esc(v.merged_version)}">${esc(L.mergedAs(v.merged_version))}</button></div>`;
@@ -1215,7 +1222,7 @@ function select(short, focusDetail) {
   if (S.hidden.has(short)) { S.showArch = true; render(); } else { renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph); }
   $("live").textContent = L.selected(v.automatic ? L.auto : v.message);
   const narrow = !matchMedia("(min-width:760px)").matches;
-  if (narrow || focusDetail) { $("detail").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0); }
+  if (narrow || focusDetail) { $("detail").scrollTop = 0; if (narrow) $("main").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0); }
   else { const c = $("list").querySelector(`.card[data-s="${short}"]`); c && c.scrollIntoView({ block: "nearest" }); }
 }
 function closeDetail() {

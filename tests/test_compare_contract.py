@@ -905,7 +905,7 @@ def test_compare_dxf_and_dwg_entries(two_versions):
     assert dxf["kind"] == "dxf" and dxf["compared"] == "objects" and dxf["counts"]["removed"] == 1
     assert dxf["objects"]["removed"][0]["layer"] == "A-WALL"
     assert dwg == {"file": "plan.dwg", "kind": "dwg", "status": "changed", "compared": "file",
-                   "note": dc.NOTE_DWG, "picture": False}
+                   "note": dc.NOTE_DWG_NO_COPY, "picture": False}
     lines = r["summary"]
     assert any(x.startswith("plan.dwg: changed") and "DWG" in x for x in lines)
     assert lines[-1].startswith("Other files: 1 changed, 1 added") and "1 deleted" in lines[-1]
@@ -967,7 +967,7 @@ def test_compare_added_and_deleted_drawings(proj):
     assert by["old.dxf"]["status"] == "deleted" and by["old.dxf"]["counts"]["removed"] == 3
     assert by["old.dxf"]["objects_after"] == 0
     assert by["new.dwg"]["status"] == "added" and by["new.dwg"]["compared"] == "file"
-    assert by["old.dwg"]["status"] == "deleted" and by["old.dwg"]["note"] == dc.NOTE_DWG
+    assert by["old.dwg"]["status"] == "deleted" and by["old.dwg"]["note"] == dc.NOTE_DWG_NO_COPY
     assert any(x.startswith("new.dwg: added") for x in r["summary"])
     assert any(x.startswith("old.dwg: deleted") for x in r["summary"])
     assert "new.3dm: 2 added (2 objects now)." in r["summary"]
@@ -1202,7 +1202,7 @@ def test_pair_errors(two_versions, monkeypatch):
     proj, v1, v2 = two_versions
     with pytest.raises(CompareError) as e:
         dc.pair(proj.p, v1["short"], v2["short"], "plan.dwg")
-    assert str(e.value) == dc.NOTE_DWG
+    assert str(e.value) == dc.NOTE_DWG_NO_COPY
     with pytest.raises(CompareError):
         dc.pair(proj.p, v1["short"], v2["short"], "nothere.dxf")
     monkeypatch.setattr(dc, "MAX_BYTES", 100)

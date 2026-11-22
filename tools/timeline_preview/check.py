@@ -121,8 +121,15 @@ def main():
             v.locator("#cmpres .dpic").nth(k).scroll_into_view_if_needed()
         page.wait_for_timeout(600)
         cp = sent(page, "tools/call", "project_compare_picture")
-        check(cp and all(c["params"]["arguments"]["file"].endswith(".3dm") and c["params"]["arguments"]["new"] == ""
-                         for c in cp), "compare pictures only for drawings marked picture (not the DWGs on disk)")
+        marked = set(v.locator("#cmpres .dpic").evaluate_all("ds => ds.map(d => d.dataset.f)"))
+        check(cp and {c["params"]["arguments"]["file"] for c in cp} <= marked and all(c["params"]["arguments"]["new"] == ""
+                         for c in cp), "compare pictures only for drawings marked picture")
+        dwg = v.locator('#cmpres .dw[data-file$=".dwg"]:not(:has(.rw))').first
+        check(dwg.locator(".bdg").count() == 1 and "AutoCAD" not in dwg.inner_text(),
+              "a DWG read through its hidden copy shows counts and no file-level note")
+        check(v.locator("#cmpres .rw").count() == 1 and "Most of this drawing changed" in v.locator("#cmpres .rw").inner_text(),
+              "a rewritten drawing gets its note")
+        check(v.locator("#cmpres .leg").first.locator("li").count() == 4, "the legend has new / changed in place / removed / unchanged")
 
         newest = sample["versions"][0]
         v.locator(f'.card[data-version="{newest["short"]}"]').click()

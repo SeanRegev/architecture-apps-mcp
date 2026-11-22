@@ -129,7 +129,7 @@ _HALO_MIN = 2 * _HALO  # px, smallest halo side (comes from the inflation)
 _HALO_SMALL = 0.15   # halo only when the bbox is under 15% of the area's width AND height
 _PAD = 8             # px inside the free area kept for halos/strokes on the frame's edge
 _DIFF_LEVEL = 40
-_FALLBACK = (drawing_compare.NOTE_DWG, drawing_compare.NOTE_TOO_BIG,
+_FALLBACK = (drawing_compare.NOTE_DWG, drawing_compare.NOTE_DWG_NO_COPY, drawing_compare.NOTE_TOO_BIG,
              drawing_compare.NOTE_NO_LIBRARY, drawing_compare.NOTE_UNREADABLE,
              project.CONTENT_THINNED)
 _CACHE_DIR = "compare"

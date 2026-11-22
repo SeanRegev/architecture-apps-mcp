@@ -177,6 +177,8 @@ def compare_massing() -> bytes:
     cv.poly([(266, 46), (438, 46), (438, 150), (266, 150)], ADD, 2, closed=True)    # pergola
     for x in range(286, 438, 18):
         cv.line(x, 46, x, 150, ADD, 1)
+    cv.rect(54, 196, 186, 244, CHANGED, 0.13)                                        # roof light changed in place
+    cv.poly([(60, 200), (180, 200), (180, 240), (60, 240)], CHANGED, 2, closed=True)
     return cv.png()
 
 

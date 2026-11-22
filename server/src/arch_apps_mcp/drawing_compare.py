@@ -748,7 +748,7 @@ def _g_lwpolyline(e):
     z = float(_g(e, "elevation", 0.0))
     cw = float(_g(e, "const_width", 0.0))
     pts = [(x, y, z, s, w, b) for x, y, s, w, b in e.get_points("xyseb")]
-    return _vertices(pts, e.closed, (cw, cw)) + [_thick(e), _ext(e)]
+    return _vertices(pts, e.closed, (cw, cw)) + [False, _thick(e), _ext(e)]
 
 
 def _g_polyline(e):

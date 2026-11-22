@@ -42,6 +42,7 @@ button{font:inherit;color:inherit}
 .num{font-variant-numeric:tabular-nums}
 .app{display:flex;flex-direction:column;padding:var(--sat,0) var(--sar,0) var(--sab,0) var(--sal,0)}
 html.fixed .app{height:100%}
+.app>header,.app>.bar{flex:none} /* never shrink under a fixed-height frame (some engines let flex items shrink below their text) */
 /* title block */
 .tb{display:grid;grid-template-columns:minmax(0,2.1fr) repeat(3,minmax(0,1fr));border:var(--hair) solid var(--line);margin:12px 12px 0}
 .tb>div{padding:8px 12px 9px;border-inline-start:var(--hair) solid var(--line);min-width:0}

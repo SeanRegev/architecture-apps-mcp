@@ -66,6 +66,7 @@ def _id(c: str) -> str:
 AUTO_MESSAGE = "Before Claude's changes"
 PROJECT_ROOT = "/projects/villa-carmel"
 HEBREW_MESSAGE = "הקיר הוזז צפונה"
+HEBREW_AUTHOR = "נועם אשכנזי"  # versions carry the person's full name
 
 
 def _v(c, message, lane, parents, *, heads=(), approvals=(), automatic=False, thinned=False,
@@ -82,7 +83,7 @@ VERSIONS = [
     _v("d4", "Stairs moved to the north wall", 0, ["e5"], heads=["main"], changed=["plan.3dm"],
        date="2026-11-19T16:00:00+02:00", pictures=[PIC]),
     _v("c3", HEBREW_MESSAGE, 1, ["b2"], heads=["חלופה ב"], changed=["plan.3dm"],
-       date="2026-11-19T15:00:00+02:00", author="דנה"),
+       date="2026-11-19T15:00:00+02:00", author=HEBREW_AUTHOR),
     _v("e5", AUTO_MESSAGE, 0, ["b2"], automatic=True, author="Claude (automatic)",
        date="2026-11-19T14:00:00+02:00", changed=["plan.3dm"]),
     _v("b2", "Client meeting layout", 0, ["a1"], approvals=["client approval"],
@@ -105,6 +106,12 @@ COMPARE_MARKER = "compare-marker-new-wing.3dm"
 NOTE_DWG = ("DWG drawings can't be read without AutoCAD, so only the file is compared. "
             "The pictures saved with the versions show the difference.")
 HEBREW_LAYER = "קירות חוץ"
+REWRITTEN_FILE = "converted.dxf"
+VIA_COPY_FILE = "ground-floor.dwg"
+NOTE_DWG_NO_COPY = ("This DWG version was saved while it wasn't open in AutoCAD, so only the file is "
+                    "compared. Versions saved while it is open in AutoCAD compare object by object.")
+REWRITTEN_EN = "Most of this drawing changed — it may have been re-saved or converted."
+REWRITTEN_HE = "רוב השרטוט השתנה – ייתכן שנשמר מחדש או הומר."
 SIXTH_LAYER = "Z-SIXTH-LAYER"
 
 
@@ -134,6 +141,12 @@ COMPARE_RESULT = {
                        "by": [120, 0, 0], "distance": 120.0}]),
         {"file": "site.dwg", "kind": "dwg", "status": "changed", "compared": "file", "note": NOTE_DWG,
          "picture": False},
+        {**_entry(REWRITTEN_FILE, "changed", {"changed": 30, "added": 1}, [_layer("A-WALL", changed=30)]),
+         "rewritten": True, "kind": "dxf", "picture": False},
+        {**_entry(VIA_COPY_FILE, "changed", {"moved": 2}, [_layer("A-DOOR", moved=2)]),
+         "kind": "dwg", "via_copy": True, "note": NOTE_DWG, "picture": False},
+        {"file": "old-site.dwg", "kind": "dwg", "status": "changed", "compared": "file",
+         "note": NOTE_DWG_NO_COPY, "picture": False},
     ],
     "other_files": {"added": [], "changed": ["sheet.ai"], "deleted": []},
     "more_drawings": 0,
@@ -584,6 +597,7 @@ def test_no_script_errors(host):
 
 # ------------------------------------------------------------------ drawing compare
 
+N_DRAWINGS = len(COMPARE_RESULT["drawings"])
 DRAWINGS = re.compile(r"what changed in the drawings|מה השתנה בשרטוטים", re.I)
 PICTURE_FILES = {e["file"] for e in COMPARE_RESULT["drawings"] if e["picture"]}
 
@@ -610,7 +624,7 @@ def test_compare_with_now_shows_what_changed_inside_the_drawings(host):
     assert _matches_version(args.get("old"), target), args
     assert not args.get("new") and args.get("path") == PROJECT_ROOT, args
     assert host.tool_calls("project_history"), "the file comparison is still asked"
-    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "three drawings")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "three drawings")
     plan = host.screen.locator('.dw[data-file="plan.3dm"]')
     text = plan.inner_text()
     for word in ("2 added", "1 changed", "4 moved", "up to 120 cm", "A-WALL-EXT", HEBREW_LAYER, "A-DOOR", "L5"):
@@ -628,7 +642,7 @@ def test_compare_with_now_shows_what_changed_inside_the_drawings(host):
 def test_compare_pictures_only_for_drawings_with_picture(host):
     target = next(v for v in VERSIONS if v["message"] == "Stairs moved to the north wall")
     _compare_now(host, target["message"])
-    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "the drawings")
     assert host.screen.locator('.dw[data-file="site.dwg"] .dpic').count() == 0
     _show_pictures(host)
     calls = host.wait_for(lambda: len(host.tool_calls("project_compare_picture")) >= len(PICTURE_FILES) and
@@ -642,9 +656,16 @@ def test_compare_pictures_only_for_drawings_with_picture(host):
     srcs = host.screen.evaluate("() => [...document.querySelectorAll('.dpic img')].map(i => i.src)")
     assert all(s.startswith("data:image/png") for s in srcs), srcs
     legend = host.screen.locator('.dw[data-file="plan.3dm"] .leg')
-    assert legend.locator("svg").count() == 3
-    lt = legend.inner_text()
-    assert "new" in lt and "removed or old place" in lt and "unchanged" in lt, lt
+    assert legend.locator("svg").count() == 4
+    items = legend.locator("li")
+    assert [items.nth(k).inner_text().strip() for k in range(4)] == \
+        ["new", "changed in place", "removed or old place", "unchanged"]
+    # the swatches carry compare_picture's colours: changed in place = CHANGED (234, 88, 12), solid
+    strokes = legend.evaluate("l => [...l.querySelectorAll('svg line')].map(x => [getComputedStyle(x).stroke,"
+                              " x.getAttribute('stroke-dasharray')])")
+    from arch_apps_mcp import compare_picture
+    assert strokes[1] == ["rgb(%d, %d, %d)" % compare_picture.CHANGED, None], strokes
+    assert strokes[2][1] and not strokes[0][1] and not strokes[3][1], "only removed / old place is dashed"
     assert not [u for u in host.network if not re.match(r"^(about|data|blob):", u)]
 
 
@@ -659,7 +680,7 @@ def test_what_changed_in_the_drawings_sends_parent_and_version(host):
     a = calls[-1]["arguments"]
     assert _matches_version(a.get("old"), parent) and _matches_version(a.get("new"), target), a
     assert host.tool_calls("project_history") == [], "only the drawings were compared"
-    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "the drawings")
     _show_pictures(host)
     pics = host.wait_for(lambda: host.tool_calls("project_compare_picture"), 5.0, "a compare picture")
     assert all(_matches_version(p["arguments"].get("new"), target) and
@@ -669,7 +690,7 @@ def test_what_changed_in_the_drawings_sends_parent_and_version(host):
     open_card(host, target["message"])
     host.page.wait_for_timeout(300)
     assert len(host.tool_calls("project_compare")) == 1
-    assert host.screen.locator(".dw").count() == 3
+    assert host.screen.locator(".dw").count() == N_DRAWINGS
     # no parent: no button
     c = open_card(host, "First sketch of the villa")
     assert host.screen.locator('[data-action="drawings"]').count() == 0
@@ -693,7 +714,7 @@ def test_compare_in_hebrew_is_right_to_left(host):
                        " params: {locale: 'he-IL'}})")
     host.wait_for(lambda: host.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
     _compare_now(host, "Stairs moved to the north wall")
-    host.wait_for(lambda: host.screen.locator(".dw").count() == 3, 5.0, "the drawings")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "the drawings")
     plan = host.screen.locator('.dw[data-file="plan.3dm"]')
     t = plan.inner_text()
     assert "2 נוספו" in t and "4 הוזזו" in t and "ס\"מ" in t, t
@@ -885,3 +906,112 @@ def test_combined_in_hebrew_is_right_to_left(chost):
     h.wait_for(lambda: h.requests("ui/message"), 5.0, "a ui/message")
     assert _messages(h) == ['שלב את החלופה "Zen" בחלופה הנוכחית "main" של Villa Carmel.']
     _no_writes(h)
+
+
+
+# ------------------------------------------------------------------ fix round (pilot on a Hebrew Mac)
+
+def test_engine_notes_and_constants_match_the_screen():
+    from arch_apps_mcp import drawing_compare
+    assert drawing_compare.NOTE_DWG == NOTE_DWG and drawing_compare.NOTE_DWG_NO_COPY == NOTE_DWG_NO_COPY
+    screen = HTML_FILE.read_text(encoding="utf-8")
+    table = screen[screen.index("notes: { DWG"):]
+    table = table[:table.index("}")]
+    keys = [a or b for a, b in re.findall(r'(?:"([^"]+)"|\b([A-Za-z]+))\s*:\s*"[\u0590-\u05ff]', table)]
+    for note in (drawing_compare.NOTE_DWG, drawing_compare.NOTE_DWG_NO_COPY, drawing_compare.NOTE_TOO_BIG,
+                 drawing_compare.NOTE_NO_LIBRARY, drawing_compare.NOTE_UNREADABLE):
+        assert sum(note.startswith(k) for k in keys) == 1, f"no single Hebrew text for {note!r}: {keys}"
+
+
+def test_rewritten_and_via_copy_drawings(host):
+    _compare_now(host, "Stairs moved to the north wall")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "the drawings")
+    rw = host.screen.locator(f'.dw[data-file="{REWRITTEN_FILE}"]')
+    assert rw.locator(".rw").inner_text().strip() == REWRITTEN_EN
+    # the note sits above the drawing's counts
+    assert rw.locator(".rw").bounding_box()["y"] < rw.locator(".bdg").bounding_box()["y"]
+    assert host.screen.locator(".rw").count() == 1, "only the rewritten drawing has the note"
+    dwg = host.screen.locator(f'.dw[data-file="{VIA_COPY_FILE}"]')
+    assert "2 moved" in dwg.inner_text() and "AutoCAD" not in dwg.inner_text(), "no file-level note via a copy"
+    assert NOTE_DWG_NO_COPY in host.screen.locator('.dw[data-file="old-site.dwg"]').inner_text()
+    assert host.errors == []
+
+
+def test_compare_panel_fully_hebrew(host):
+    host.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed',"
+                       " params: {locale: 'he-IL'}})")
+    host.wait_for(lambda: host.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
+    _compare_now(host, "Stairs moved to the north wall")
+    host.wait_for(lambda: host.screen.locator(".dw").count() == N_DRAWINGS, 5.0, "the drawings")
+    _show_pictures(host)
+    host.wait_for(lambda: host.screen.locator(".dpic img").count() == len(PICTURE_FILES), 5.0, "the pictures")
+    assert host.screen.locator(f'.dw[data-file="{REWRITTEN_FILE}"] .rw').inner_text().strip() == REWRITTEN_HE
+    assert "AutoCAD" in host.screen.locator('.dw[data-file="old-site.dwg"]').inner_text()
+    assert "saved while" not in host.screen.locator("#cmpres").inner_text()
+    leg = host.screen.locator('.dw[data-file="plan.3dm"] .leg')
+    items = leg.locator("li")
+    assert [items.nth(k).inner_text().strip() for k in range(4)] == ["חדש", "שונה במקום", "הוסר או מקום קודם", "ללא שינוי"]
+    xs = [items.nth(k).bounding_box()["x"] for k in range(4)]
+    assert xs == sorted(xs, reverse=True), f"the legend reads from the right in Hebrew: {xs}"
+    # every word of the compare panel is Hebrew: strip what is data (file/layer names, numbers, units)
+    text = host.screen.locator("#cmpres").evaluate(
+        "e => { const c = e.cloneNode(true); c.querySelectorAll('.p, .ln, bdi, [dir=auto]').forEach(x => x.remove());"
+        " return c.innerText; }")
+    leftover = re.findall(r"[A-Za-z]{3,}", text)
+    assert not [w for w in leftover if w not in ("AutoCAD", "MB", "DWG")], (leftover, text)
+    # data stays in its own direction inside the RTL page
+    for sel in ('.dw[data-file="plan.3dm"] .p', '.ln:text-is("A-DOOR")'):
+        el = host.screen.locator(sel).first
+        assert el.get_attribute("dir") == "auto" and el.evaluate("e => getComputedStyle(e).direction") == "ltr", sel
+    assert host.errors == []
+
+
+def test_hebrew_full_name_author(host):
+    host.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed',"
+                       " params: {locale: 'he-IL'}})")
+    host.wait_for(lambda: host.screen.evaluate("document.documentElement.dir") == "rtl", 3.0, "RTL")
+    row = host.screen.locator(f'li.row[data-s="{_id("c3")[:7]}"] .meta span[dir=auto]', has_text=HEBREW_AUTHOR)
+    assert row.count() == 1 and row.inner_text().strip() == HEBREW_AUTHOR
+    assert row.evaluate("e => getComputedStyle(e).direction") == "rtl"
+    box = row.bounding_box()
+    assert box["height"] < 24, "the full name stays on one line"
+    open_card(host, HEBREW_MESSAGE)
+    assert HEBREW_AUTHOR in host.screen.locator("#detail .dmeta").first.inner_text()
+
+
+NO_PICS = {**SAMPLE, "versions": [{**v, "pictures": []} for v in VERSIONS]}
+_OVERLAP_JS = """() => {
+  const n = document.querySelector('.note'), d = document.querySelector('.day span');
+  if (!n || !d) return null;
+  const a = n.getBoundingClientRect(), b = d.getBoundingClientRect();
+  return {note: [a.left, a.top, a.right, a.bottom], day: [b.left, b.top, b.right, b.bottom],
+          text: n.textContent, day_text: d.textContent};
+}"""
+
+
+@pytest.mark.parametrize("width", [600, 360, 1200])
+@pytest.mark.parametrize("lang", ["en-US", "he-IL"])
+@pytest.mark.parametrize("fixed,font", [(False, "12px"), (True, "12px"), (False, "26px")],
+                         ids=["inline", "fixed-height", "large-host-font"])
+def test_no_pictures_note_never_overlaps_the_first_day(browser, width, lang, fixed, font):
+    """Fix 6: the "No pictures yet" note has its own space at every width, in English and Hebrew,
+    also when the host gives a fixed height or large small-text size."""
+    for h in _open_host(browser, NO_PICS, VERSIONS):
+        h.page.evaluate(f"document.querySelector('iframe').style.width = '{width}px'")
+        dims = {"height": 700, "width": width} if fixed else {"maxHeight": 1400, "width": width}
+        h.page.evaluate("(p) => window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: p})",
+                        {"locale": lang, "containerDimensions": dims,
+                         "styles": {"variables": {"--font-text-xs-size": font}}})
+        h.wait_for(lambda: h.screen.evaluate("document.documentElement.lang") == lang, 3.0, "the locale")
+        h.page.wait_for_timeout(200)
+        r = h.screen.evaluate(_OVERLAP_JS)
+        assert r, "the note and a day heading are shown"
+        assert ("No pictures yet" if lang == "en-US" else "עדיין אין תמונות") in r["text"]
+        a, b = r["note"], r["day"]
+        overlap = a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        assert not overlap and a[3] <= b[1], f"note {a} overlaps the first day heading {b} ({r['day_text']})"
+        assert a[2] - a[0] <= width, "the note fits the width"
+        # the note is in the list's own flow, right before the rows: it can't be squeezed under them
+        assert h.screen.evaluate("() => { const n = document.querySelector('.note');"
+                                 " return n.parentElement.id === 'list' && n.nextElementSibling.id === 'rows'; }")
+        assert h.errors == []

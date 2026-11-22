@@ -42,8 +42,8 @@ merge3(kind, base, ours, theirs, choices=None) -> dict
 
   OBJECT RULES (by id, over the union of ids of the three sides; "state" = presence, shape,
   layer id, name and the object's other attributes such as colour; Rhino: attributes compared
-  without Id and LayerIndex, the layer is compared by layer id; DXF: tags as drawing_compare's
-  shape plus layer/colour/linetype/lineweight):
+  without Id and LayerIndex, the layer is compared by layer id; DXF: drawing_compare's
+  geometric shape plus layer/colour/linetype/lineweight, see FIX ROUND):
     ours == theirs               -> keep ours (also when both made the same change)
     ours == base                 -> take theirs (add, replace or remove)
     theirs == base               -> keep ours
@@ -109,6 +109,18 @@ Details decided while implementing (Phase 5):
   - DXF tables ezdxf makes up while reading a file that lacks them (e.g. UCS, VIEW) get a
     handle above every handle of both sides, so they never take a handle of theirs.
   - Replaced objects go to the end of the drawing order.
+
+FIX ROUND (Nov 2026): an AutoCAD re-save on one side must not look like a change.
+  - DXF object state = drawing_compare's GEOMETRIC shape (dxf_shape) + layer id + look (colour,
+    true colour, colour book name, linetype (case-insensitive), lineweight, linetype scale,
+    transparency, invisible), each with its default when not written.
+  - Block contents and paper-space entities are fingerprinted the same way (type + geometric
+    shape + layer id + look); a block's own record by its attributes and base point.
+  - DXF layers and LTYPE/STYLE/DIMSTYLE entries: every DXF attribute EXCEPT the ones equal to
+    their default (AutoCAD writes them, ezdxf doesn't) and pointers to other objects (*_handle);
+    numbers rounded to 6 decimals, names/text case-insensitive and NFC. LTYPE adds its pattern
+    (without the text-style pointer).
+  - The verify step reads back with the same rules, so it keeps working unchanged.
 """
 from __future__ import annotations
 

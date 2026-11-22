@@ -21,6 +21,7 @@ from . import (
     combine,
     compare_picture,
     drawing_compare,
+    dwg_copies,
     installer,
     launcher,
     project,
@@ -525,15 +526,34 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
         except project.ProjectError as e:
             return {"started": started, "saved": None, "apps": apps,
                     "note": f"The project was started, but no version was saved yet: {e}"}
-        return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+        out = {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+        copies = _dwg_copies_for(root, saved)
+        return {**out, "dwg_copies": copies} if copies else out
     apps = apps_sync.save_documents(root, files)
     saved = project.commit(path, message, files)
     out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    copies = _dwg_copies_for(root, saved)
+    if copies:
+        out["dwg_copies"] = copies
     try:
         compacted = storage_pack.maybe_compact(path)  # None when not needed
     except Exception:  # noqa: BLE001 - the version is saved; compacting can wait for next time
         compacted = None
     return {**out, "compacted": compacted} if compacted else out
+
+
+def _dwg_copies_for(root: str, saved: dict) -> dict | None:
+    """Hidden DXF copies of the version's DWG drawings that are open in AutoCAD (dwg_copies), so
+    compare and combine can read them. None when nothing was made or skipped; never fails the save."""
+    dwgs = sorted(f for f in set(saved.get("added", [])) | set(saved.get("changed", []))
+                  if f.lower().endswith(".dwg"))
+    if not dwgs:
+        return None
+    try:
+        res = dwg_copies.make_copies(root, dwgs)
+    except Exception:  # noqa: BLE001 - the version is saved; a copy is a bonus
+        return None
+    return res if res.get("made") or res.get("skipped") else None
 
 
 def _pictures_for(root: str, saved: dict) -> dict:

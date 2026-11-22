@@ -30,7 +30,8 @@ plan(path, source, mode="option") -> dict
                                 "merged" -> listed under "merged" (with merge3's applied/layers)
                                 "conflicts" -> object conflicts, key "<file>#<conflict id>"
                                 "file_only" -> a FILE conflict with merge3's note
-                              any other file (DWG, PDF, Revit...) -> a FILE conflict, key "<file>"
+                              ".dwg" -> through its hidden DXF copies (dwg_copies, see below)
+                              any other file (PDF, Revit...) -> a FILE conflict, key "<file>"
   -> {"token", "mode", "into": current option name, "from": {"name": option name or None,
       "version": short id, "message": that version's message}, "base": short id,
       "already_included": bool,
@@ -113,6 +114,16 @@ DETAILS DECIDED WHILE IMPLEMENTING (safest readings of the contract)
     last version moved), or, when `from.name` came from an option named in `source` in mode
     "option", that option's last version moved or the option is gone.
   - Mode "version" with choices that change nothing is refused (no empty version is saved).
+  - DWG both sides changed (fix 2): when every existing side (base, ours, theirs) has a hidden
+    DXF copy (dwg_copies.dxf_for), merge3("dxf", copies...) decides like for a DXF: "merged" /
+    object "conflicts" (same keys and choices as DXF) / "file_only". A side without a copy -> a
+    FILE conflict with note None, as before copies existed. A result that needs a DWG written
+    ("merged" or "conflicts") also needs AutoCAD reachable at plan time
+    (dwg_copies.require_autocad); if not -> a FILE conflict with dwg_copies.NEEDS_AUTOCAD as its
+    note. At apply, the combined DXF becomes a DWG through AutoCAD (dwg_copies.dwg_bytes, in the
+    format of ours' DWG; the DXF is stored as the new DWG's copy) BEFORE anything is written; if
+    AutoCAD can't do it, apply refuses plainly ("'<file>' wasn't combined, nothing changed: ...")
+    and nothing changes. The DWG then goes through the same safe write as any merged drawing.
   - Result "written" = files whose content on disk changed (taken, chosen "theirs", merged),
     copies are listed only under "copies".
 """
@@ -127,7 +138,7 @@ from pathlib import Path
 from dulwich.graph import find_merge_base
 from dulwich.objects import Blob
 
-from . import drawing_compare, drawing_merge, project
+from . import drawing_compare, drawing_merge, dwg_copies, project
 from .project import ProjectError, _changes, _ignored, _key, _list, _open, _refuse, _risky, _short
 
 PLAN_FILE = "combine.json"
@@ -285,6 +296,38 @@ def _merge(p, kind: str, f: str, cl: dict, choices: dict | None = None) -> dict:
         return {"status": "file_only", "note": _MERGE_FAILED}
 
 
+def _merge_dwg(p, f: str, cl: dict, choices: dict | None = None, plan: bool = True) -> dict:
+    """A DWG both sides changed, through the hidden DXF copies (dwg_copies): merge3("dxf") on the
+    copies. At plan time a result that needs a DWG written also needs AutoCAD reachable (else a
+    file conflict with NEEDS_AUTOCAD); never raises."""
+    root = str(p.root)
+    sides = []
+    for side in ("b", "o", "t"):
+        sha = cl[side].get(f)
+        if sha is None:
+            sides.append(None)
+            continue
+        try:
+            data = dwg_copies.dxf_for(root, sha)
+        except Exception:  # noqa: BLE001 - no copy
+            data = None
+        if data is None:  # saved while not open in AutoCAD: a whole file, as before
+            return {"status": "file_only", "note": None}
+        if len(data) > drawing_compare.MAX_BYTES:
+            return {"status": "file_only", "note": drawing_compare.NOTE_TOO_BIG}
+        sides.append(data)
+    try:
+        res = drawing_merge.merge3("dxf", sides[0], sides[1], sides[2], choices)
+    except Exception:  # noqa: BLE001
+        return {"status": "file_only", "note": _MERGE_FAILED}
+    if plan and res.get("status") in ("merged", "conflicts"):
+        try:
+            dwg_copies.require_autocad()
+        except drawing_compare.CompareError as e:
+            return {"status": "file_only", "note": str(e)}
+    return res
+
+
 def _work(p, s: dict) -> dict:
     """The full plan content (without token/summary)."""
     cl = _classify(p, s)
@@ -292,8 +335,12 @@ def _work(p, s: dict) -> dict:
     merged, conflicts, objs = [], [], {}
     for f in cl["both"]:
         kind = drawing_compare.KINDS.get(Path(f).suffix.lower())
-        res = _merge(p, kind, f, cl) if kind in ("rhino", "dxf") else {"status": "file_only",
-                                                                       "note": None}
+        if kind in ("rhino", "dxf"):
+            res = _merge(p, kind, f, cl)
+        elif kind == "dwg":
+            res = _merge_dwg(p, f, cl)
+        else:
+            res = {"status": "file_only", "note": None}
         if res.get("status") == "merged":
             merged.append({"file": f, "applied": res.get("applied"), "layers": res.get("layers")})
             objs[f] = []
@@ -452,10 +499,20 @@ def apply(path: str, token: str, choices: dict[str, str] | None = None, message:
             kind = drawing_compare.KINDS.get(Path(f).suffix.lower())
             ch = {c["id"]: got[k] for k, c in by_key.items()
                   if c["level"] == "object" and c["file"] == f}
-            res = _merge(p, kind, f, cl, ch or None)
+            if kind == "dwg":
+                res = _merge_dwg(p, f, cl, ch or None, plan=False)
+            else:
+                res = _merge(p, kind, f, cl, ch or None)
             if res.get("status") != "merged" or not isinstance(res.get("data"), bytes):
                 raise ProjectError(f"'{f}' couldn't be combined as planned: make a new plan.")
-            blob = Blob.from_string(res["data"])
+            data = res["data"]
+            if kind == "dwg":  # AutoCAD turns the combined copy back into a DWG (nothing written yet)
+                try:
+                    like = _read(p, o.get(f))[:6] if o.get(f) else b""
+                    data = dwg_copies.dwg_bytes(str(p.root), data, like)
+                except drawing_compare.CompareError as e:
+                    raise ProjectError(f"'{f}' wasn't combined, nothing changed: {e}") from None
+            blob = Blob.from_string(data)
             blobs.append(blob)
             sha = blob.id.decode()
             new_files[f] = writes[f] = sha

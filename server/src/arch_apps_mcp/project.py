@@ -163,8 +163,52 @@ def _user() -> str:
     return name.strip() or "architect"
 
 
+def _full_name() -> str:
+    """The person's full name as the computer knows it ("Noam Ashkenazi", "נועם אשכנזי"), shown
+    as the author of new versions; the login name when there is none.
+    macOS: `id -F` (the account's full name). Windows: GetUserNameExW(NameDisplay), which is
+    empty on computers outside a domain, then the account's full name from NetUserGetInfo.
+    Linux/others: the GECOS field of the password entry."""
+    name = ""
+    try:
+        if sys.platform == "darwin":
+            import subprocess
+            r = subprocess.run(["id", "-F"], capture_output=True, text=True, timeout=3)
+            name = r.stdout.strip() if r.returncode == 0 else ""
+        elif sys.platform == "win32":
+            name = _windows_full_name()
+        else:
+            import pwd
+            name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except Exception:  # noqa: BLE001 - any problem: fall back to the login name
+        name = ""
+    name = re.sub(r"[<>\n\r]", "", name).strip()
+    return name or _user()
+
+
+def _windows_full_name() -> str:  # pragma: no cover - Windows only, checked by hand
+    import ctypes
+    size = ctypes.c_ulong(0)
+    secur32 = ctypes.windll.secur32
+    secur32.GetUserNameExW(3, None, ctypes.byref(size))  # 3 = NameDisplay
+    if size.value:
+        buf = ctypes.create_unicode_buffer(size.value)
+        if secur32.GetUserNameExW(3, buf, ctypes.byref(size)) and buf.value.strip():
+            return buf.value.strip()
+    netapi = ctypes.windll.netapi32
+    ptr = ctypes.c_void_p()
+    if netapi.NetUserGetInfo(None, _user(), 2, ctypes.byref(ptr)) == 0 and ptr.value:
+        try:
+            # USER_INFO_2: usri2_full_name is the 12th pointer-sized field
+            fields = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_wchar_p * 12)).contents
+            return (fields[11] or "").strip()
+        finally:
+            netapi.NetApiBufferFree(ptr)
+    return ""
+
+
 def _ident(author: str) -> bytes:
-    name = (author or "").strip() or _user()
+    name = (author or "").strip() or _full_name()
     name = re.sub(r"[<>\n\r]", "", name) or "architect"
     slug = re.sub(r"[^a-z0-9._-]", "", _user().lower()) or "architect"
     return f"{name} <{slug}@archapps.local>".encode("utf-8")

@@ -463,7 +463,9 @@ def project_status(path: str) -> dict:
 @tool(read_only=True)
 def project_history(path: str, show: HistoryView = "versions", old: str = "", new: str = "",
                     file: str = "", limit: int = 20) -> dict:
-    """Look back in a project. show:
+    """Look back in a project, as data for you. To SHOW the user the versions, history or options
+    ("show me the versions", "what was done", "תראה לי את הגרסאות", "מה ההיסטוריה", "אילו חלופות יש"),
+    call project_timeline instead: it opens the interactive timeline. show:
     versions (default): saved versions, newest first (file= only those that touched it; old= start
       from that version or option);
     changes: which files differ between version `old` (default the last one) and `new` (default
@@ -656,7 +658,8 @@ def _version_action(path, action, version, name, files, message, put_aside, inde
 
 @tool(read_only=True, title="Show the project timeline", ui=TIMELINE_UI, visibility=["model", "app"])
 def project_timeline(path: str, limit: int = 60) -> dict:
-    """Show the project's history as an interactive timeline in the chat: every version as a card
+    """THE way to show the user the project's versions, history or options (also in Hebrew: "תראה לי
+    את הגרסאות", "היסטוריה", "חלופות"). Shows the history as an interactive timeline in the chat: every version as a card
     with its picture, message, date and changed files, one lane per design option, approvals
     marked. Use it when the user asks what was done lately, wants to see the versions or options,
     or to pick a version to compare or go back to. The screen can open pictures and compare a

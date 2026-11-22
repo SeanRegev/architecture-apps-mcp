@@ -182,6 +182,32 @@ DWG through hidden copies (fix 2, see dwg_copies.py): a ".dwg" whose content id 
 "rewritten" (every entry compared "objects"): True when the drawing had >= 5 objects on the old
   side and >= 60% of them are "changed" (not moved, not removed) - a sign the whole file was
   rewritten (e.g. converted); then the first summary line gets " Most of the drawing changed." added.
+
+Details decided while implementing (FIX ROUND):
+  - TEXT/ATTRIB placement: the insert point when the text is left-aligned (halign = valign = 0);
+    "aligned"/"fit" (halign 3/5, valign 0): insert and alignment point; any other alignment:
+    the alignment point only (AutoCAD works the insert out again from the font when it saves).
+    Style, block, dimension style names are compared case-insensitively (as AutoCAD does).
+  - Polyline vertices: a vertex without its own width has the polyline's constant / default
+    width; LWPOLYLINE and 2D POLYLINE give the same fingerprint for the same vertices (z = the
+    elevation). Polyface/polygon meshes: vertex locations + face indices. SPLINE weights that
+    are all 1 count as no weights. ELLIPSE parameters mod 2 pi, a full ellipse is (0, 2 pi).
+    Text: "\\U+05D0" escapes count as the letter. DIMENSION: dimtype without the "block is
+    unique"/"text moved" bits, the empty text override = "<>", plus the rotation/oblique angle and
+    dimension style. HATCH: solid fills ignore pattern scale/angle; boundary path flags and
+    associativity are ignored. RAY/XLINE: start + direction. MULTILEADER: leader line vertices
+    + plain text. An entity whose geometry can't be read falls back to the tag fingerprint (its
+    float values rounded to 6 decimals too).
+  - dxf_shape(entity, dxfversion) is public: drawing_merge uses it for block contents.
+  - CACHE_FORMAT is 2 (results cached under the old raw-tag rule are worked out again).
+  - DWG: dwg_copies.dxf_for raising anything (NotImplementedError while that part is missing)
+    = no copy. A copy over MAX_BYTES -> NOTE_TOO_BIG. A DWG without copies keeps the saved-picture
+    rule for "picture". DWG cache files end in "-dwg" ("<old>-<new>-<limit>-dwg.json").
+    Summary for a DWG without copies: "<file>: changed (only the file can be compared for this
+    DWG: it wasn't open in AutoCAD when the version was saved)." pair() adds "via_copy": True to
+    info when it read copies and raises CompareError(NOTE_DWG_NO_COPY) without them. NOTE_DWG
+    is kept (older screens/tests know it) but no longer given.
+  - "rewritten" is set from the (cached) counts; the cache keeps the plain summary.
 """
 from __future__ import annotations
 
@@ -191,7 +217,9 @@ import io
 import json
 import math
 import os
+import re
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -204,7 +232,7 @@ MAX_BYTES = 200 * 1024 * 1024
 MAX_DRAWINGS = 10
 LIST_LIMIT = 50
 MAX_POINTS = 400_000
-CACHE_FORMAT = 1
+CACHE_FORMAT = 2         # 2: DXF shapes are geometric (FIX ROUND), old results recomputed
 
 NOTE_DWG = ("DWG drawings can't be read without AutoCAD, so only the file is compared. "
             "The pictures saved with the versions show the difference.")
@@ -544,7 +572,7 @@ _DXF_TYPES = {"LINE": "line", "LWPOLYLINE": "polyline", "POLYLINE": "polyline", 
               "HATCH": "hatch", "INSERT": "block", "POINT": "point", "SOLID": "solid",
               "TRACE": "solid", "3DFACE": "solid", "MESH": "mesh", "POLYFACE": "mesh",
               "3DSOLID": "solid", "BODY": "solid", "REGION": "solid"}
-_DROP = {5, 330, 8, 62, 420, 430, 6, 370}
+_DROP = {5, 330, 100, 360, 340, 8, 62, 420, 430, 6, 370}
 
 
 def _load_dxf(data: bytes) -> Drawing:
@@ -586,12 +614,7 @@ def _load_dxf(data: bytes) -> Drawing:
         oid = str(e.dxf.get("handle", "") or id(e))
         typ = _dxf_type(e)
         name = str(e.dxf.get("name", "")) if e.dxftype() == "INSERT" else ""
-        tc = TagCollector(dxfversion=doc.dxfversion)
-        try:
-            e.export_dxf(tc)
-        except Exception:  # noqa: BLE001
-            pass
-        shape = _sha1(_shape_text(tc.tags))
+        shape = dxf_shape(e, doc.dxfversion, TagCollector)
         try:
             bb = ebbox.extents([e], cache=cache)
             box = (bb.extmin.x, bb.extmin.y, bb.extmin.z, bb.extmax.x, bb.extmax.y,
@@ -620,7 +643,21 @@ def _dxf_type(e) -> str:
     return _DXF_TYPES.get(t, t.lower())
 
 
+def _tag_value(value) -> str:
+    """A tag value as text, numbers rounded like the geometry (other precision = same)."""
+    if isinstance(value, float):
+        return repr(_n(value))
+    if isinstance(value, (tuple, list)) or hasattr(value, "__iter__") and not isinstance(value, str):
+        try:
+            return repr(tuple(_n(v) for v in value))
+        except (TypeError, ValueError):
+            pass
+    return _txt(str(value))
+
+
 def _shape_text(tags) -> str:
+    """The fallback fingerprint: the entity's tags without the volatile codes (handles, owner,
+    102 groups, subclass markers, pointers, layer and look)."""
     out, depth = [], 0
     for tag in tags:
         code, value = tag[0], tag[1]
@@ -633,8 +670,254 @@ def _shape_text(tags) -> str:
             continue
         if depth or code in _DROP:
             continue
-        out.append(f"{code}\t{value}")
+        out.append(f"{code}\t{_tag_value(value)}")
     return "\n".join(out)
+
+
+# --- the canonical geometry of a DXF entity (FIX ROUND): numbers rounded, defaults normalised
+
+_UNICODE_ESC = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
+_Z = (0.0, 0.0, 1.0)
+
+
+def _n(x) -> float:
+    v = round(float(x), 6)
+    return 0.0 if v == 0 else v
+
+
+def _p(v) -> tuple:
+    c = [float(x) for x in tuple(v)[:3]]
+    return tuple(_n(x) for x in c + [0.0] * (3 - len(c)))
+
+
+def _ang(a) -> float:
+    v = round(float(a) % 360.0, 6)
+    return 0.0 if v in (0.0, 360.0) else v
+
+
+def _txt(s) -> str:
+    """Text as stored, \\U+XXXX escapes decoded, Unicode NFC (Hebrew stays in its order)."""
+    s = _UNICODE_ESC.sub(lambda m: chr(int(m.group(1), 16)), str(s or ""))
+    return unicodedata.normalize("NFC", s)
+
+
+def _g(e, name, default=0.0):
+    v = e.dxf.get(name, None)
+    return default if v is None else v
+
+
+def _ext(e) -> tuple:
+    return _p(_g(e, "extrusion", _Z))
+
+
+def _thick(e) -> float:
+    return _n(_g(e, "thickness", 0.0))
+
+
+def _text_anchor(e) -> list:
+    """TEXT/ATTRIB placement: the insert point when left-aligned, the alignment point when the
+    text is aligned by it (AutoCAD recomputes the insert from the font then), both for
+    "aligned"/"fit" text (halign 3/5)."""
+    h, v = int(_g(e, "halign", 0)), int(_g(e, "valign", 0))
+    ins = _p(_g(e, "insert", (0, 0, 0)))
+    if h == 0 and v == 0:
+        return [h, v, ins]
+    al = _p(_g(e, "align_point", ins))
+    return [h, v, ins, al] if h in (3, 5) and v == 0 else [h, v, al]
+
+
+def _text_geom(e) -> list:
+    return [_txt(_g(e, "text", "")), _text_anchor(e), _n(_g(e, "height", 1.0)),
+            _ang(_g(e, "rotation", 0.0)), _n(_g(e, "width", 1.0)), _ang(_g(e, "oblique", 0.0)),
+            str(_g(e, "style", "Standard")).casefold(), int(_g(e, "text_generation_flag", 0)),
+            _thick(e), _ext(e)]
+
+
+def _vertices(pts, closed: bool, default_w=(0.0, 0.0)) -> list:
+    """Polyline vertices as (x, y, z, start width, end width, bulge); a vertex without its own
+    width has the polyline's (constant / default) width."""
+    out = []
+    for x, y, z, sw, ew, b in pts:
+        if not (sw or ew):
+            sw, ew = default_w
+        out.append((_n(x), _n(y), _n(z), _n(sw), _n(ew), _n(b)))
+    return [bool(closed), out]
+
+
+def _g_lwpolyline(e):
+    z = float(_g(e, "elevation", 0.0))
+    cw = float(_g(e, "const_width", 0.0))
+    pts = [(x, y, z, s, w, b) for x, y, s, w, b in e.get_points("xyseb")]
+    return _vertices(pts, e.closed, (cw, cw)) + [_thick(e), _ext(e)]
+
+
+def _g_polyline(e):
+    mode = e.get_mode()
+    if mode in ("AcDbPolyFaceMesh", "AcDbPolygonMesh"):
+        vs = [(int(_g(v, "flags", 0)) & 192, _p(_g(v, "location", (0, 0, 0))),
+               [int(_g(v, f"vtx{i}", 0)) for i in range(4)]) for v in e.vertices]
+        return ["mesh", mode, int(_g(e, "flags", 0)) & 33, int(_g(e, "m_count", 0)),
+                int(_g(e, "n_count", 0)), vs]
+    is3d = mode == "AcDb3dPolyline"
+    z = float(_p(_g(e, "elevation", (0, 0, 0)))[2])
+    pts = []
+    for v in e.vertices:
+        loc = _p(_g(v, "location", (0, 0, 0)))
+        pts.append((loc[0], loc[1], loc[2] if is3d else z, float(_g(v, "start_width", 0.0)),
+                    float(_g(v, "end_width", 0.0)), float(_g(v, "bulge", 0.0))))
+    dw = (float(_g(e, "default_start_width", 0.0)), float(_g(e, "default_end_width", 0.0)))
+    return _vertices(pts, e.is_closed, dw) + [is3d, _thick(e), _ext(e)]
+
+
+def _g_spline(e):
+    w = [_n(x) for x in e.weights]
+    if all(x == 1.0 for x in w):
+        w = []
+    return [int(_g(e, "degree", 3)), bool(int(_g(e, "flags", 0)) & 1),
+            [_p(c) for c in e.control_points], [_p(c) for c in e.fit_points],
+            [_n(k) for k in e.knots], w, _ext(e)]
+
+
+def _g_mtext(e):
+    return [_txt(e.plain_text()), _p(_g(e, "insert", (0, 0, 0))), _n(_g(e, "char_height", 1.0)),
+            _n(_g(e, "width", 0.0)), _ang(e.get_rotation()), int(_g(e, "attachment_point", 1)),
+            str(_g(e, "style", "Standard")).casefold(), _ext(e)]
+
+
+def _g_insert(e):
+    atts = sorted([str(_g(a, "tag", "")), _txt(_g(a, "text", "")), _text_anchor(a)]
+                  for a in e.attribs)
+    return [str(_g(e, "name", "")).casefold(), _p(_g(e, "insert", (0, 0, 0))),
+            _n(_g(e, "xscale", 1.0)), _n(_g(e, "yscale", 1.0)), _n(_g(e, "zscale", 1.0)),
+            _ang(_g(e, "rotation", 0.0)), int(_g(e, "column_count", 1)),
+            int(_g(e, "row_count", 1)), _n(_g(e, "column_spacing", 0.0)),
+            _n(_g(e, "row_spacing", 0.0)), _ext(e), atts]
+
+
+def _edge(ed) -> list:
+    t = type(ed).__name__
+    if t == "LineEdge":
+        return ["line", _p(ed.start), _p(ed.end)]
+    if t == "ArcEdge":
+        return ["arc", _p(ed.center), _n(ed.radius), _ang(ed.start_angle), _ang(ed.end_angle),
+                bool(ed.ccw)]
+    if t == "EllipseEdge":
+        return ["ellipse", _p(ed.center), _p(ed.major_axis), _n(ed.ratio), _ang(ed.start_angle),
+                _ang(ed.end_angle), bool(ed.ccw)]
+    return ["spline", int(ed.degree), [_p(c) for c in ed.control_points],
+            [_n(k) for k in ed.knot_values], [_n(w) for w in ed.weights],
+            [_p(c) for c in ed.fit_points]]
+
+
+def _g_hatch(e):
+    paths = []
+    for path in e.paths:
+        if hasattr(path, "vertices"):
+            paths.append(["polyline", bool(path.is_closed),
+                          [(_n(v[0]), _n(v[1]), _n(v[2] if len(v) > 2 else 0)) for v in path.vertices]])
+        else:
+            paths.append(["edges", [_edge(ed) for ed in path.edges]])
+    solid = bool(int(_g(e, "solid_fill", 0)))
+    look = [] if solid else [_n(_g(e, "pattern_scale", 1.0)), _ang(_g(e, "pattern_angle", 0.0))]
+    return [str(_g(e, "pattern_name", "")).casefold(), solid, look,
+            _n(_p(_g(e, "elevation", (0, 0, 0)))[2]), _ext(e), paths]
+
+
+def _g_dimension(e):
+    text = _txt(_g(e, "text", ""))
+    pts = [_p(_g(e, "defpoint", (0, 0, 0)))] + \
+          [_p(_g(e, f"defpoint{i}", (0, 0, 0))) for i in range(2, 6)]
+    return [int(_g(e, "dimtype", 0)) & 0x4F, pts, text or "<>", _ang(_g(e, "angle", 0.0)),
+            _ang(_g(e, "oblique_angle", 0.0)), str(_g(e, "dimstyle", "Standard")).casefold(),
+            _ext(e)]
+
+
+def _g_leader(e):
+    return [[_p(v) for v in e.vertices], int(_g(e, "has_arrowhead", 1)), int(_g(e, "path_type", 0)),
+            str(_g(e, "dimstyle", "Standard")).casefold(), _ext(e)]
+
+
+def _g_multileader(e):
+    from ezdxf.tools.text import plain_mtext
+    lines = [[_p(v) for v in line.vertices]
+             for leader in e.context.leaders for line in leader.lines]
+    text = plain_mtext(e.get_mtext_content()) if e.has_mtext_content else ""
+    return [lines, _txt(text)]
+
+
+def _g_solid(e):
+    v2 = _g(e, "vtx2", (0, 0, 0))
+    pts = [_p(_g(e, "vtx0", (0, 0, 0))), _p(_g(e, "vtx1", (0, 0, 0))), _p(v2),
+           _p(_g(e, "vtx3", v2))]
+    if e.dxftype() == "3DFACE":
+        return pts + [int(_g(e, "invisible_edges", 0))]
+    return pts + [_thick(e), _ext(e)]
+
+
+_GEOM = {
+    "LINE": lambda e: [_p(_g(e, "start", (0, 0, 0))), _p(_g(e, "end", (0, 0, 0))), _thick(e),
+                       _ext(e)],
+    "POINT": lambda e: [_p(_g(e, "location", (0, 0, 0))), _thick(e), _ext(e)],
+    "CIRCLE": lambda e: [_p(_g(e, "center", (0, 0, 0))), _n(_g(e, "radius", 1.0)), _thick(e),
+                         _ext(e)],
+    "ARC": lambda e: [_p(_g(e, "center", (0, 0, 0))), _n(_g(e, "radius", 1.0)),
+                      _ang(_g(e, "start_angle", 0.0)), _ang(_g(e, "end_angle", 360.0)),
+                      _thick(e), _ext(e)],
+    "ELLIPSE": lambda e: [_p(_g(e, "center", (0, 0, 0))), _p(_g(e, "major_axis", (1, 0, 0))),
+                          _n(_g(e, "ratio", 1.0)),
+                          *_params(_g(e, "start_param", 0.0), _g(e, "end_param", math.tau)),
+                          _ext(e)],
+    "LWPOLYLINE": _g_lwpolyline,
+    "POLYLINE": _g_polyline,
+    "SPLINE": _g_spline,
+    "TEXT": _text_geom,
+    "MTEXT": _g_mtext,
+    "INSERT": _g_insert,
+    "HATCH": _g_hatch,
+    "LEADER": _g_leader,
+    "MULTILEADER": _g_multileader,
+    "SOLID": _g_solid, "TRACE": _g_solid, "3DFACE": _g_solid,
+    "RAY": lambda e: [_p(_g(e, "start", (0, 0, 0))), _p(_g(e, "unit_vector", (1, 0, 0)))],
+    "XLINE": lambda e: [_p(_g(e, "start", (0, 0, 0))), _p(_g(e, "unit_vector", (1, 0, 0)))],
+}
+
+
+def _params(a, b) -> list:
+    """Ellipse start/end parameters, mod 2 pi; a full ellipse is always (0, 2 pi)."""
+    a, b = float(a), float(b)
+    if abs((b - a) - math.tau) < 1e-9 or abs(b - a) < 1e-12:
+        return [0.0, _n(math.tau)]
+    return [_n(a % math.tau), _n(b % math.tau)]
+
+
+def dxf_geometry(e):
+    """The canonical geometry list of a DXF entity (see FIX ROUND), or None when its type has
+    no geometry rule (then the tag fingerprint is used)."""
+    t = e.dxftype()
+    fn = _GEOM.get(t) or (_g_dimension if "DIMENSION" in t else None)
+    if t == "MLEADER":
+        fn = _g_multileader
+    return None if fn is None else [t if t not in ("LWPOLYLINE", "POLYLINE") else "POLYLINE",
+                                    fn(e)]
+
+
+def dxf_shape(e, dxfversion: str, collector=None) -> str:
+    """Obj.shape of one DXF entity: sha1 of its canonical geometry, or of its tag fingerprint
+    when its type has no rule or the geometry can't be read."""
+    try:
+        geom = dxf_geometry(e)
+    except Exception:  # noqa: BLE001 - odd entity: fall back to its tags
+        geom = None
+    if geom is not None:
+        return _sha1(json.dumps(geom, ensure_ascii=False))
+    if collector is None:
+        from ezdxf.lldxf.tagwriter import TagCollector as collector
+    tc = collector(dxfversion=dxfversion)
+    try:
+        e.export_dxf(tc)
+    except Exception:  # noqa: BLE001
+        pass
+    return _sha1(_shape_text(tc.tags))
 
 
 def _dxf_lines(disassemble, e, typ: str, box) -> tuple[str, list]:
@@ -882,9 +1165,10 @@ def _read(path: str, version: dict, file: str, kind: str) -> Drawing:
     return load(kind, data)
 
 
-def _cache_file(root: str, old_sha, new_sha, limit: int) -> Path:
+def _cache_file(root: str, old_sha, new_sha, limit: int, kind: str = "") -> Path:
+    tail = "-dwg" if kind == "dwg" else ""      # a DWG is read through its copies
     return (Path(root) / project.REPO_DIR / "compare"
-            / f"{old_sha or 'none'}-{new_sha or 'none'}-{int(limit)}.json")
+            / f"{old_sha or 'none'}-{new_sha or 'none'}-{int(limit)}{tail}.json")
 
 
 def _cache_get(p: Path):
@@ -925,10 +1209,54 @@ def _has_picture(root: str, version: dict, file: str) -> bool:
 
 
 _FILE_REASON = {NOTE_DWG: "only the file can be compared for DWG",
+                NOTE_DWG_NO_COPY: "only the file can be compared for this DWG: it wasn't open in "
+                                  "AutoCAD when the version was saved",
                 NOTE_TOO_BIG: "too big to compare object by object",
                 NOTE_NO_LIBRARY: "this kind of drawing can't be read on this computer",
                 NOTE_UNREADABLE: "it couldn't be read, so only the file is compared",
                 project.CONTENT_THINNED: "the old contents were thinned out to save space"}
+REWRITTEN = " Most of the drawing changed."
+
+
+def _dwg_copy(root: str, sha) -> bytes | None:
+    """The hidden DXF copy of a DWG version (dwg_copies), or None (also while that part isn't
+    there yet, or on any problem reading it)."""
+    from . import dwg_copies
+    try:
+        data = dwg_copies.dxf_for(root, sha)
+    except Exception:  # noqa: BLE001 - NotImplementedError or any problem = no copy
+        return None
+    return bytes(data) if data is not None else None
+
+
+def _dwg_copies(root: str, o_sha, n_sha) -> tuple:
+    """(old copy bytes or None, new copy bytes or None) for the sides that exist;
+    CompareError(NOTE_DWG_NO_COPY) when an existing side has no copy."""
+    out = []
+    for sha in (o_sha, n_sha):
+        data = None if sha is None else _dwg_copy(root, sha)
+        if sha is not None and data is None:
+            raise CompareError(NOTE_DWG_NO_COPY)
+        if data is not None and len(data) > MAX_BYTES:
+            raise CompareError(NOTE_TOO_BIG)
+        out.append(data)
+    return tuple(out)
+
+
+def _read_pair(path: str, ov: dict, nv: dict, file: str, kind: str, o_sha, n_sha) -> tuple:
+    """(old Drawing or None, new Drawing or None, via_copy); CompareError(NOTE_...) when the
+    file can't be read as objects."""
+    if kind == "dwg":
+        o_data, n_data = _dwg_copies(ov["root"], o_sha, n_sha)
+        return (load("dxf", o_data) if o_data is not None else None,
+                load("dxf", n_data) if n_data is not None else None, True)
+    return (_read(path, ov, file, kind) if o_sha is not None else None,
+            _read(path, nv, file, kind) if n_sha is not None else None, False)
+
+
+def _rewritten(diff: dict) -> bool:
+    before = diff["objects_before"]
+    return before >= 5 and diff["counts"]["changed"] >= 0.6 * before
 
 
 def _entry(path: str, ov: dict, nv: dict, file: str, limit: int) -> tuple[dict, str]:
@@ -940,25 +1268,27 @@ def _entry(path: str, ov: dict, nv: dict, file: str, limit: int) -> tuple[dict, 
              "picture": False}
     if status == "same":
         return entry, f"{file}: the same in both versions."
+    cache = _cache_file(ov["root"], o_sha, n_sha, limit, kind)
+    diff = _cache_get(cache)
+    if diff is None:
+        try:
+            od, nd, _via = _read_pair(path, ov, nv, file, kind, o_sha, n_sha)
+        except CompareError as e:
+            entry["note"] = str(e)
+        else:
+            diff = diff_drawings(od, nd, limit)
+            _cache_put(cache, diff)
+    if diff is not None:
+        rewritten = _rewritten(diff)
+        if rewritten:
+            diff = dict(diff, summary=[diff["summary"][0] + REWRITTEN, *diff["summary"][1:]])
+        if kind == "dwg":
+            entry["via_copy"] = True
+        entry.update(compared="objects", picture=True, rewritten=rewritten, **diff)
+        return entry, f"{file}: {diff['summary'][0]}"
     if kind == "dwg":
-        entry["note"] = NOTE_DWG
         entry["picture"] = status == "changed" and _has_picture(ov["root"], ov, file) \
             and _has_picture(ov["root"], nv, file)
-    else:
-        cache = _cache_file(ov["root"], o_sha, n_sha, limit)
-        diff = _cache_get(cache)
-        if diff is None:
-            try:
-                od = _read(path, ov, file, kind) if o_sha is not None else None
-                nd = _read(path, nv, file, kind) if n_sha is not None else None
-            except CompareError as e:
-                entry["note"] = str(e)
-            else:
-                diff = diff_drawings(od, nd, limit)
-                _cache_put(cache, diff)
-        if diff is not None:
-            entry.update(compared="objects", picture=True, **diff)
-            return entry, f"{file}: {diff['summary'][0]}"
     return entry, f"{file}: {status} ({_FILE_REASON.get(entry['note'], 'only the file is compared')})."
 
 
@@ -1014,8 +1344,7 @@ def pair(path: str, old: str, new: str, file: str) -> tuple[Drawing | None, Draw
     info = {"root": ov["root"], "file": rel, "kind": kind, "old": ov["version"],
             "new": nv["version"], "old_id": ov["id"], "new_id": nv["id"],
             "old_sha": o_sha, "new_sha": n_sha}
-    if kind == "dwg":
-        raise CompareError(NOTE_DWG)
-    od = _read(path, ov, rel, kind) if o_sha is not None else None
-    nd = _read(path, nv, rel, kind) if n_sha is not None else None
+    od, nd, via = _read_pair(path, ov, nv, rel, kind, o_sha, n_sha)
+    if via:
+        info["via_copy"] = True
     return od, nd, info

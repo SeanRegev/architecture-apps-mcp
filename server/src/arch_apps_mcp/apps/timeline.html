@@ -11,13 +11,13 @@
   --f-bg:#fbfbfa;--f-bg2:#f2f4f3;--f-bg3:#e7eaea;--f-ink:#1b252a;--f-ink2:#56626a;--f-ink3:#879297;
   --f-line:#d3d9db;--f-line2:#e5e9ea;--f-ok:#2b6a49;--f-ring:#2d5cad;--f-danger:#a1372b;
   --l0:#26333a;--l1:#3962a9;--l2:#8f6a24;--l3:#4a7a66;--paper:#fff;
-  --add:#16a34a;--del:#dc2626;--same:#a3a3a3;
+  --add:#16a34a;--chg:#ea580c;--del:#dc2626;--same:#a3a3a3;
 }
 :root[data-theme=dark]{
   --f-bg:#151a1c;--f-bg2:#1b2124;--f-bg3:#242b2f;--f-ink:#e2e7e8;--f-ink2:#a0aaae;--f-ink3:#6f7a7f;
   --f-line:#353d41;--f-line2:#293033;--f-ok:#6dbf8f;--f-ring:#7ea4ea;--f-danger:#e08a7c;
   --l0:#c5cfd2;--l1:#7fa4ea;--l2:#d4ae62;--l3:#86c1a7;--paper:#f4f5f3;
-  --add:#3fbf6e;--del:#f0625a;--same:#8a9094;
+  --add:#3fbf6e;--chg:#f08a4b;--del:#f0625a;--same:#8a9094;
 }
 :root{
   --bg:var(--color-background-primary,var(--f-bg));--bg2:var(--color-background-secondary,var(--f-bg2));
@@ -71,7 +71,8 @@ html.fixed .app{height:100%}
 .tbtn{border:var(--hair) solid var(--line);background:var(--bg);border-radius:var(--r);padding:3px 9px;cursor:pointer;color:var(--ink2);font-size:var(--fxs);white-space:nowrap}
 .tbtn:hover{color:var(--ink);border-color:var(--ink3)}
 .tbtn[aria-pressed=true]{color:var(--ink);background:var(--bg2)}
-.note{margin:8px 12px 0;color:var(--ink2);font-size:var(--fxs)}
+/* "no pictures yet": its own block at the top of the list, in the same flow as the day headings */
+.note{display:block;margin:0;padding:10px 20px 4px;color:var(--ink2);font-size:var(--fxs);line-height:1.45;overflow-wrap:anywhere}
 /* main area */
 .main{display:grid;grid-template-columns:minmax(0,1fr);flex:1 1 auto;min-height:0}
 .list,.detail{overflow:auto;max-height:var(--cap);min-height:0;overscroll-behavior:contain}
@@ -90,7 +91,7 @@ html.fixed .list,html.fixed .detail{max-height:none}
 @media (max-width:420px){:root{--thumb:72px}.row:not(.auto) .meta .id{display:none}}
 .rows{position:relative;list-style:none;margin:0;padding:6px 12px 12px}
 .graph{position:absolute;inset:0;pointer-events:none;overflow:visible}
-.day{display:grid;grid-template-columns:var(--gw) 1fr;align-items:end;height:30px}
+.day{display:grid;grid-template-columns:var(--gw) 1fr;align-items:end;min-height:30px}
 .day span{grid-column:2;font-size:var(--fxs);color:var(--ink3);padding:0 8px 3px;border-bottom:var(--hair) solid var(--line2)}
 .row{display:grid;grid-template-columns:var(--gw) 1fr}
 .card{grid-column:2;display:grid;grid-template-columns:var(--thumb) minmax(0,1fr);gap:12px;width:100%;text-align:start;border:0;background:none;padding:9px 8px;cursor:pointer;border-radius:var(--r);border-bottom:var(--hair) solid var(--line2);border-end-start-radius:0;border-end-end-radius:0}
@@ -178,7 +179,8 @@ html.fixed .list,html.fixed .detail{max-height:none}
 .bdg{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 0;align-items:center;font-size:var(--fxs)}
 .b{display:inline-flex;align-items:center;gap:5px;border:var(--hair) solid var(--line);border-radius:var(--r);padding:0 7px;line-height:1.7;white-space:nowrap}
 .b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink3)}
-.b-added::before{background:var(--add)}.b-removed::before{background:var(--del)}
+.b-added::before{background:var(--add)}.b-removed::before{background:var(--del)}.b-changed::before{background:var(--chg)}
+.rw{margin:6px 0 0;padding:4px 8px;font-size:var(--fxs);color:var(--ink);background:var(--bg2);border-inline-start:2px solid var(--chg);overflow-wrap:anywhere}
 .b small{color:var(--ink3);font-size:inherit}
 .tot{color:var(--ink3)}
 .bl{list-style:none;margin:6px 0 0;padding:0;font-size:var(--fxs)}
@@ -206,7 +208,6 @@ html.fixed .list,html.fixed .detail{max-height:none}
 <div class="app" id="app" data-view="list">
   <header class="tb" id="tb" hidden></header>
   <div class="bar" id="bar" hidden></div>
-  <div id="note"></div>
   <div class="main" id="main">
     <div class="list" id="list" tabindex="-1"><div class="state" id="boot"><div class="frame"></div><p id="bootmsg">Loading the timeline…</p></div></div>
     <aside class="detail" id="detail" aria-live="polite"></aside>
@@ -259,7 +260,8 @@ const W = {
     dwSt: { added: "new drawing", deleted: "drawing deleted", same: "same in both versions" },
     layersK: "Layers", lyAdded: "added", lyRemoved: "removed", lyRenamed: "renamed", lyChanged: "changed",
     moreLayers: n => `and ${n} more layers`, otherK: "Other files", moreDw: n => n === 1 ? "1 more drawing wasn't compared." : `${n} more drawings weren't compared.`,
-    legNew: "new", legOld: "removed or old place", legSame: "unchanged", legDiff: "what differs", legPanels: "left: before · middle: after",
+    legNew: "new", legChg: "changed in place", legOld: "removed or old place", legSame: "unchanged",
+    rewritten: "Most of this drawing changed — it may have been re-saved or converted.", legDiff: "what differs", legPanels: "left: before · middle: after",
     dwBtn: "What changed in the drawings", dwBusy: "Comparing the drawings…", dwFail: "The drawings couldn't be compared.",
     dwNone: "No drawing differs.", dwPic: f => `What changed in ${f}`, dwWait: "Looking inside the drawings…",
     combinedFrom: o => `Combined from ${o}`, combinedGone: "Combined from a deleted option", combined: "Combined",
@@ -309,7 +311,8 @@ const W = {
     dwSt: { added: "שרטוט חדש", deleted: "השרטוט נמחק", same: "זהה בשתי הגרסאות" },
     layersK: "שכבות", lyAdded: "נוספו", lyRemoved: "הוסרו", lyRenamed: "שם שונה", lyChanged: "שונו",
     moreLayers: n => `ועוד ${n} שכבות`, otherK: "קבצים אחרים", moreDw: n => n === 1 ? "עוד שרטוט אחד לא הושווה." : `עוד ${n} שרטוטים לא הושוו.`,
-    legNew: "חדש", legOld: "הוסר או המקום הקודם", legSame: "ללא שינוי", legDiff: "מה ששונה", legPanels: "משמאל: לפני · באמצע: אחרי",
+    legNew: "חדש", legChg: "שונה במקום", legOld: "הוסר או מקום קודם", legSame: "ללא שינוי",
+    rewritten: "רוב השרטוט השתנה – ייתכן שנשמר מחדש או הומר.", legDiff: "מה ששונה", legPanels: "משמאל: לפני · באמצע: אחרי",
     dwBtn: "מה השתנה בשרטוטים", dwBusy: "משווה את השרטוטים…", dwFail: "לא ניתן היה להשוות את השרטוטים.",
     dwNone: "אין שרטוט ששונה.", dwPic: f => `מה השתנה ב-${f}`, dwWait: "בודק מה יש בתוך השרטוטים…",
     combinedFrom: o => `שולב מ${heMi(o)}`, combinedGone: "שולב מחלופה שנמחקה", combined: "שולב",
@@ -319,6 +322,7 @@ const W = {
     combineVerMsg: (s, m, p) => `מגרסה ${s} ("${m}") קח רק את השינויים שלה לחלופה הנוכחית של ${p}.`,
     units: { mm: "מ\"מ", cm: "ס\"מ", m: "מ'", km: "ק\"מ", in: "אינץ'", ft: "רגל" },
     notes: { DWG: "אי אפשר לקרוא שרטוטי DWG בלי AutoCAD, ולכן מושווה רק הקובץ. התמונות שנשמרו עם הגרסאות מראות את ההבדל.",
+      "This DWG version": "גרסת ה-DWG הזו נשמרה כשהשרטוט לא היה פתוח ב-AutoCAD, ולכן מושווה רק הקובץ. גרסאות שנשמרות כשהוא פתוח ב-AutoCAD מושוות אובייקט-אובייקט.",
       "This drawing is too": "השרטוט גדול מדי להשוואה אובייקט-אובייקט (מעל 200MB).",
       "Reading this": "קריאת שרטוט מהסוג הזה לא זמינה במחשב הזה.",
       "This drawing couldn't": "לא ניתן היה לקרוא את השרטוט, ולכן מושווה רק הקובץ.",
@@ -510,7 +514,6 @@ function render() {
   renderHeader(d);
   const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
   app.classList.toggle("nopics", !anyPics);
-  $("note").innerHTML = d.versions.length && !anyPics ? `<p class="note">${esc(L.noPics)}</p>` : "";
   renderList(d);
   renderDetail();
   layoutMode();
@@ -580,7 +583,8 @@ function renderList(d) {
     return;
   }
   const vis = visibleVersions();
-  let h = `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
+  const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
+  let h = (anyPics ? "" : `<p class="note" id="note">${esc(L.noPics)}</p>`) + `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
   for (const v of vis) {
     const dt = new Date(v.date), dk = isNaN(dt) ? "" : dayKey(dt);
     if (dk && dk !== lastDay) { h += `<li class="day" aria-hidden="true"><span class="num">${esc(dayLabel(dt))}</span></li>`; lastDay = dk; }
@@ -731,7 +735,10 @@ function countWords(c) { return ["added", "changed", "moved", "removed"].filter(
 function legendHTML(objects) {
   const sw = (c, dash, w) => `<svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke="${c}" stroke-width="${w}"${dash ? ' stroke-dasharray="4 3"' : ""}/></svg>`;
   if (!objects) return `<ul class="leg"><li>${esc(L.legPanels)}</li><li>${sw("var(--del)", 0, 2)}${esc(L.legDiff)}</li></ul>`;
-  return `<ul class="leg"><li>${sw("var(--add)", 0, 2)}${esc(L.legNew)}</li><li>${sw("var(--del)", 1, 2)}${esc(L.legOld)}</li><li>${sw("var(--same)", 0, 1.2)}${esc(L.legSame)}</li></ul>`;
+  /* the colours of compare_picture: ADD green, CHANGED orange, DEL red dashed, UNCHANGED grey;
+     the list follows the page direction, so in Hebrew it reads from the right */
+  return `<ul class="leg">` + [["add", 0, 2, L.legNew], ["chg", 0, 2, L.legChg], ["del", 1, 2, L.legOld], ["same", 0, 1.2, L.legSame]]
+    .map(([c, dash, w, t]) => `<li data-k="${c}">${sw(`var(--${c})`, dash, w)}<span>${esc(t)}</span></li>`).join("") + `</ul>`;
 }
 function layersLine(ly) {
   if (!ly) return "";
@@ -748,6 +755,7 @@ function entryHTML(e, o, n) {
   const st = L.dwSt[e.status];
   let h = `<li class="dw" data-file="${esc(f)}"><p class="dwf"><span class="p" dir="auto">${name}</span>${st ? `<span class="dws">${esc(st)}</span>` : ""}</p>`;
   if (e.compared === "objects") {
+    if (e.rewritten) h += `<p class="rw">${esc(L.rewritten)}</p>`;
     const c = e.counts || {}, words = countWords(c);
     const total = L.objects(num(e.status === "deleted" ? e.objects_before || 0 : e.objects_after || 0));
     if (words.length) {
@@ -761,7 +769,7 @@ function entryHTML(e, o, n) {
     if (bl.length) h += `<ul class="bl">` + bl.slice(0, 5).map(r => `<li><span class="ln" dir="auto" title="${esc(r.layer)}">${esc(r.layer)}</span><span class="lc num">${esc(countWords(r).join(", "))}</span></li>`).join("") +
       (bl.length > 5 ? `<li><span class="mo">${esc(L.moreLayers(num(bl.length - 5)))}</span></li>` : "") + `</ul>`;
     h += layersLine(e.layers);
-  } else if (e.note) h += `<p class="dwn">${esc(noteText(e.note))}</p>`;
+  } else if (e.note && !e.via_copy) h += `<p class="dwn">${esc(noteText(e.note))}</p>`;
   if (e.picture) h += `<div class="dpic wait" data-o="${esc(o)}" data-n="${esc(n)}" data-f="${esc(f)}"></div>` + legendHTML(e.compared === "objects");
   return h + `</li>`;
 }

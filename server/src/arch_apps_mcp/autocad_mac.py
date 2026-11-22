@@ -10,10 +10,16 @@ presses a key. While it runs, a blue glow around AutoCAD shows it (glow.py).
 
 Every job resets that wait. Between Claude's steps a health check (a tiny job) runs every
 30 seconds, so live mode stays on while Claude works on a big project. The checks stop when
-Claude calls end_live(), when live mode ends (Esc, Stop), or two hours after Claude's last
-real step, so AutoCAD can never stay locked for good.
+Claude calls end_live(), when live mode ends (Esc, Stop: stopped.txt), or two hours after
+Claude's last real step, so AutoCAD can never stay locked for good. A check never starts live
+mode (only typing claude does), and after the user stopped it none is sent until Claude's next
+real step.
 
-Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
+Live mode counts as over at once when stopped.txt is newer than the last heartbeat; job busy
+files only count while they are newer than the last heartbeat and the last stop (glow.py has
+the rule, shared with the blue frame), so files left by a step cut short can't keep it "on".
+
+Files in ~/ArchApps/autocad: live.txt (heartbeat, "3 <date>"), job-<id>.lsp/.busy/.result.txt,
 live.log (what live mode did), stopped.txt (why it last stopped).
 """
 from __future__ import annotations
@@ -33,7 +39,7 @@ KEEPALIVE_MAX = 2 * 3600.0      # health checks stop this long after Claude's la
 _lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
 _keep = {"thread": None, "last_step": 0.0, "last_check": None}
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
-LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
+LIVE_VERSION = "3"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
 ASK_USER = "Click in AutoCAD, type claude and press Enter."
 LIVE_HINT = (
@@ -73,10 +79,22 @@ def heartbeat_age() -> float | None:
 
 
 def job_running() -> bool:
-    return any(folder().glob("job-*.busy"))
+    from . import glow
+    return glow.mac_job_running(folder())
+
+
+def stopped_at() -> float | None:
+    """When live mode last stopped (stopped.txt), or None."""
+    try:
+        return (folder() / "stopped.txt").stat().st_mtime
+    except OSError:
+        return None
 
 
 def is_live() -> bool:
+    from . import glow
+    if glow.mac_live_over(folder()):
+        return False
     age = heartbeat_age()
     alive = (age is not None and age < HEARTBEAT_SECONDS) or job_running()
     if alive:
@@ -203,7 +221,9 @@ def health_check(timeout: float = 20) -> bool:
 def _keepalive_loop() -> None:
     while True:
         time.sleep(KEEPALIVE_EVERY)
-        if time.time() - _keep["last_step"] > KEEPALIVE_MAX or not is_live():
+        stop = stopped_at()
+        if (time.time() - _keep["last_step"] > KEEPALIVE_MAX or not is_live()
+                or (stop is not None and stop >= _keep["last_step"])):
             break  # Claude finished long ago, or AutoCAD is the user's again
         health_check()  # a failed check (a dialog open, say) is tried again next time
     _keep["thread"] = None
@@ -242,9 +262,15 @@ def _run(code: str, timeout: float = 60) -> dict:
             time.sleep(0.05)
     busy = d / f"job-{job}.busy"
     end = time.time() + timeout
+    sent = time.time()
     while time.time() < end:
         if result.exists():
             break
+        stop = stopped_at()
+        if stop is not None and stop >= sent - 1.0 and not result.exists():
+            _forget(job, src, busy)  # live mode stopped (Esc, Stop) while this step waited or ran
+            raise BridgeError("AutoCAD was handed back to the user before this step ran "
+                              f"({last_stop_reason() or 'live mode ended'}). " + LIVE_HINT)
         if not busy.exists() and not is_live():
             time.sleep(0.5)
             if not result.exists() and not busy.exists() and not is_live():
@@ -252,11 +278,7 @@ def _run(code: str, timeout: float = 60) -> dict:
                                   f"({last_stop_reason() or 'live mode ended'}). " + LIVE_HINT)
         time.sleep(0.1)
     else:
-        for f in (src, busy):  # a leftover busy file would keep the blue frame up
-            try:
-                f.unlink()
-            except OSError:
-                pass
+        _forget(job, src, busy)  # a leftover busy file would keep the blue frame up
         raise BridgeError("AutoCAD didn't answer in time. It may be showing a message or dialog: ask the "
                           "user to look at AutoCAD and close it, then try again.")
     text = result.read_text(encoding="utf-8", errors="replace")
@@ -275,6 +297,22 @@ def _run(code: str, timeout: float = 60) -> dict:
             if b != a:
                 changes[name] = f"{b} -> {a}"
     return {"result": res, "changes": changes}
+
+
+def _forget(job: str, src: Path, busy: Path) -> None:
+    """A step that won't be answered: remove its files, and take it back from pending.txt so
+    live mode doesn't run it later (and leave a busy file nobody removes)."""
+    for f in (src, busy):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    pend = folder() / "pending.txt"
+    try:
+        if pend.read_text(encoding="utf-8").strip() == job:
+            pend.unlink()
+    except OSError:
+        pass
 
 
 def command_to_lisp(line: str) -> str:
@@ -433,7 +471,7 @@ def _setup_state() -> list[dict]:
             "autocad": installer._autocad_version(d),
             "installed": installer.BEGIN in text and (d / "archapps_live.scr").exists(),
             "same_folder": bool(m) and m.group(1) == want.replace("\\", "/"),
-            "current": "aa-after-wait" in text,
+            "current": "aa-end-files" in text,
         })
     return out
 

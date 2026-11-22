@@ -648,12 +648,13 @@ def test_compare_versions(proj):
     assert added["status"] == "added" and added["counts"]["added"] == 1
     dwg = files["old.dwg"]
     assert dwg == {"file": "old.dwg", "kind": "dwg", "status": "changed", "compared": "file",
-                   "note": dc.NOTE_DWG, "picture": False}
+                   "note": dc.NOTE_DWG_NO_COPY, "picture": False}
     assert res["other_files"] == {"added": ["added.txt"], "changed": ["notes.txt"], "deleted": []}
     assert res["more_drawings"] == 0
     assert res["summary"] == [
         "new model.3dm: 1 added (1 object now).",
-        "old.dwg: changed (only the file can be compared for DWG).",
+        "old.dwg: changed (only the file can be compared for this DWG: it wasn't open in AutoCAD "
+        "when the version was saved).",
         "plan.3dm: 1 moved (4 objects now).",
         "תכנית.dxf: 1 added (2 objects now).",
         "Other files: 1 changed, 1 added."]
@@ -698,7 +699,8 @@ def test_compare_dwg_pictures_and_added_dwg(proj):
     r2 = dc.compare(str(proj), "HEAD", "")
     (e2,) = r2["drawings"]
     assert e2["status"] == "added" and e2["kind"] == "dwg" and not e2["picture"]
-    assert r2["summary"] == ["x.DWG: added (only the file can be compared for DWG)."]
+    assert r2["summary"] == ["x.DWG: added (only the file can be compared for this DWG: it wasn't "
+                            "open in AutoCAD when the version was saved)."]
 
 
 def test_has_picture_failure(proj, monkeypatch):
@@ -791,7 +793,7 @@ def test_pair(proj):
     assert i2["old_sha"] is None
     with pytest.raises(CompareError) as e:
         dc.pair(str(proj), "HEAD~1", "HEAD", "old.dwg")
-    assert str(e.value) == dc.NOTE_DWG
+    assert str(e.value) == dc.NOTE_DWG_NO_COPY
     with pytest.raises(CompareError, match="isn't in either"):
         dc.pair(str(proj), "HEAD~1", "HEAD", "missing.dxf")
     with pytest.raises(CompareError, match="isn't in either"):

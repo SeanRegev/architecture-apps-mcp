@@ -44,6 +44,8 @@ LINGER = _linger()              # seconds the frame stays after Claude's last ca
 MAC_AUTOCAD_SHOW_FOR = 3.0      # AutoCAD on a Mac: seconds after the last live-mode heartbeat
 BUSY_MAX = 10 * 60.0            # a busy marker without an owner older than this is left over
 JOB_MAX = 15 * 60.0             # AutoCAD on a Mac: a job busy file older than this is left over
+GIVE_BACK_MAX = 5.0             # "Giving … back…" shows at most this long, then the frame goes
+STOP_FORGET = 30.0              # after this long a press is forgotten (new work may show a frame)
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop
 EXIT_AFTER = 120.0              # the helper ends after this long with nothing to show
 ALIVE_FILE = "glow.alive"
@@ -78,8 +80,71 @@ def apps_for(plat: str) -> list[str]:
     return [k for k, v in APPS.items() if v[plat]]
 
 
-def button_title(app: str) -> str:
-    return f"Claude is working in {APPS[app]['label']}  ·  Stop"
+# ------------------------------------------------------------------ the button's words
+RTL_START, RTL_END = "\u202b", "\u202c"   # right-to-left embedding: Hebrew reads right to left
+
+
+def language_of(tags) -> str:
+    """'he' when the first preferred language is Hebrew ('he', 'he-IL', 'iw'), else 'en'."""
+    for t in tags or ():
+        t = str(t).strip().strip('"').strip().lower()
+        if t:
+            return "he" if t.split("-")[0].split("_")[0] in ("he", "iw") else "en"
+    return "en"
+
+
+def _mac_languages() -> list[str]:
+    """macOS preferred languages, first one first (System Settings > General > Language)."""
+    try:
+        from Foundation import NSLocale  # pyobjc, installed on Mac
+        return [str(x) for x in NSLocale.preferredLanguages()]
+    except Exception:
+        pass
+    try:
+        out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except Exception:
+        return []
+    return [x.strip().strip(",").strip() for x in out.splitlines() if x.strip() not in ("(", ")", "")]
+
+
+def _win_ui_language() -> int:
+    """Windows display language id (GetUserDefaultUILanguage); 0 when unknown."""
+    try:
+        import ctypes
+        return int(ctypes.windll.kernel32.GetUserDefaultUILanguage())
+    except Exception:
+        return 0
+
+
+def system_language(plat: str | None = None) -> str:
+    """'he' or 'en': the language the button speaks, following the system's display language.
+    ARCH_APPS_GLOW_LANG (he/en) overrides it."""
+    forced = os.environ.get("ARCH_APPS_GLOW_LANG", "").strip().lower()
+    if forced in ("he", "en"):
+        return forced
+    plat = platform() if plat is None else plat
+    if plat == "mac":
+        return language_of(_mac_languages())
+    if plat == "win":
+        return "he" if _win_ui_language() & 0x3FF == 0x0D else "en"  # LANG_HEBREW
+    return "en"
+
+
+def _rtl(text: str, lang: str) -> str:
+    return f"{RTL_START}{text}{RTL_END}" if lang == "he" else text
+
+
+def button_title(app: str, lang: str = "en") -> str:
+    label = APPS[app]["label"]
+    if lang == "he":
+        return _rtl(f"Claude עובד ב-{label}  ·  עצירה", lang)
+    return f"Claude is working in {label}  ·  Stop"
+
+
+def giving_back_title(app: str, lang: str = "en") -> str:
+    label = APPS[app]["label"]
+    return _rtl(f"מחזיר את {label}…", lang) if lang == "he" else f"Giving {label} back…"
 
 
 def _folder() -> Path:
@@ -290,13 +355,54 @@ def ensure_running() -> bool:
 
 
 # ------------------------------------------------------------------ helper: what to show
+def _mtime(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def mac_job_running(a: Path, now: float | None = None) -> bool:
+    """AutoCAD on a Mac: a job is running in live mode right now (a job-*.busy file that counts).
+    Only while live.txt exists, and a busy file counts only if it is
+    - younger than JOB_MAX,
+    - not older than the last heartbeat (live mode writes live.txt every tick: a busy file from
+      before it belongs to a job that is over, e.g. one cut short by Esc), and
+    - newer than the last stop (stopped.txt): a stop ends every job."""
+    now = time.time() if now is None else now
+    t_live = _mtime(a / "live.txt")
+    if t_live is None:
+        return False
+    t_stop = _mtime(a / "stopped.txt")
+    for j in a.glob("job-*.busy"):
+        t = _mtime(j)
+        if t is None or now - t >= JOB_MAX or t < t_live or (t_stop is not None and t <= t_stop):
+            continue
+        return True
+    return False
+
+
+def mac_live_over(a: Path, now: float | None = None) -> bool:
+    """AutoCAD on a Mac: live mode is certainly over, whatever files were left behind:
+    no live.txt, a stop (stopped.txt) at or after the last heartbeat, or a stop request
+    (stop.txt) nobody picked up within GIVE_BACK_MAX (live mode reads it every half second)."""
+    now = time.time() if now is None else now
+    t_live = _mtime(a / "live.txt")
+    if t_live is None:
+        return True
+    t_stop = _mtime(a / "stopped.txt")
+    if t_stop is not None and t_stop >= t_live:
+        return True
+    return (a / "stop.txt").exists() and _age(a / "stop.txt", now) > GIVE_BACK_MAX
+
+
 def should_show(home: Path, app: str, plat: str, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     if app == "autocad" and plat == "mac":
         a = home / "autocad"
-        if _age(a / "live.txt", now) < MAC_AUTOCAD_SHOW_FOR:
-            return True
-        return (a / "live.txt").exists() and any(_age(j, now) < JOB_MAX for j in a.glob("job-*.busy"))
+        if mac_live_over(a, now):
+            return False
+        return _age(a / "live.txt", now) < MAC_AUTOCAD_SHOW_FOR or mac_job_running(a, now)
     g = home / "glow"
     if _age(g / f"stop-{app}.txt", now) < STOP_HOLD:
         return False
@@ -317,6 +423,31 @@ def press_stop(home: Path, app: str, plat: str) -> None:
     d = home / ("autocad" if app == "autocad" and plat == "mac" else "glow")
     d.mkdir(parents=True, exist_ok=True)
     (d / ("stop.txt" if d.name == "autocad" else f"stop-{app}.txt")).write_text("button\n", encoding="utf-8")
+
+
+class StopButton:
+    """The Stop button of one frame (no GUI; testable): its words, and how long the frame may
+    stay after a press. After Stop it says "Giving … back…" for at most GIVE_BACK_MAX seconds,
+    then the frame goes even if live mode didn't answer. Once the frame is gone, the button is
+    back to "Claude is working in … · Stop" for the next time."""
+
+    def __init__(self, app: str, lang: str = "en"):
+        self.app, self.lang, self.pressed_at = app, lang, None
+
+    def press(self, now: float) -> None:
+        self.pressed_at = now
+
+    def allow(self, wanted: bool, now: float) -> bool:
+        """Whether the frame may show, given what the files say (wanted)."""
+        if not wanted or (self.pressed_at is not None and now - self.pressed_at > STOP_FORGET):
+            self.pressed_at = None  # the frame goes (or went long ago): next time it starts fresh
+            return wanted
+        return self.pressed_at is None or now - self.pressed_at <= GIVE_BACK_MAX
+
+    def title(self) -> str:
+        if self.pressed_at is not None:
+            return giving_back_title(self.app, self.lang)
+        return button_title(self.app, self.lang)
 
 
 BREATH_PERIOD = 5.0             # one calm breath every 5 s (a resting breath rate)
@@ -436,6 +567,7 @@ def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
     d = home / "glow"
     pad = 10.0
     apps = apps_for("mac")
+    lang = system_language("mac")
     state = {"level": 1.0, "last_seen": time.time(), "refresh": 0.0, "t0": time.time()}
     frames: dict[str, dict] = {}
     alive = _Alive(d)
@@ -466,9 +598,13 @@ def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
             app = apps[int(sender.tag())]
             try:
                 press_stop(home, app, "mac")
-                sender.setTitle_(f"Giving {APPS[app]['label']} back…")
             except OSError:
                 pass
+            f = frames.get(app)
+            if f is not None:  # "Giving … back…" for at most GIVE_BACK_MAX s, then the frame goes
+                f["stop"].press(time.time())
+                f["title"] = f["stop"].title()
+                sender.setTitle_(f["title"])
 
     nsapp = NSApplication.sharedApplication()
     nsapp.setActivationPolicy_(1)  # accessory: no Dock icon, never takes focus
@@ -495,13 +631,17 @@ def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
         panel.setCollectionBehavior_(behaviour)
         button = NSButton.alloc().initWithFrame_(NSMakeRect(0, 0, BUTTON_W, BUTTON_H))
         button.setBezelStyle_(1)
-        button.setTitle_(button_title(app))
+        stop = StopButton(app, lang)
+        button.setTitle_(stop.title())
+        if lang == "he":
+            button.setUserInterfaceLayoutDirection_(1)  # right to left
         button.setTag_(apps.index(app))
         button.setTarget_(ctrl)
         button.setAction_("stopClicked:")
         panel.setContentView_(button)
-        return {"glow": glow, "view": view, "panel": panel, "button": button,
-                "alpha": 0.0, "show": False, "win": None, "placed": -1.0, "env": Envelope(), "seen": 0.0}
+        return {"glow": glow, "view": view, "panel": panel, "button": button, "stop": stop,
+                "title": stop.title(), "alpha": 0.0, "show": False, "win": None, "placed": -1.0,
+                "env": Envelope(), "seen": 0.0}
 
     def tick():
         now = time.time()
@@ -522,12 +662,13 @@ def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
                 if win is None and f is None:
                     continue
                 f = f or frames.setdefault(a, make_frame(a))
-                if f["show"] and win is None:
-                    f["button"].setTitle_(button_title(a))
                 if win is not None:
                     f["win"], f["seen"] = win, now  # keep the last place while fading out
-                f["show"] = win is not None or (a in wanted and now - f["seen"] < LOST_GRACE)
+                f["show"] = f["stop"].allow(win is not None or (a in wanted and now - f["seen"] < LOST_GRACE), now)
                 f["env"].set(f["show"], now)
+                if f["stop"].title() != f["title"]:  # back to "Claude is working in … · Stop"
+                    f["title"] = f["stop"].title()
+                    f["button"].setTitle_(f["title"])
         breath = pulse(now - state["t0"])
         screen_h = NSScreen.screens()[0].frame().size.height
         for f in frames.values():
@@ -577,6 +718,7 @@ def run_win(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
 
     d = home / "glow"
     apps = apps_for("win")
+    lang = system_language("win")
     thickness = 6
     root = tk.Tk()
     root.withdraw()
@@ -605,23 +747,25 @@ def run_win(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
         b = tk.Toplevel(root)
         b.overrideredirect(True)
         b.withdraw()
-        btn = tk.Button(b, text=button_title(app), bg="white", fg="#0B5C8A", activebackground=COLOR_HEX,
+        stop = StopButton(app, lang)
+        btn = tk.Button(b, text=stop.title(), bg="white", fg="#0B5C8A", activebackground=COLOR_HEX,
                         relief="flat", bd=0, highlightthickness=1, highlightbackground=COLOR_HEX,
-                        font=("Segoe UI", 9), cursor="hand2")
+                        font=("Segoe UI", 9), cursor="hand2", justify="right" if lang == "he" else "center")
         btn.pack(fill="both", expand=True)
 
         def clicked():
             try:
                 press_stop(home, app, "win")
-                btn.configure(text=f"Giving {APPS[app]['label']} back…")
             except OSError:
                 pass
+            stop.press(time.time())  # "Giving … back…" for at most GIVE_BACK_MAX s, then the frame goes
+            btn.configure(text=stop.title())
         btn.configure(command=clicked)
         bh = hwnd_of(b)
         set_style(bh, 0x80 | 0x08000000)  # no taskbar button, never takes focus (clicks still work)
         ours.update([h for _, h in edges] + [bh])
-        return {"edges": edges, "bwin": b, "bhwnd": bh, "btn": btn, "win": None, "shown": False,
-                "env": Envelope(), "seen": 0.0, "placed": None, "alpha": -1.0}
+        return {"edges": edges, "bwin": b, "bhwnd": bh, "btn": btn, "stop": stop, "title": stop.title(),
+                "win": None, "shown": False, "env": Envelope(), "seen": 0.0, "placed": None, "alpha": -1.0}
 
     def above_app(app_h: int) -> int:
         """The first window above the app that isn't one of ours (0: top of the order)."""
@@ -708,10 +852,11 @@ def run_win(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
                     if f is None:
                         continue
                     if a in found:
-                        if f["env"].target == 0.0:
-                            f["btn"].configure(text=button_title(a))
                         f["win"], f["seen"] = found[a], now  # keep the last place while fading out
-                    f["env"].set(a in found or (a in wanted and now - f["seen"] < LOST_GRACE), now)
+                    f["env"].set(f["stop"].allow(a in found or (a in wanted and now - f["seen"] < LOST_GRACE), now), now)
+                    if f["stop"].title() != f["title"]:  # back to "Claude is working in … · Stop"
+                        f["title"] = f["stop"].title()
+                        f["btn"].configure(text=f["title"])
             breath = pulse(now - state["t0"])
             for f in frames.values():
                 env = f["env"].level(now)

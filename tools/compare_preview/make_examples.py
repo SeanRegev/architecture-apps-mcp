@@ -2,7 +2,7 @@
 
 Run from the repo root:
   uv run --no-project --with ./server python tools/compare_preview/make_examples.py
-Writes small_change.png, whole_drawing.png and pixel_diff.png next to this script.
+Writes small_change.png, whole_drawing.png, pilot_case.png and pixel_diff.png next to this script.
 """
 from __future__ import annotations
 
@@ -64,7 +64,8 @@ def status(old: Drawing, new: Drawing) -> dict:
     for k in set(old.objects) | set(new.objects):
         a, b = old.objects.get(k), new.objects.get(k)
         st[k] = ("added" if a is None else "removed" if b is None
-                 else "unchanged" if a.shape == b.shape else "moved")
+                 else "unchanged" if a.shape == b.shape
+                 else "moved" if b.shape.endswith("-moved") else "changed")
     return st
 
 
@@ -76,6 +77,25 @@ def small_change() -> tuple[Drawing, Drawing]:
     return old, new
 
 
+def pilot_case() -> tuple[Drawing, Drawing]:
+    """The pilot Mac finding ("everything is green, quite unclear"): the outer wall polyline,
+    the stair outline and a text changed in place, and 3 lines were added."""
+    old = plan(1)
+    new = plan(1)
+    # outer wall: a bay pushed out on the right side (same object, changed in place)
+    new.objects["w1"] = obj("w1", [
+        [(0, 0), (1200, 0), (1200, 250), (1320, 250), (1320, 550), (1200, 550), (1200, 800),
+         (0, 800), (0, 0)],
+        [(20, 20), (1180, 20), (1180, 780), (20, 780), (20, 20)]], shape="w1-changed")
+    new.objects["s1"] = obj("s1", stair(800, 60, steps=11), layer="A-STAIR",
+                            shape="stair-changed")
+    new.objects["t1"] = obj("t1", [[(895, 395), (925, 405)], [(895, 405), (925, 395)]],
+                            layer="A-TEXT", typ="text", shape="t1-changed")
+    for i, y in enumerate((120, 220, 320)):
+        new.objects[f"n{i}"] = obj(f"n{i}", [[(80, y), (520, y)]], layer="A-FURN")
+    return old, new
+
+
 def main() -> None:
     old, new = plan(1), plan(2)
     whole = cp.render(old, new, status(old, new), size=1200, zoom="auto")
@@ -83,6 +103,9 @@ def main() -> None:
 
     a, b = small_change()
     (HERE / "small_change.png").write_bytes(cp.render(a, b, status(a, b), 1200, "auto"))
+
+    a, b = pilot_case()
+    (HERE / "pilot_case.png").write_bytes(cp.render(a, b, status(a, b), 1200, "auto"))
 
     before = cp.render(old, old, {}, size=600, zoom="all")
     after = cp.render(new, new, {}, size=600, zoom="all")

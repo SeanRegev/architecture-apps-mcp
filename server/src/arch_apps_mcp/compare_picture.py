@@ -88,6 +88,9 @@ FIX ROUND (Nov 2026), from the pilot Mac ("everything is green"):
   - Objects with status "changed" (changed in place, not moved): OLD lines 2 px DEL dashed, NEW
     lines 2 px CHANGED (orange), drawn after the old ones; their halo (if small) is HALO_CHG.
     "moved" keeps ADD green for the new place. "added" stays ADD green.
+  - Reading: "the drawing area" is the free area inside MARGIN; the bbox tested is the one the
+    halo would be drawn around (new bbox, the old one for removed objects), in pixels. Orange
+    (changed) lines are drawn before green ones, so a green line wins where they overlap.
   - Nothing else changes (no words in the picture; the screen shows the legend and, when the
     compare entry says "rewritten", a note).
 """
@@ -123,6 +126,7 @@ _BAD_PICTURE = "One of the saved pictures can't be opened."
 _MIN, _MAX = 200, 3000
 _HALO = 6            # px the halo reaches past the bbox
 _HALO_MIN = 2 * _HALO  # px, smallest halo side (comes from the inflation)
+_HALO_SMALL = 0.15   # halo only when the bbox is under 15% of the area's width AND height
 _PAD = 8             # px inside the free area kept for halos/strokes on the frame's edge
 _DIFF_LEVEL = 40
 _FALLBACK = (drawing_compare.NOTE_DWG, drawing_compare.NOTE_TOO_BIG,
@@ -293,7 +297,7 @@ def render(old: Drawing | None, new: Drawing | None, status: dict[str, str],
     olds = old.objects if old is not None else {}
     news = new.objects if new is not None else {}
 
-    halos_del, halos_add, grey, red, green = [], [], [], [], []
+    halos_del, halos_add, halos_chg, grey, red, green, orange = [], [], [], [], [], [], []
     all_boxes, ch_boxes = [], []
     for oid in list(news) + [k for k in olds if k not in news]:
         o, n = olds.get(oid), news.get(oid)
@@ -312,8 +316,12 @@ def render(old: Drawing | None, new: Drawing | None, status: dict[str, str],
             continue
         if st in ("changed", "moved") and o is not None:
             red.append(o)
-        green.append(n)
-        halos_add.append(en if en is not None else eo)
+        if st == "changed":
+            orange.append(n)
+            halos_chg.append(en if en is not None else eo)
+        else:
+            green.append(n)
+            halos_add.append(en if en is not None else eo)
 
     all_f = _union(all_boxes)
     if all_f is None:
@@ -333,14 +341,21 @@ def render(old: Drawing | None, new: Drawing | None, status: dict[str, str],
     def px(line):
         return [(ox + x * s, oy - y * s) for x, y in line]
 
+    def small(b):
+        # only objects small in the image get a halo (a wall the size of the plan would tint
+        # the whole picture): bbox under _HALO_SMALL of the drawing area's width AND height
+        return b is not None and (b[2] - b[0]) * s < _HALO_SMALL * iw \
+            and (b[3] - b[1]) * s < _HALO_SMALL * ih
+
     canvas = Image.new("RGB", (iw, ih), BG)
-    if halos_del or halos_add:
+    halos = [(HALO_DEL, [b for b in halos_del if small(b)]),
+             (HALO_ADD, [b for b in halos_add if small(b)]),
+             (HALO_CHG, [b for b in halos_chg if small(b)])]
+    if any(boxes for _, boxes in halos):
         overlay = Image.new("RGBA", (iw, ih), (0, 0, 0, 0))
         hd = ImageDraw.Draw(overlay)
-        for boxes, colour in ((halos_del, HALO_DEL), (halos_add, HALO_ADD)):
+        for colour, boxes in halos:
             for b in boxes:
-                if b is None:
-                    continue
                 # inflating by _HALO on each side makes it at least _HALO_MIN px; every
                 # changed bbox is inside the frame, so halos are always (partly) in view
                 x0, x1 = ox + b[0] * s - _HALO, ox + b[2] * s + _HALO
@@ -367,13 +382,14 @@ def render(old: Drawing | None, new: Drawing | None, status: dict[str, str],
             for piece in _dashes(p, box):
                 d.line(piece, fill=DEL, width=2, joint="curve")
     d = ImageDraw.Draw(canvas)
-    for o in green:
-        for line in _outline(o):
-            p = px(line)
-            if len(p) == 1:
-                d.point(p, fill=ADD)
-            elif p:
-                d.line(p, fill=ADD, width=2, joint="curve")
+    for objs, colour in ((orange, CHANGED), (green, ADD)):
+        for o in objs:
+            for line in _outline(o):
+                p = px(line)
+                if len(p) == 1:
+                    d.point(p, fill=colour)
+                elif p:
+                    d.line(p, fill=colour, width=2, joint="curve")
 
     img = Image.new("RGB", (W, H), BG)
     img.paste(canvas, (MARGIN, MARGIN))

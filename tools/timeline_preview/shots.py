@@ -2,7 +2,8 @@
 drawing compare: "compare" = Compare with now on the newest version, scrolled to the drawings;
 "drawings" = What changed in the drawings on the newest version; "combined" = the newest version, a
 combined one (two parents), selected; "combine-hint" = Combine into the current option clicked in the
-options list; "combine-version" = the same for one version of another option).
+options list; "combine-version" = the same for one version of another option; "nopics-*" = no version has a
+picture, so the "No pictures yet" note shows above the first day).
 
     python tools/timeline_preview/shots.py
 """
@@ -44,6 +45,15 @@ SHOTS = [
     ("combined-narrow-dark", 380, dict(theme="dark", w=380), "combined"),
     ("combine-option-light", 1000, dict(theme="light", w=980), "combine-hint"),
     ("combine-version-hebrew-dark", 1000, dict(theme="dark", w=980, data="he"), "combine-version"),
+    # fix round: the "No pictures yet" note has its own space at chat size (600 px), on a phone and full screen
+    ("nopics-inline-light", 620, dict(theme="light", w=600, pics=0), None),
+    ("nopics-inline-hebrew-light", 620, dict(theme="light", w=600, pics=0, data="he"), None),
+    ("nopics-narrow-hebrew-dark", 380, dict(theme="dark", w=380, pics=0, data="he"), None),
+    ("nopics-fullscreen-hebrew-light", 1280, dict(theme="light", mode="fullscreen", pics=0, data="he"), None),
+    # the compare legend with orange (changed in place), a "rewritten" drawing and a DWG read via its copy
+    ("compare-inline-light", 620, dict(theme="light", w=600), "compare"),
+    ("compare-inline-hebrew-light", 620, dict(theme="light", w=600, data="he"), "compare"),
+    ("drawings-inline-hebrew-light", 620, dict(theme="light", w=600, data="he"), "drawings"),
 ]
 
 

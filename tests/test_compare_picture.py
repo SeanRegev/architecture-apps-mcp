@@ -76,7 +76,7 @@ def test_added_line_is_green_solid():
     border_free(im)
 
 
-def test_removed_line_is_red_dashed_with_halo():
+def test_removed_line_is_red_dashed_and_long_gets_no_halo():
     old = dr(ob("a", [[(0, 0), (100, 0)]]), ob("r", [[(0, 100), (100, 100)]]))
     new = dr(ob("a", [[(0, 0), (100, 0)]]))
     im = img(cp.render(old, new, {"r": "removed"}, size=400, zoom="all"))
@@ -89,10 +89,173 @@ def test_removed_line_is_red_dashed_with_halo():
     assert len(starts) > 10
     period = (starts[-1] - starts[0]) / (len(starts) - 1)
     assert abs(period - 2 * cp.DASH) < 1.5
-    # the gaps are tinted by the red halo (not plain BG)
-    halo = {im.getpixel((x, y)) for x in range(150, 250) if not run[x - cp.MARGIN]}
-    assert halo and cp.BG not in halo
-    assert all(c[0] > c[1] for c in halo)          # reddish
+    # the line is as wide as the drawing: no halo, the gaps stay plain BG
+    gaps = {im.getpixel((x, y)) for x in range(150, 250) if not run[x - cp.MARGIN]}
+    assert gaps == {cp.BG}
+    assert set(colours(im)) <= {cp.BG, cp.DEL, cp.UNCHANGED} | _aa(cp.DEL) | _aa(cp.UNCHANGED)
+
+
+def _aa(colour):
+    """Shades between BG and a colour (anti-aliased curve joints): allowed, not halo."""
+    return {tuple(round(c + (255 - c) * k / 20) for c in colour) for k in range(21)}
+
+
+def _blend(halo):
+    a = halo[3] / 255
+    return tuple(round(c * a + 255 * (1 - a)) for c in halo[:3])
+
+
+def _near(c, want, tol=4):
+    return all(abs(x - y) <= tol for x, y in zip(c, want))
+
+
+def test_small_removed_object_gets_red_halo():
+    frame = ob("f", [[(0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0)]])
+    r = ob("r", [[(400, 500), (500, 500)]])           # 10% wide: small
+    im = img(cp.render(dr(frame, r), dr(frame), {"r": "removed"}, size=600, zoom="all"))
+    ys = [y for _, y in _where(im, cp.DEL)]
+    xs = sorted(x for x, _ in _where(im, cp.DEL))
+    assert _near(im.getpixel((xs[len(xs) // 2], min(ys) - 3)), _blend(cp.HALO_DEL))
+
+
+def _where(im, colour):
+    w = im.size[0]
+    data = list(im.get_flattened_data())
+    return [(i % w, i // w) for i, c in enumerate(data) if c == colour]
+
+
+def _halo_rule_case(w, h, st="added"):
+    """A w x h rectangle (drawing units) inside a 1000 x 1000 frame; True if it got a halo."""
+    frame = ob("f", [[(0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0)]])
+    box = ob("b", [[(100, 100), (100 + w, 100), (100 + w, 100 + h), (100, 100 + h),
+                    (100, 100)]])
+    old = dr(frame, ob("b", [[(100, 100), (101, 100)]], shape="old")) if st != "added" \
+        else dr(frame)
+    im = img(cp.render(old, dr(frame, box), {"b": st}, size=600, zoom="all"))
+    halo = _blend({"added": cp.HALO_ADD, "moved": cp.HALO_ADD, "changed": cp.HALO_CHG}[st])
+    return any(_near(c, halo, 3) for c in colours(im))
+
+
+def test_halo_only_for_objects_small_in_width_and_height():
+    assert _halo_rule_case(100, 100)          # 10% x 10%: halo
+    assert not _halo_rule_case(500, 50)       # wide: none
+    assert not _halo_rule_case(50, 500)       # tall: none
+    assert not _halo_rule_case(500, 500)
+    # the limit is 15% of the drawing area (inside MARGIN, the frame maps to it less _PAD)
+    assert _halo_rule_case(140, 140)
+    assert not _halo_rule_case(160, 140)
+
+
+def test_changed_in_place_is_orange_over_red_dashed_with_orange_halo():
+    frame = ob("f", [[(0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0)]])
+    o = ob("t", [[(400, 500), (500, 500)]], shape="1")
+    n = ob("t", [[(400, 500), (500, 520)]], shape="2")      # one end changed
+    im = img(cp.render(dr(frame, o), dr(frame, n), {"t": "changed"}, size=600, zoom="all"))
+    assert count(im, cp.CHANGED) > 50
+    assert count(im, cp.ADD) == 0
+    assert count(im, cp.DEL) > 10                           # old line still shows where it differs
+    # its halo is orange-tinted, not green
+    assert any(_near(c, _blend(cp.HALO_CHG), 3) for c in colours(im))
+    assert not any(_near(c, _blend(cp.HALO_ADD), 3) for c in colours(im))
+    # same lines changed in place (e.g. only a property): orange covers the red completely
+    same = ob("t", [[(400, 500), (500, 500)]], shape="2")
+    im = img(cp.render(dr(frame, o), dr(frame, same), {"t": "changed"}, size=600, zoom="all"))
+    assert count(im, cp.DEL) == 0 and count(im, cp.CHANGED) > 80
+
+
+def test_moved_stays_green_and_orange_under_green():
+    assert _halo_rule_case(100, 100, "moved")
+    assert _halo_rule_case(100, 100, "changed")
+    frame = ob("f", [[(0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0)]])
+    c = ob("c", [[(100, 500), (900, 500)]])
+    a = ob("a", [[(100, 500), (900, 500)]])
+    im = img(cp.render(dr(frame, ob("c", [[(100, 500), (900, 501)]], shape="o")),
+                       dr(frame, c, a), {"c": "changed", "a": "added"}, size=600, zoom="all"))
+    # an added line on top of a changed one: green wins
+    assert count(im, cp.ADD) > 500 and count(im, cp.CHANGED) == 0
+
+
+# ------------------------------------------------------------------ the pilot case
+
+def pilot_plan():
+    """A plan whose outer wall polyline, stair outline and a text changed in place, plus 3 added
+    lines (the pilot Mac finding: "everything is green, quite unclear")."""
+    def rect(x0, y0, x1, y1):
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+
+    inner = ob("in", [[(600, 20), (600, 500)], [(20, 450), (450, 450)]], shape="in")
+    old = dr(ob("wall", [rect(0, 0, 1200, 800)], shape="w1"),
+             ob("stair", [rect(800, 60, 920, 340)], shape="s1"),
+             ob("text", [[(895, 600), (935, 600)], [(895, 610), (935, 610)]], shape="t1"),
+             inner)
+    new = dr(ob("wall", [[(0, 0), (1200, 0), (1200, 500), (1300, 500), (1300, 800), (0, 800),
+                          (0, 0)]], shape="w2"),
+             ob("stair", [rect(800, 60, 920, 400)], shape="s2"),
+             ob("text", [[(895, 600), (960, 600)], [(895, 610), (960, 610)]], shape="t2"),
+             inner,
+             ob("n1", [[(100, 700), (500, 700)]]),
+             ob("n2", [[(100, 650), (500, 650)]]),
+             ob("n3", [[(100, 600), (500, 600)]]))
+    st = {"wall": "changed", "stair": "changed", "text": "changed", "in": "unchanged",
+          "n1": "added", "n2": "added", "n3": "added"}
+    return old, new, st
+
+
+def _to_px(im, frame, x, y):
+    """Drawing point -> image pixel, by the contract's mapping (frame into the area inside
+    MARGIN, less _PAD)."""
+    w, h = im.size
+    iw, ih = w - 2 * cp.MARGIN, h - 2 * cp.MARGIN
+    fw, fh = frame[2] - frame[0], frame[3] - frame[1]
+    s = min((iw - 2 * cp._PAD) / fw, (ih - 2 * cp._PAD) / fh)
+    ox = (iw - fw * s) / 2 - frame[0] * s
+    oy = (ih - fh * s) / 2 + frame[3] * s
+    return round(cp.MARGIN + ox + x * s), round(cp.MARGIN + oy - y * s)
+
+
+def test_pilot_case_is_clear():
+    old, new, st = pilot_plan()
+    im = img(cp.render(old, new, st, size=1300, zoom="auto"))
+    frame = (0, 0, 1300, 800)
+
+    def P(x, y):
+        return _to_px(im, frame, x, y)
+
+    # the background stays white: inside the rooms, away from every line
+    for x, y in ((300, 200), (1000, 200), (300, 530), (700, 700), (1100, 650), (1250, 650),
+                 (450, 250)):
+        assert im.getpixel(P(x, y)) == cp.BG, (x, y)
+    # no green tint anywhere: the only greens are the added lines
+    greenish = [c for c in colours(im) if c[1] > c[0] + 20 and c[1] > c[2] + 20]
+    assert set(greenish) <= {cp.ADD} | _aa(cp.ADD)
+
+    def near_colour(x, y, colour, r=2):
+        cx, cy = P(x, y)
+        return any(im.getpixel((cx + dx, cy + dy)) == colour
+                   for dx in range(-r, r + 1) for dy in range(-r, r + 1))
+
+    # added lines are green
+    for y in (700, 650, 600):
+        assert all(near_colour(x, y, cp.ADD) for x in (150, 300, 450))
+    # changed objects are orange: the new wall bump, the stair top, the longer text
+    assert near_colour(1300, 650, cp.CHANGED) and near_colour(1250, 500, cp.CHANGED)
+    assert near_colour(0, 400, cp.CHANGED)                  # unchanged part of the wall too
+    assert near_colour(860, 400, cp.CHANGED)
+    assert near_colour(950, 600, cp.CHANGED)
+    # the old lines are red dashed where they differ: the old right wall, the old stair top
+    cx, _ = P(1200, 0)
+    _, y0 = P(0, 780)
+    _, y1 = P(0, 520)
+    col = [im.getpixel((cx + dx, y)) == cp.DEL for y in range(y0, y1) for dx in (-1, 0, 1)]
+    reds = [any(im.getpixel((cx + dx, y)) == cp.DEL for dx in (-1, 0, 1)) for y in range(y0, y1)]
+    assert sum(col) > 20
+    assert 0.3 < sum(reds) / len(reds) < 0.75                # dashed, not solid
+    assert any(near_colour(x, 340, cp.DEL) for x in (820, 840, 860, 880, 900))
+    # the small text gets an orange halo, the big wall and the stair none
+    assert _near(im.getpixel(P(915, 605)), _blend(cp.HALO_CHG))
+    assert im.getpixel(P(860, 200)) == cp.BG                 # inside the stair: no halo
+    assert not any(_near(c, _blend(cp.HALO_ADD), 3) for c in colours(im))
+    border_free(im)
 
 
 def test_changed_shows_old_dashed_and_new_solid():

@@ -10,6 +10,8 @@
     data=sample|he|empty   theme=light|dark   locale=en-US|he-IL   mode=inline|fullscreen
     w=<px> width of the chat column   tools=0 (host refuses tools/call)   msg=0 (host refuses ui/message)
     cmp=0 (project_compare answers isError, like an older server without drawing compare)
+    h=<px> inline with a fixed height (containerDimensions.height, like some hosts give a chat-size frame)
+    pics=0 (no version has a picture: the screen shows its "No pictures yet" note)
   Everything the screen sends is logged below and in window.__log (used by check.py).
 -->
 <style>
@@ -40,10 +42,11 @@ const q = new URLSearchParams(location.search);
 const files = { sample: "sample.json", he: "sample_he.json", empty: "empty.json" };
 let theme = q.get("theme") || "light", locale = q.get("locale") || (q.get("data") === "he" ? "he-IL" : "en-US");
 let mode = q.get("mode") || "inline";
-const colW = +(q.get("w") || 760);
+const colW = +(q.get("w") || 760), fixedH = +(q.get("h") || 0);
 const toolsOK = q.get("tools") !== "0", msgOK = q.get("msg") !== "0", cmpOK = q.get("cmp") !== "0";
 const frame = document.getElementById("view"), logEl = document.getElementById("log");
 document.getElementById("col").style.maxWidth = colW + "px";
+if (fixedH) frame.style.height = fixedH + "px";
 window.__log = []; window.__state = { initialized: false };
 
 const VARS = {
@@ -69,7 +72,8 @@ const reply = (id, result) => send({ jsonrpc: "2.0", id, result });
 const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
 
 function dims() {
-  return mode === "fullscreen" ? { height: window.innerHeight, width: window.innerWidth } : { maxHeight: 820, width: frame.clientWidth };
+  if (mode === "fullscreen") return { height: window.innerHeight, width: window.innerWidth };
+  return fixedH ? { height: fixedH, width: frame.clientWidth } : { maxHeight: 820, width: frame.clientWidth };
 }
 function hostContext() {
   return { theme, styles: { variables: VARS[theme] }, displayMode: mode, availableDisplayModes: ["inline", "fullscreen"],
@@ -93,6 +97,7 @@ async function load() {
   const name = files[q.get("data") || "sample"] || files.sample;
   data = shiftDates(await (await fetch(name)).json());
   if (name === "sample.json") full = shiftDates(await (await fetch("sample_full.json")).json());
+  if (q.get("pics") === "0") for (const d of [data, full]) if (d) d.versions.forEach(v => { v.pictures = []; });
   pictures = await (await fetch("pictures.json")).json();
   cmpPictures = await (await fetch("compare_pictures.json")).json();
 }
@@ -111,7 +116,7 @@ function changesSince(short) {
 
 /* ---- drawing compare: sample answers shaped like drawing_compare.compare() */
 const DRAWING = /\.(3dm|dxf|dwg)$/i;
-const NOTE_DWG = "DWG drawings can't be read without AutoCAD, so only the file is compared. The pictures saved with the versions show the difference.";
+const NOTE_DWG_NO_COPY = "This DWG version was saved while it wasn't open in AutoCAD, so only the file is compared. Versions saved while it is open in AutoCAD compare object by object.";
 const LAYERS = {
   en: { pergola: "Pergola", roof: "Massing::Roof", terrace: "Terrace", old: "Roof terrace", trees: "Site::Trees", walls: "A-WALL", doors: "A-DOOR", furn: "I-FURN" },
   he: { pergola: "פרגולה", roof: "נפחים::גג", terrace: "מרפסת", old: "מרפסת גג", trees: "שטח::עצים", walls: "A-WALL", doors: "A-DOOR", furn: "ריהוט" },
@@ -137,6 +142,17 @@ function objectsEntry(file, status) {
                moved: [{ id: "c0ffee", type: rhino ? "polysurface" : "block", layer: rhino ? N.terrace : N.doors, name: "", what: [], by: [-30, 0, 0], distance: rhino ? 120 : 30 }] },
   };
 }
+function rewrittenEntry(file, status) {
+  const e = { ...objectsEntry(file, status), kind: "dwg", via_copy: true, rewritten: true };
+  const he = (data.project || "").match(/[֐-׿]/), N = LAYERS[he ? "he" : "en"];
+  const row = (layer, added, removed, changed, moved) => ({ layer, added, removed, changed, moved });
+  e.by_layer = [row(N.walls, 1, 0, 148, 0), row(N.furn, 0, 1, 61, 0), row(N.doors, 0, 0, 22, 0)];
+  e.counts = { added: 1, removed: 1, changed: 231, moved: 0, unchanged: 19 };
+  e.objects_before = 251; e.objects_after = 251;
+  e.layers = { added: [], removed: [], renamed: [], changed: [] };
+  e.objects = { added: [], removed: [], changed: [], moved: [] };
+  return e;
+}
 function filesBetween(old, nw) {
   const src = full || data;
   if (!nw) return changesSince(old);
@@ -149,9 +165,12 @@ function compareAnswer(a) {
   if (!ch) return null;
   const all = [...ch.changed.map(f => [f, "changed"]), ...ch.added.map(f => [f, "added"]), ...ch.deleted.map(f => [f, "deleted"])]
     .filter(([f]) => DRAWING.test(f) && (!a.file || f === a.file)).sort((x, y) => x[0] < y[0] ? -1 : 1);
-  const drawings = all.map(([f, st]) => /\.dwg$/i.test(f)
-    ? { file: f, kind: "dwg", status: st, compared: "file", note: NOTE_DWG, picture: !!a.new && st === "changed" && hasPic(a.old, f) && hasPic(a.new, f) }
-    : objectsEntry(f, st));
+  /* DWG (fix round): "compare with now" reads each DWG through its hidden DXF copy (via_copy, object
+     by object; a section drawing comes back "rewritten", as after a convert); between two versions the
+     DWGs have no copy, so only the file is compared (NOTE_DWG_NO_COPY) */
+  const drawings = all.map(([f, st]) => !/\.dwg$/i.test(f) ? objectsEntry(f, st)
+    : !a.new ? (/section|חתך/i.test(f) ? rewrittenEntry(f, st) : { ...objectsEntry(f, st), kind: "dwg", via_copy: true })
+    : { file: f, kind: "dwg", status: st, compared: "file", note: NOTE_DWG_NO_COPY, picture: st === "changed" && hasPic(a.old, f) && hasPic(a.new, f) });
   const other = k => a.file ? [] : ch[k].filter(f => !DRAWING.test(f));
   return { old: a.old, new: a.new || "disk", drawings, other_files: { added: other("added"), changed: other("changed"), deleted: other("deleted") },
            more_drawings: 0, summary: [] };
@@ -186,7 +205,7 @@ async function onRequest(m) {
       if (p.name === "project_compare_picture") {
         const c = compareAnswer(a), e = c && c.drawings.find(d => d.file === a.file);
         if (!e || !e.picture) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture of what changed in ${a.file}` }] });
-        const kind = /\.3dm$/i.test(a.file) ? "massing" : /\.dxf$/i.test(a.file) ? "plan" : "pix";
+        const kind = /\.3dm$/i.test(a.file) ? "massing" : /\.dxf$/i.test(a.file) || (/\.dwg$/i.test(a.file) && !a.new) ? "plan" : "pix";
         return reply(m.id, { content: [{ type: "image", data: cmpPictures[kind], mimeType: "image/png" }] });
       }
       if (p.name === "project_timeline") return reply(m.id, textResult(full && a.limit > data.versions.length ? full : data));
@@ -210,7 +229,7 @@ function onNotification(m) {
     window.__ready.then(() => { send({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { path: data.root + "/plans/ground-floor.dwg" } } });
     setTimeout(() => send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: textResult(data) }), 150); });
   } else if (m.method === "ui/notifications/size-changed") {
-    if (mode === "inline" && m.params.height) frame.style.height = Math.min(m.params.height, 820) + "px";
+    if (mode === "inline" && m.params.height && !fixedH) frame.style.height = Math.min(m.params.height, 820) + "px";
     window.__state.height = m.params.height;
   }
 }

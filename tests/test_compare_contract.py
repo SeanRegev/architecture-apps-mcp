@@ -1293,8 +1293,9 @@ def test_render_dashed_red():
 
 def test_render_halo_colours():
     f = frame_obj()
-    gone = seg("gone", 20, 10, 80, 10)
-    new_line = seg("new", 20, 40, 80, 40)
+    # short lines (< 15% of the drawing area each way): small enough for a halo (fix round rule)
+    gone = seg("gone", 45, 10, 55, 10)
+    new_line = seg("new", 45, 40, 55, 40)
     old, new = drawing([f, gone]), drawing([f, new_line])
     img = open_png(cp.render(old, new, dc.object_status(old, new), size=600, zoom="all"))
     add_ys = [y for _, y in pixels(img, cp.ADD)]
@@ -1342,8 +1343,8 @@ def test_render_new_lines_drawn_over_old():
     status = dc.object_status(old, new)
     assert status["s"] == "changed"
     img = open_png(cp.render(old, new, status, size=600, zoom="all"))
-    assert pixels(img, cp.DEL) == []
-    assert pixels(img, cp.ADD)
+    assert pixels(img, cp.DEL) == []      # the old lines are fully covered by the new ones
+    assert pixels(img, cp.CHANGED)        # changed in place is orange since the fix round
 
 
 def test_render_moved_shows_both_places():

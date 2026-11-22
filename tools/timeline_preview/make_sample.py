@@ -9,7 +9,7 @@ Writes, next to this file:
   empty.json       a project with no versions yet
   pictures.json    {"<short>|<file>": base64 PNG}: small generated plan drawings
   compare_pictures.json  {"plan" | "massing" | "pix": base64 PNG}: what project_compare_picture
-                   draws (red/green plan overlays, and the old | new | changes panels for DWG)
+                   draws (green/orange/red plan overlays, and the old | new | changes panels for DWG)
 The data follows the contract in server/src/arch_apps_mcp/timeline.py.
 Dates are relative to a fixed point; host.html shifts them so the newest is ~2 hours old.
 """
@@ -81,6 +81,7 @@ def plan(seed: int, w: int = 240, h: int = 160, variant: str = "plan") -> bytes:
 
 # ------------------------------------------------------------------ colour pictures for drawing compare
 ADD, DEL, GREY, BG = (22, 163, 74), (220, 38, 38), (176, 176, 176), (255, 255, 255)
+CHANGED = (234, 88, 12)  # orange: changed in place (compare_picture.CHANGED)
 
 
 class Canvas:
@@ -157,6 +158,11 @@ def compare_plan() -> bytes:
     cv.line(100, 160, 100, 161, GREY)
     cv.line(322, 110, 446, 110, ADD, 2); cv.line(322, 114, 446, 114, ADD, 2)         # new wall
     cv.poly([(360, 60), (420, 60), (420, 100), (360, 100)], DEL, 2, 4, closed=True)  # island removed
+    cv.rect(224, 214, 306, 276, CHANGED, 0.13)                                        # stair changed in place
+    cv.line(230, 220, 300, 220, CHANGED, 2); cv.line(230, 270, 300, 270, CHANGED, 2)
+    for i in range(8):
+        cv.line(230 + i * 10, 220, 230 + i * 10, 270, CHANGED, 1)
+    cv.line(230, 245, 296, 245, CHANGED, 2); cv.line(288, 239, 298, 245, CHANGED, 2); cv.line(288, 251, 298, 245, CHANGED, 2)
     return cv.png()
 
 
@@ -239,9 +245,9 @@ EN = {
 
 HE = {
     "project": "בית משפחת כהן, רעננה",
-    "root": "/Users/noa/פרויקטים/בית כהן",
+    "root": "/Users/noam/פרויקטים/בית כהן",
     "options": ["ראשי", "חצר פנימית", "קומה נוספת"],
-    "author": "נועה לוי",
+    "author": "נועם אשכנזי",  # versions carry the person's full name
     "main": [
         "מדידה וקירות קיימים", "קומת קרקע, סקיצה ראשונה", "מטבח פתוח לסלון", "הצגה ללקוח",
         "תוספת ממ\"ד בצד המזרחי", "מדרגות הועברו לקיר הצפוני", "חדרי שינה אחרי שיחה עם הלקוחות",

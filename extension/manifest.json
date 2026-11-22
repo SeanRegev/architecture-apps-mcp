@@ -150,6 +150,34 @@
     {
       "name": "adobe_open",
       "description": "Open a file (SVG, PDF, AI, PSD, PNG, INDD, IDML ...) in Illustrator, InDesign or Photoshop."
+    },
+    {
+      "name": "project_status",
+      "description": "Is this file or folder in a tracked project, and what changed since the last saved version?"
+    },
+    {
+      "name": "project_history",
+      "description": "Look back in a project: saved versions, changes between versions, design options, approvals."
+    },
+    {
+      "name": "project_save",
+      "description": "Save a version of the project, optionally starting to track its folder as a new project."
+    },
+    {
+      "name": "project_versions",
+      "description": "Go back to a version, undo one, start or switch design options, approve, put changes aside, undo."
+    },
+    {
+      "name": "project_timeline",
+      "description": "Show the project history as an interactive timeline: version cards with pictures, options as lanes."
+    },
+    {
+      "name": "project_picture",
+      "description": "The picture saved with a version of a drawing."
+    },
+    {
+      "name": "project_folder",
+      "description": "Check a folder before it becomes a project and arrange a proper project folder, with a plan shown first."
     }
   ],
   "keywords": [

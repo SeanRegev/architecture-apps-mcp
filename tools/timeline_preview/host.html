@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timeline screen: preview host</title>
+<link rel="icon" href="data:,">
+<!--
+  A stand-in MCP Apps host for developing the timeline screen. Serve the repository root over HTTP
+  (python -m http.server) and open /tools/timeline_preview/host.html. Query parameters:
+    data=sample|he|empty   theme=light|dark   locale=en-US|he-IL   mode=inline|fullscreen
+    w=<px> width of the chat column   tools=0 (host refuses tools/call)   msg=0 (host refuses ui/message)
+  Everything the screen sends is logged below and in window.__log (used by check.py).
+-->
+<style>
+  body{margin:0;font:13px system-ui,sans-serif;background:#e9ebec;color:#222}
+  body.dark{background:#0d1012;color:#ccc}
+  .col{margin:16px auto;padding:0 8px}
+  .bar{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+  .bar button{font:inherit}
+  iframe{display:block;width:100%;border:1px solid #ccd;border-radius:10px;background:transparent;height:200px}
+  body.dark iframe{border-color:#2a3033}
+  body.full .col{margin:0;padding:0;max-width:none!important}
+  body.full .bar,body.full #log{display:none}
+  body.full iframe{border:0;border-radius:0;height:100vh}
+  #log{white-space:pre-wrap;font:11px ui-monospace,monospace;max-height:260px;overflow:auto;background:rgba(0,0,0,.05);padding:8px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="col" id="col">
+  <div class="bar"><b>Preview host</b>
+    <button id="theme">Toggle theme</button>
+    <button id="lang">Toggle locale</button>
+    <span id="state"></span></div>
+  <iframe id="view" title="Project timeline" sandbox="allow-scripts" src="../../server/src/arch_apps_mcp/apps/timeline.html"></iframe>
+  <div id="log"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const files = { sample: "sample.json", he: "sample_he.json", empty: "empty.json" };
+let theme = q.get("theme") || "light", locale = q.get("locale") || (q.get("data") === "he" ? "he-IL" : "en-US");
+let mode = q.get("mode") || "inline";
+const colW = +(q.get("w") || 760);
+const toolsOK = q.get("tools") !== "0", msgOK = q.get("msg") !== "0";
+const frame = document.getElementById("view"), logEl = document.getElementById("log");
+document.getElementById("col").style.maxWidth = colW + "px";
+window.__log = []; window.__state = { initialized: false };
+
+const VARS = {
+  light: { "--color-background-primary": "#ffffff", "--color-background-secondary": "#f4f5f5", "--color-background-tertiary": "#eceeee",
+    "--color-text-primary": "#1d2427", "--color-text-secondary": "#5a656b", "--color-text-tertiary": "#8b959a",
+    "--color-border-primary": "#d6dbdd", "--color-border-secondary": "#e8ebec", "--color-text-success": "#2b6a49",
+    "--color-ring-primary": "#2d5cad", "--font-sans": "system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Hebrew', sans-serif",
+    "--border-radius-sm": "4px" },
+  dark: { "--color-background-primary": "#1a1e20", "--color-background-secondary": "#212628", "--color-background-tertiary": "#2a3033",
+    "--color-text-primary": "#e3e7e8", "--color-text-secondary": "#a2acb0", "--color-text-tertiary": "#707b80",
+    "--color-border-primary": "#363e42", "--color-border-secondary": "#2a3134", "--color-text-success": "#6dbf8f",
+    "--color-ring-primary": "#7ea4ea", "--font-sans": "system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Hebrew', sans-serif",
+    "--border-radius-sm": "4px" },
+};
+function log(dir, m) {
+  window.__log.push({ dir, ...m });
+  const short = JSON.stringify(m.params || m.result || m.error || {}, (k, v) => typeof v === "string" && v.length > 120 ? v.slice(0, 40) + "…" : v);
+  logEl.textContent += `${dir} ${m.method || "result #" + m.id} ${short}\n`;
+  logEl.scrollTop = 1e9;
+}
+function send(m) { log("host->view", m); frame.contentWindow.postMessage(m, "*"); }
+const reply = (id, result) => send({ jsonrpc: "2.0", id, result });
+const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
+
+function dims() {
+  return mode === "fullscreen" ? { height: window.innerHeight, width: window.innerWidth } : { maxHeight: 820, width: frame.clientWidth };
+}
+function hostContext() {
+  return { theme, styles: { variables: VARS[theme] }, displayMode: mode, availableDisplayModes: ["inline", "fullscreen"],
+    containerDimensions: dims(), locale, timeZone: "Asia/Jerusalem", platform: "web", userAgent: "preview-host/1.0",
+    deviceCapabilities: { touch: false, hover: true }, toolInfo: { id: 1, tool: { name: "project_timeline" } } };
+}
+function applyPage() {
+  document.body.classList.toggle("dark", theme === "dark");
+  document.body.classList.toggle("full", mode === "fullscreen");
+}
+
+let data, full, pictures = {};
+const shiftDates = d => {
+  if (!d.versions.length) return d;
+  const newest = Math.max(...d.versions.map(v => Date.parse(v.date)));
+  const delta = Date.now() - 2 * 3600e3 - newest;
+  d.versions.forEach(v => { v.date = new Date(Date.parse(v.date) + delta).toISOString(); });
+  return d;
+};
+async function load() {
+  const name = files[q.get("data") || "sample"] || files.sample;
+  data = shiftDates(await (await fetch(name)).json());
+  if (name === "sample.json") full = shiftDates(await (await fetch("sample_full.json")).json());
+  pictures = await (await fetch("pictures.json")).json();
+}
+const textResult = obj => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj });
+
+function changesSince(short) {
+  const src = full || data, v = src.versions.find(x => x.short === short);
+  if (!v) return null;
+  const later = src.versions.filter(x => x.lane === 0 && Date.parse(x.date) > Date.parse(v.date) && !x.automatic);
+  const added = new Set(), changed = new Set();
+  later.forEach(x => { x.added.forEach(f => added.add(f)); x.changed.forEach(f => changed.add(f)); });
+  (src.uncommitted.changed || []).forEach(f => changed.add(f));
+  added.forEach(f => changed.delete(f));
+  return { old: short, new: "disk", added: [...added].sort(), changed: [...changed].sort(), deleted: [] };
+}
+
+async function onRequest(m) {
+  const p = m.params || {};
+  switch (m.method) {
+    case "ui/initialize":
+      return reply(m.id, { protocolVersion: "2026-01-26", hostInfo: { name: "preview-host", version: "1.0.0" },
+        hostCapabilities: { openLinks: {}, serverTools: {}, logging: {} }, hostContext: hostContext() });
+    case "tools/call": {
+      if (!toolsOK) return fail(m.id, -32601, "This host doesn't let screens call tools");
+      await new Promise(r => setTimeout(r, 120 + Math.random() * 250));
+      const a = p.arguments || {};
+      if (p.name === "project_picture") {
+        const key = a.version + "|" + a.file, b64 = pictures[key];
+        if (!b64) return reply(m.id, { isError: true, content: [{ type: "text", text: `No picture for ${key}` }] });
+        return reply(m.id, { content: [{ type: "image", data: b64, mimeType: "image/png" }] });
+      }
+      if (p.name === "project_history" && a.show === "changes") {
+        const ch = changesSince(a.old);
+        if (!ch) return reply(m.id, { isError: true, content: [{ type: "text", text: `Unknown version ${a.old}` }] });
+        return reply(m.id, textResult({ changes: ch }));
+      }
+      if (p.name === "project_timeline") return reply(m.id, textResult(full && a.limit > data.versions.length ? full : data));
+      return fail(m.id, -32602, `Tool ${p.name} isn't available to screens`);
+    }
+    case "ui/message":
+      if (!msgOK) return fail(m.id, -32000, "Message sending denied");
+      document.getElementById("state").textContent = "Chat message: " + (p.content || []).map(c => c.text).join(" ");
+      return reply(m.id, {});
+    case "ui/request-display-mode":
+      mode = p.mode === "fullscreen" ? "fullscreen" : "inline"; applyPage();
+      reply(m.id, { mode });
+      return send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { displayMode: mode, containerDimensions: dims() } });
+    case "ui/open-link": return reply(m.id, {});
+    default: return fail(m.id, -32601, "Method not found: " + m.method);
+  }
+}
+function onNotification(m) {
+  if (m.method === "ui/notifications/initialized") {
+    window.__state.initialized = true;
+    window.__ready.then(() => { send({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { path: data.root + "/plans/ground-floor.dwg" } } });
+    setTimeout(() => send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: textResult(data) }), 150); });
+  } else if (m.method === "ui/notifications/size-changed") {
+    if (mode === "inline" && m.params.height) frame.style.height = Math.min(m.params.height, 820) + "px";
+    window.__state.height = m.params.height;
+  }
+}
+window.addEventListener("message", ev => {
+  if (ev.source !== frame.contentWindow) return;
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  log("view->host", m);
+  if (m.method && m.id !== undefined) onRequest(m); else if (m.method) onNotification(m);
+});
+document.getElementById("theme").onclick = () => {
+  theme = theme === "light" ? "dark" : "light"; applyPage();
+  send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme, styles: { variables: VARS[theme] } } });
+};
+document.getElementById("lang").onclick = () => {
+  locale = locale.startsWith("he") ? "en-US" : "he-IL";
+  send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { locale } });
+};
+window.addEventListener("resize", () => { if (window.__state.initialized) send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { containerDimensions: dims() } }); });
+applyPage();
+window.__ready = load();
+</script>
+</body>
+</html>

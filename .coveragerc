@@ -1,0 +1,18 @@
+# Test coverage: which lines of the server the tests run. Used by the "tests" workflow.
+# Locally: uv run --no-project --with ./server --with pytest --with pytest-cov python -m pytest tests --cov
+[run]
+source = arch_apps_mcp
+relative_files = true
+
+[paths]
+# Mac, Linux and Windows runs are added together into one number.
+source =
+    server/src/arch_apps_mcp
+    server\src\arch_apps_mcp
+
+[report]
+show_missing = true
+skip_empty = true
+exclude_also =
+    if __name__ == .__main__.:
+    except ImportError:

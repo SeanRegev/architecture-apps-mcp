@@ -14,8 +14,23 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import adobe, autocad, installer, launcher, revit, rhino
-from . import util
+from . import (
+    adobe,
+    apps_sync,
+    autocad,
+    installer,
+    launcher,
+    project,
+    revit,
+    rhino,
+    storage,
+    storage_pack,
+    storage_thin,
+    timeline,
+    util,
+    version_pictures,
+)
+from . import project_folder as folders
 from .util import BridgeError, guard, log
 
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]
@@ -24,12 +39,26 @@ GUIDES = Path(__file__).resolve().parent / "guides"
 GuideTopic = Literal["autocad", "rhino", "revit", "adobe", "setup"]
 AppName = Literal["autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"]
 
-mcp = FastMCP("arch-apps", instructions=(GUIDES / "core.md").read_text(encoding="utf-8"))
+try:  # MCP Apps: tools that show an interactive screen in the chat (Claude, ChatGPT, ...)
+    from mcp.server.apps import Apps
+    apps: "Apps | None" = Apps()
+except ImportError:  # older SDK: the same tools still work, as plain data
+    apps = None
+APPS_DIR = Path(__file__).parent / "apps"
+TIMELINE_UI = "ui://arch-apps/timeline.html"
+if apps is not None:
+    apps.add_html_resource(TIMELINE_UI, (APPS_DIR / "timeline.html").read_text(encoding="utf-8"),
+                           title="Project timeline")
+mcp = FastMCP("arch-apps", instructions=(GUIDES / "core.md").read_text(encoding="utf-8"),
+              **({"extensions": [apps]} if apps is not None else {}))
 
 
-def tool(fn=None, *, read_only: bool = False, title: str | None = None):
+def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str | None = None,
+         visibility: list[str] | None = None):
     """Register a tool and make sure every failure reaches Claude as a readable message.
-    read_only tools only look; Claude's permission settings can let those run freely."""
+    read_only tools only look; Claude's permission settings can let those run freely.
+    ui: a ui:// screen the host shows with the result (MCP Apps); visibility: who may call it
+    ("model" = the AI, "app" = the screen)."""
 
     def register(f):
         @functools.wraps(f)
@@ -47,9 +76,31 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None):
             destructiveHint=False if read_only else None,
             openWorldHint=False,
         )
-        return mcp.tool(annotations=hints)(wrapper)
+        meta = {}
+        if ui and apps is not None:
+            meta["resourceUri"] = ui
+        if visibility and apps is not None:
+            meta["visibility"] = list(visibility)
+        return mcp.tool(annotations=hints, **({"meta": {"ui": meta}} if meta else {}))(wrapper)
 
     return register(fn) if fn is not None else register
+
+
+# ---------------------------------------------------------------- before a change (Phase 2B)
+def _before_change(app: str) -> dict | None:
+    """Save a version of the active document before the AI's first change to it (if it's in a
+    project). Never blocks the change: any problem means no automatic version."""
+    try:
+        return apps_sync.version_before_change(app)
+    except Exception:  # noqa: BLE001 - versioning must never stop the user's work
+        return None
+
+
+def _with_auto(result, auto: dict | None):
+    """Add the automatic version note to a tool result."""
+    if auto and isinstance(result, dict):
+        result = {**result, "auto_version": auto}
+    return result
 
 
 # ---------------------------------------------------------------- general
@@ -178,7 +229,8 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
     body = "\n".join(commands)
     guard("autocad", body, allow_delete)
     log("autocad", "run_commands", body)
-    return autocad.run_commands(commands)
+    auto = _before_change("autocad")
+    return _with_auto(autocad.run_commands(commands), auto)
 
 
 @tool
@@ -189,7 +241,8 @@ def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int
     vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
-    return autocad.run_lisp(code, timeout_seconds)
+    auto = _before_change("autocad")
+    return _with_auto(autocad.run_lisp(code, timeout_seconds), auto)
 
 
 @tool(read_only=True)
@@ -248,7 +301,8 @@ def rhino_run_python(code: str, allow_delete: bool = False, timeout_seconds: int
     The whole run is one Undo step."""
     guard("rhino", code, allow_delete)
     log("rhino", "run_python", code)
-    return rhino.call("python", timeout=timeout_seconds, code=code)
+    auto = _before_change("rhino")
+    return _with_auto(rhino.call("python", timeout=timeout_seconds, code=code), auto)
 
 
 @tool
@@ -256,7 +310,8 @@ def rhino_run_command(command: str, allow_delete: bool = False) -> dict:
     """Run a Rhino command line (macro), e.g. "_-Layer _New Walls _Enter". Returns the command history text."""
     guard("rhino", command, allow_delete)
     log("rhino", "run_command", command)
-    return rhino.call("command", command=command)
+    auto = _before_change("rhino")
+    return _with_auto(rhino.call("command", command=command), auto)
 
 
 @tool(read_only=True)
@@ -296,10 +351,12 @@ def revit_set_parameters(changes: list[dict], dry_run: bool = True) -> dict:
     changes: [{"id": 12345, "parameter": "Fire Rating", "value": "60"}, ...].
     dry_run=true (default) only returns the preview (old -> new). Show the user the first 10
     and the count, get a yes, then call again with dry_run=false."""
+    auto = None
     if not dry_run:
         guard("revit", "", False)
         log("revit", "set_parameters", repr(changes))
-    return revit.call("set_parameters", {"changes": changes, "dry_run": dry_run})
+        auto = _before_change("revit")
+    return _with_auto(revit.call("set_parameters", {"changes": changes, "dry_run": dry_run}), auto)
 
 
 @tool
@@ -311,9 +368,10 @@ def revit_run_python(
     wrap the code in one transaction (rolled back on error); leave it empty for read-only code."""
     guard("revit", code, allow_delete, writes=bool(transaction_name))
     log("revit", f"run_python [{transaction_name or 'read'}]", code)
-    return revit.call(
+    auto = _before_change("revit") if transaction_name else None
+    return _with_auto(revit.call(
         "run", {"code": code, "transaction": transaction_name}, timeout=timeout_seconds
-    )
+    ), auto)
 
 
 @tool(read_only=True)
@@ -341,7 +399,8 @@ def adobe_run_script(
     (plain objects, arrays, strings and numbers). No alert()/confirm() dialogs: they block the app."""
     guard("adobe", code, allow_delete)
     log(app, "run_script", code)
-    return {"result": adobe.run_jsx(app, code, timeout_seconds)}
+    auto = _before_change(app)
+    return _with_auto({"result": adobe.run_jsx(app, code, timeout_seconds)}, auto)
 
 
 @tool(read_only=True)
@@ -358,6 +417,293 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
     """Open a file (SVG, PDF, AI, PSD, PNG, INDD, IDML ...) in Illustrator, InDesign or Photoshop."""
     log(app, "open", path)
     return {"opened": adobe.open_file(app, path)}
+
+
+# ---------------------------------------------------------------- project versions
+HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations", "storage"]
+VersionAction = Literal["restore", "undo_version", "new_option", "switch_option", "delete_option",
+                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy"]
+
+
+def _project_folder(path: str) -> str:
+    """The folder that would be tracked for `path`: the path itself if it is a folder, else its folder."""
+    p = Path(path).expanduser().resolve()
+    return str(p if p.is_dir() else p.parent)
+
+
+def _project_writes(action: str, path: str, details: str = "") -> None:
+    """Block project changes in read-only mode, then write the call to the activity log."""
+    if util.read_only():
+        raise BridgeError(
+            "This connection is in read-only mode (ARCH_APPS_READ_ONLY is set), so versions can't be "
+            "saved or restored. project_status and project_history still work."
+        )
+    log("project", action, f"{path}\n{details}")
+
+
+@tool(read_only=True)
+def project_status(path: str) -> dict:
+    """Is this file or folder in a tracked project, and what changed since the last saved version?
+    Returns project name, current option, last version, added/changed/deleted files, clean, large
+    files, number of put-aside sets. Not in a project -> {"project": null, "folder", "hint"}."""
+    if project.find_project(path) is None:
+        folder = _project_folder(path)
+        return {
+            "project": None,
+            "folder": folder,
+            "hint": ("Not tracked yet. Offer once to keep versions of this folder as a project and ask "
+                     "for a name; on yes call project_save with start_project=<name>."),
+        }
+    return project.status(path)
+
+
+@tool(read_only=True)
+def project_history(path: str, show: HistoryView = "versions", old: str = "", new: str = "",
+                    file: str = "", limit: int = 20) -> dict:
+    """Look back in a project. show:
+    versions (default): saved versions, newest first (file= only those that touched it; old= start
+      from that version or option);
+    changes: which files differ between version `old` (default the last one) and `new` (default
+      the files on disk now);
+    options: the design options and which one is current; approvals: approved versions;
+    put_aside: changes put aside; operations: recent project actions (what undo_last would undo);
+    storage: how much space the history takes, with a tip when it can shrink.
+    A version is named by its short id, an option or approval name, "HEAD" (last) or "HEAD~1"."""
+    if show == "versions":
+        result = project.log(path, limit=limit, file=file, ref=old)
+    elif show == "changes":
+        result = project.diff(path, old or "HEAD", new)
+    elif show == "options":
+        result = project.branches(path)
+    elif show == "approvals":
+        result = project.tags(path)
+    elif show == "put_aside":
+        result = project.stash_list(path)
+    elif show == "operations":
+        result = project.operations(path, limit)
+    elif show == "storage":
+        result = storage.usage(path)
+    else:
+        raise BridgeError(f"Unknown show={show!r}. Use one of: {', '.join(HistoryView.__args__)}.")
+    return {show: result}
+
+
+@tool(title="Save a version")
+def project_save(path: str, message: str, files: list[str] | None = None, start_project: str = "") -> dict:
+    """Save a version of the project: all changes, or only `files` (relative to the project folder).
+    message: short, in the user's language, says what changed ("stairs moved to the north wall").
+    Only after the user said yes. start_project=<name> first starts tracking the folder as a project
+    when it isn't one yet (the user chose the name)."""
+    if not message.strip():
+        raise BridgeError("A version needs a short message saying what changed. Propose one to the user.")
+    _project_writes("save", path, f"{message}\nfiles: {files or 'all'}\nstart_project: {start_project}")
+    root = project.find_project(path)
+    if root is not None and start_project.strip():
+        raise BridgeError(
+            f"This folder is already part of the project '{project.status(path)['project']}' "
+            f"(folder: {root}), so its versions are kept there and a project can't start inside it. "
+            "Tell the user, and save the version in that project (call again without start_project) "
+            "only if they agree."
+        )
+    if root is None:
+        if not start_project.strip():
+            raise BridgeError(
+                "This folder isn't a tracked project yet. Ask the user in one line whether to start keeping "
+                "versions of it and what to call the project, then call again with start_project=<name>."
+            )
+        folder = _project_folder(path)
+        started = project.init(folder, start_project.strip())
+        root = started.get("root", folder)
+        apps = apps_sync.save_documents(root, files)
+        try:
+            saved = project.commit(path, message, files)
+        except project.ProjectError as e:
+            return {"started": started, "saved": None, "apps": apps,
+                    "note": f"The project was started, but no version was saved yet: {e}"}
+        return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    apps = apps_sync.save_documents(root, files)
+    saved = project.commit(path, message, files)
+    out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    try:
+        compacted = storage_pack.maybe_compact(path)  # None when not needed
+    except Exception:  # noqa: BLE001 - the version is saved; compacting can wait for next time
+        compacted = None
+    return {**out, "compacted": compacted} if compacted else out
+
+
+def _pictures_for(root: str, saved: dict) -> dict:
+    """Pictures of the open documents that changed in a just-saved version (never fails the save)."""
+    changed = sorted(set(saved.get("added", [])) | set(saved.get("changed", [])))
+    try:
+        return version_pictures.capture_for_version(root, saved["id"], changed)
+    except Exception as e:  # noqa: BLE001 - the version is saved; a picture is a bonus
+        return {"pictures": [], "skipped": [{"file": f, "reason": str(e)} for f in changed]}
+
+
+_NEEDS = {
+    "restore": ("version", "which version to go back to"),
+    "undo_version": ("version", "which saved version to undo"),
+    "new_option": ("name", "a name for the new option"),
+    "switch_option": ("name", "the name of the option to switch to"),
+    "delete_option": ("name", "the name of the option to delete"),
+    "approve": ("name", "a name for the approval, e.g. \"client approved 3 Dec\""),
+    "tidy": ("version", "the token from action='plan_tidy' (ask the user first)"),
+}
+
+
+@tool(title="Go back, options and approvals")
+def project_versions(path: str, action: VersionAction, version: str = "", name: str = "",
+                     files: list[str] | None = None, message: str = "", put_aside: bool = False) -> dict:
+    """Change which version of the project is on disk. Say in one line what will happen to the files
+    and get a yes first. action:
+    restore: files as they were in `version` (only `files`, or all); shows up as unsaved changes;
+    undo_version: undo one saved `version` as a new version, keeping later work;
+    new_option: start design option `name` (from `version`, default the current one) and switch to it;
+    switch_option: files become option `name`; delete_option: remove option `name`;
+    approve: give `version` (default the last) the permanent name `name`, optional `message`;
+    put_aside: put all unsaved changes aside (`message` optional); bring_back: bring back put-aside
+      set number `version` (default 0 = newest);
+    undo_last: undo the last project action of any kind;
+    plan_tidy: what thinning old in-between versions would free (changes nothing; named approvals,
+      option tips and recent versions keep everything). Show the summary and ask: it can't be undone;
+    tidy: do it, with the plan's token in `version`, then compact the history.
+    If unsaved changes are in the way the tool refuses: offer to save a version first, or call again
+    with put_aside=true (restore, undo_version, switch_option)."""
+    need = _NEEDS.get(action)
+    if need and not (version if need[0] == "version" else name).strip():
+        raise BridgeError(f"{action} needs {need[0]}: {need[1]}.")
+    if action == "bring_back":
+        try:
+            index = int(version or 0)
+        except ValueError:
+            raise BridgeError("bring_back takes the number of the put-aside set in version (0 = newest); "
+                              "see project_history(show='put_aside').") from None
+    _project_writes(action, path, f"version: {version}  name: {name}  files: {files or 'all'}  "
+                                  f"put_aside: {put_aside}\n{message}")
+    root = project.find_project(path)
+    aside: list[str] = []
+    if root is not None and action in _CHANGES_FILES:
+        if put_aside:  # files put aside on the way go back to the last version on disk: reload them too
+            st = project.status(path)
+            aside = [f for k in ("added", "changed", "deleted") for f in st.get(k, [])]
+        open_unsaved = apps_sync.unsaved_documents(root)
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(
+                f"Open in an app with unsaved changes: {names}. Those changes would be lost. Ask the user "
+                "to save the document (or say how to keep it), save a version if they want, then try again."
+            )
+    result = _version_action(path, action, version, name, files, message, put_aside, index if action ==
+                             "bring_back" else 0)
+    if root is not None and action in _CHANGES_FILES:
+        touched = sorted(set(_files_touched(result)) | set(aside))
+        if touched:
+            result = {**result, "apps": apps_sync.reload_documents(root, touched)}
+    return result
+
+
+# Actions that write or delete project files on disk (open documents must be saved, then reloaded).
+_CHANGES_FILES = {"restore", "undo_version", "switch_option", "new_option", "put_aside", "bring_back",
+                  "undo_last"}
+
+
+def _files_touched(result: dict) -> list[str]:
+    """Files an engine result says were written or deleted on disk."""
+    out: set[str] = set()
+    for key in ("restored", "deleted", "written", "files_changed", "files"):
+        v = result.get(key)
+        if isinstance(v, list):
+            out.update(x for x in v if isinstance(x, str))
+    stashed = result.get("put_aside")
+    if isinstance(stashed, dict):
+        out.update(x for x in stashed.get("files", []) if isinstance(x, str))
+    commit = result.get("commit")
+    if isinstance(commit, dict):
+        for key in ("added", "changed", "deleted"):
+            out.update(commit.get(key, []))
+    return sorted(out)
+
+
+def _version_action(path, action, version, name, files, message, put_aside, index) -> dict:
+    if action == "restore":
+        return project.restore(path, version, files, put_aside)
+    if action == "undo_version":
+        return project.revert(path, version, put_aside)
+    if action == "new_option":
+        return project.create_branch(path, name, from_ref=version)
+    if action == "switch_option":
+        return project.switch(path, name, put_aside)
+    if action == "delete_option":
+        return project.delete_branch(path, name)
+    if action == "approve":
+        return project.tag(path, name, ref=version, message=message)
+    if action == "put_aside":
+        return project.stash_save(path, message)
+    if action == "bring_back":
+        return project.stash_pop(path, index)  # index checked by project_versions
+    if action == "undo_last":
+        return project.undo_last_operation(path)
+    if action == "plan_tidy":
+        return storage_thin.plan_thin(path)
+    if action == "tidy":
+        done = storage_thin.apply_thin(path, version)
+        return {**done, "compacted": storage_pack.compact(path)}
+    raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(VersionAction.__args__)}.")
+
+
+@tool(read_only=True, title="Show the project timeline", ui=TIMELINE_UI, visibility=["model", "app"])
+def project_timeline(path: str, limit: int = 60) -> dict:
+    """Show the project's history as an interactive timeline in the chat: every version as a card
+    with its picture, message, date and changed files, one lane per design option, approvals
+    marked. Use it when the user asks what was done lately, wants to see the versions or options,
+    or to pick a version to compare or go back to. The screen can open pictures and compare a
+    version with now by itself; to go back it asks you in the chat, so confirm with the user
+    as usual. Hosts without screens get the same data as text: summarize it in a few lines."""
+    return timeline.timeline(path, limit)
+
+
+@tool(read_only=True, title="Picture of a version", visibility=["model", "app"])
+def project_picture(path: str, version: str = "HEAD", file: str = "") -> Image:
+    """The picture saved with a version (of `file`, or its first picture), e.g. to show the user
+    what the drawing looked like then. version: id, option, approval or HEAD~N."""
+    return Image(data=version_pictures.picture_bytes(path, version, file), format="png")
+
+
+FolderAction = Literal["check", "plan", "apply", "undo"]
+
+
+@tool(title="Arrange the project folder")
+def project_folder(path: str, action: FolderAction = "check", name: str = "",
+                   files: list[str] | None = None, plan_id: str = "") -> dict:
+    """Before starting a project, check that the folder is a good one, and arrange a proper project
+    folder when it isn't (Desktop, Downloads, a folder mixing several projects...). action:
+    check: is the folder of `path` a good project folder (risky?, how many files, suggested name);
+    plan: propose a new folder `name` and which files move in (`files`, default: the drawing and
+    what belongs to it). Files that may link to others are copied, not moved, so links never break.
+      Show the user the plan's summary and get a yes;
+    apply: carry out plan `plan_id` (only after a yes); undo: put everything back for `plan_id`.
+    After apply, start the project in the new folder with project_save(start_project=...)."""
+    if action == "check":
+        return folders.check_folder(path)
+    if action == "plan":
+        if not name.strip():
+            raise BridgeError("plan needs name: what to call the new project folder.")
+        return folders.plan(path, name.strip(), files)
+    if action in ("apply", "undo"):
+        if not plan_id.strip():
+            raise BridgeError(f"{action} needs plan_id: the id from action='plan'.")
+        _project_writes(f"folder_{action}", path, f"plan: {plan_id}")
+        if action == "undo":
+            return folders.undo_plan(plan_id)
+        plan = folders.load_plan(plan_id)
+        open_unsaved = [d for d in apps_sync.unsaved_documents(plan["source"])
+                        if d["path"] in set(plan["move"]) | {c["file"] for c in plan["copy"]}]
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(f"Open in an app with unsaved changes: {names}. Ask the user to save and "
+                              "close them first, then apply the plan.")
+        return folders.apply_plan(plan_id)
+    raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(FolderAction.__args__)}.")
 
 
 def main() -> None:

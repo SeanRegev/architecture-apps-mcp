@@ -8,3 +8,7 @@ dist/
 .DS_Store
 __pycache__/
 dist/
+.coverage*
+!.coveragerc
+coverage-report/
+htmlcov/

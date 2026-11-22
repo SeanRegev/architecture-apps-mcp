@@ -65,4 +65,4 @@ result = os.path.join(folder, doc.Title + ".ifc")
 - Workshared models: elements owned by someone else cannot be changed; report which ones failed.
 - `doc.Delete(...)` and purge are blocked until the user agrees and you pass `allow_delete=true`.
 - A Revit dialog (warnings, "do you want to...") blocks the connection. Ask the user to look at Revit and answer it.
-- First change in a project: suggest `backup_file` on the path from `revit_info` (not for cloud or central models; there ask them to Save As a local copy).
+- First change: in a tracked project a version is saved automatically first; otherwise suggest `backup_file` on the path from `revit_info` (not for cloud or central models; there ask them to Save As a local copy).

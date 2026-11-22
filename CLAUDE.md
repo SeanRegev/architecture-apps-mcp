@@ -45,7 +45,8 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   `drawing_compare.py` (Phase 4: objects added/removed/changed/moved between versions, Rhino via
   rhino3dm, DXF via ezdxf; DWG file-level only) + `compare_picture.py` (plan-view picture, Pillow),
   `combine.py` (Phase 5: combine options / take one version: plan -> apply, two-parent versions,
-  undoable) + `drawing_merge.py` (three-way object merge of one Rhino/DXF drawing, verified).
+  undoable) + `drawing_merge.py` (three-way object merge of one Rhino/DXF drawing, verified),
+  `dwg_copies.py` (hidden DXF copies of DWGs, written by AutoCAD when a version is saved).
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check),
   `tools/compare_preview/` (example compare pictures and the script that makes them).
@@ -89,8 +90,22 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   text/dimensions, hatches -> those changes make a drawing combine as a whole file for now.
 - 1427 tests pass, 98% coverage; e2e combine 21/21, compare 32/32, versions 41/41, folder 12/12.
 
+## First real test (pilot Mac with AutoCAD, Hebrew macOS, 22 Nov 2026) and the fix round
+- The timeline screen WORKS in real Claude Desktop (inline + fullscreen, compare panel, legend).
+- Found and fixed (same PR #19): (1) blue frame / "Giving AutoCAD back" stuck after Esc (stale
+  busy files) - live mode v3; (2) DWG: hidden DXF copies via AutoCAD (Windows: ObjectDBX DxfOut on a
+  temp copy; Mac: DXFOUT in a live-mode job, guarded) -> compare/combine object by object;
+  (3) AutoCAD re-saves made everything "changed" -> DXF shape is canonical geometry now;
+  (4) picture: halos only for small objects, orange = changed in place; (5) "show me the versions"
+  gave text -> timeline is THE tool for it (Hebrew phrases too); (6) "No pictures yet" overlapped
+  "Today" (couldn't reproduce in Chromium; note moved into the list); (7) author = full name.
+- 1665 tests pass, 98% coverage; e2e: dwg 14/14, combine 21/21, compare 32/32, versions 41/41, folder 12/12.
+- Must be checked on the pilot Mac: DXFOUT keeps the open drawing a .dwg with DBMOD 0 (else Mac
+  copies switch themselves off), the combine script back to DWG, the frame after Esc, Hebrew button.
+- Open question for the owner: "changed" colour orange vs blue (colour-blind users: green/orange).
+
 ## Next
-1. Try the timeline + compare + combine in Claude Desktop with a test build (not yet seen in a real host).
+1. Pilot Mac checklist for the fix round (see above), then a Rhino model with blocks/layouts.
 2. DWG object compare (needs AutoCAD open to save a DXF copy of each version, or a converter);
    paper-space sheets and block definitions.
 3. A Rhino model with blocks, materials, layouts, text/dimensions -> test, then allow those in

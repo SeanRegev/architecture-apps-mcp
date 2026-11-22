@@ -21,6 +21,15 @@ Adobe activeDocument.fullName). Nothing about the user's view changes (no zoom).
 
 Storage: <root>/.archgit/pictures/<full commit id>/<n>.png plus index.json there:
   [{"file", "app", "png": "<n>.png", "width", "height"}]
+
+PHASE 6a (owner's request: "only the drawing, not the extra stuff"): for every changed drawing of
+the version whose contents can be read (drawing_compare kinds rhino, dxf, and dwg with a hidden
+copy - the copy is made right after the commit, so capture runs after dwg_copies.make_copies),
+the picture is compare_picture.render_drawing of the file's contents in that version - no app
+needed, not only the active document. Only files that can't be read that way fall back to the app
+capture, and the app capture must show the drawing area only (AutoCAD: the drawing's extents,
+no ribbon, palettes or command line; Rhino: the viewport only). Index entries get
+"source": "drawing" | "app".
 """
 from __future__ import annotations
 

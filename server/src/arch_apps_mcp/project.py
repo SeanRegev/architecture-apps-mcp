@@ -1477,3 +1477,21 @@ def read_file(path: str, ref: str, file: str, max_bytes: int | None = None) -> b
             raise ProjectError(f"too big: '{rel}' is larger than {max_bytes // (1024 * 1024)} MB.")
         with p._open_read(rel, src) as f:
             return f.read()
+
+
+# ------------------------------------------------------------------ Phase 6a: archived options
+
+ARCHIVED_FILE = "archived.json"
+
+
+def archived_options(path: str) -> list[str]:
+    """Names of archived options (hidden in the timeline, kept in the history), sorted."""
+    raise NotImplementedError
+
+
+def archive_option(path: str, name: str, archive: bool = True) -> dict:
+    """Archive (or bring back with archive=False) option `name`. Only an option whose every version
+    is already in another option can be archived ("Option '<name>' has work that isn't in any other
+    option yet. Merge it first."); the current option and main can't. Recorded in the operation log
+    (undo_last_operation brings it back). -> {"option", "archived": bool, "contained_in": name}"""
+    raise NotImplementedError

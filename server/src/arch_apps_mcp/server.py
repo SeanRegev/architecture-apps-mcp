@@ -426,7 +426,8 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
 # ---------------------------------------------------------------- project versions
 HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations", "storage"]
 VersionAction = Literal["restore", "undo_version", "new_option", "switch_option", "delete_option",
-                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy"]
+                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy",
+                        "archive_option", "unarchive_option"]
 
 
 def _project_folder(path: str) -> str:
@@ -494,7 +495,7 @@ def project_history(path: str, show: HistoryView = "versions", old: str = "", ne
     return {show: result}
 
 
-@tool(title="Save a version")
+@tool(title="Save a version", ui=TIMELINE_UI)
 def project_save(path: str, message: str, files: list[str] | None = None, start_project: str = "") -> dict:
     """Save a version of the project: all changes, or only `files` (relative to the project folder).
     message: short, in the user's language, says what changed ("stairs moved to the north wall").
@@ -576,7 +577,7 @@ _NEEDS = {
 }
 
 
-@tool(title="Go back, options and approvals")
+@tool(title="Go back, options and approvals", ui=TIMELINE_UI)
 def project_versions(path: str, action: VersionAction, version: str = "", name: str = "",
                      files: list[str] | None = None, message: str = "", put_aside: bool = False) -> dict:
     """Change which version of the project is on disk. Say in one line what will happen to the files
@@ -721,11 +722,12 @@ def project_compare_picture(path: str, old: str = "HEAD", new: str = "", file: s
     return Image(data=compare_picture.picture(path, old, new, file, zoom=zoom), format="png")
 
 
-CombineAction = Literal["plan", "apply"]
+CombineAction = Literal["plan", "apply", "open_request", "request", "list_requests", "decide",
+                        "merge", "close_request", "reopen_request"]
 CombineMode = Literal["option", "version"]
 
 
-@tool(title="Combine design options")
+@tool(title="Combine design options", ui=TIMELINE_UI, visibility=["model", "app"])
 def project_combine(path: str, action: CombineAction = "plan", source: str = "",
                     mode: CombineMode = "option", plan_id: str = "",
                     choices: dict[str, str] | None = None, message: str = "",

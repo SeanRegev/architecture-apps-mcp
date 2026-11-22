@@ -112,6 +112,7 @@ ADD = (22, 163, 74)        # green: new, or the new place
 DEL = (220, 38, 38)        # red, dashed: removed, or the old place
 HALO_ADD = (22, 163, 74, 38)
 HALO_DEL = (220, 38, 38, 38)
+INK = (40, 40, 40)         # drawing-only pictures
 CHANGED = (234, 88, 12)    # orange: changed in place
 HALO_CHG = (234, 88, 12, 38)
 DASH = 6
@@ -556,3 +557,12 @@ def picture(path: str, old: str = "HEAD", new: str = "", file: str = "", size: i
     png = render(a, b, drawing_compare.object_status(a, b), size, zoom)
     _cache_write(cache, png)
     return png
+
+
+def render_drawing(drawing: Drawing, size: int = 800) -> bytes:
+    """PHASE 6a: the picture of ONE version of a drawing - the drawing only, no app window: every
+    object's lines (bbox rectangle when it has none) 1 px in INK on BG, frame = all objects, same
+    size/margin rules as render(). A layer colour is used instead of INK when it is dark enough to
+    read on white (relative luminance < 0.6); white/light layers draw in INK.
+    Raises CompareError("There's nothing to draw in this drawing.") when nothing has lines or bbox."""
+    raise NotImplementedError

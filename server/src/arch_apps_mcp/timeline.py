@@ -131,7 +131,16 @@ def timeline(path: str, limit: int = 60) -> dict:
         }]  newest first (by date, ties: children before parents), at most min(limit, MAX_VERSIONS),
       "more": bool (older versions exist beyond the limit),
       "storage": {"history_bytes", "versions"}  (cheap: no full storage.usage scan needed)
-    }"""
+    }
+    PHASE 6a additions (git-like options):
+      each option (in "options") also has: "ahead": versions it has that main doesn't (0 for main),
+        "behind": versions main has that it doesn't (0 for main), "merged_into": name of another
+        option that contains all of it (or None; main is never merged_into), "archived": bool
+        (project.archived_options), "requests": [ids of OPEN merge requests from this option].
+        Archived options are still returned (the screen hides them unless asked).
+      top level "requests": merge_requests.list_requests(path, "all") (newest first, <= 50).
+      each version also has "request": id of the merge request whose merged_version it is, or None.
+    """
     try:
         limit = int(limit)
     except (TypeError, ValueError):

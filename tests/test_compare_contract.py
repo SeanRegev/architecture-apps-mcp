@@ -1159,9 +1159,8 @@ def test_compare_dxf_layer_rename_end_to_end(proj):
     assert e["layers"]["renamed"] == [{"from": "A-WALL", "to": "A-WALL-EXT"}]
     assert e["layers"]["added"] == ["A-TEXT"] and e["layers"]["removed"] == []
     assert "Layer renamed: A-WALL -> A-WALL-EXT." in e["summary"]
-    # literal contract: Obj.layer is the layer NAME, so objects on it differ in "layer"
-    assert e["counts"]["changed"] == 2
-    assert all(o["what"] == ["layer"] for o in e["objects"]["changed"])
+    # objects on a renamed layer (same Layer.id) are not "changed"
+    assert e["counts"]["changed"] == 0 and e["counts"]["unchanged"] == 3
 
 
 def test_compare_rhino_layer_rename_end_to_end(proj):
@@ -1633,10 +1632,9 @@ def test_picture_dwg_falls_back_to_saved_pictures(proj):
     img = open_png(cp.picture(proj.p, v1["short"], v2["short"], "plan.dwg"))
     _panels(img, 120, 80, 3)
     assert pixels(img, cp.DEL)
-    # cached with "pix" for zoom (contract gap: pair() gives no content ids for a DWG, so which
-    # ids name the file isn't fixed; the drawing's ids or the pictures' ids are both accepted)
-    names = [f.name for f in (proj.root / ".archgit" / "compare").iterdir()]
-    assert [x for x in names if x.endswith("-pix-1200.png")], names
+    # cached with "pix" for zoom, named from the sha1 of the two saved pictures
+    o, n = hashlib.sha1(dwg_picture(0)).hexdigest(), hashlib.sha1(dwg_picture(40)).hexdigest()
+    assert (proj.root / ".archgit" / "compare" / f"{o}-{n}-pix-1200.png").is_file()
 
 
 def test_picture_dwg_without_pictures(proj):
@@ -1675,3 +1673,28 @@ def test_picture_unknown_version(rhino_proj):
     proj, _, _ = rhino_proj
     with pytest.raises(ProjectError):
         cp.picture(proj.p, "nosuchversion", "", "model.3dm")
+
+
+def test_diff_renamed_layer_objects_are_not_changed():
+    old = drawing([obj(1, layer="WALLS"), obj(2, layer="WALLS")], layers=[lay(1, "WALLS")])
+    new = drawing([obj(1, layer="A-WALL")], layers=[lay(1, "A-WALL")])
+    r = dc.diff_drawings(old, new)
+    assert r["counts"] == {"added": 0, "removed": 1, "changed": 0, "moved": 0, "unchanged": 1}
+    assert r["objects"]["removed"][0]["layer"] == "A-WALL"
+    assert r["by_layer"] == [{"layer": "A-WALL", "added": 0, "removed": 1, "changed": 0, "moved": 0}]
+    # a real move to another layer is still a layer change
+    old = drawing([obj(1, layer="A")], layers=[lay(1, "A"), lay(2, "B")])
+    new = drawing([obj(1, layer="B")], layers=[lay(1, "A"), lay(2, "B")])
+    assert dc.diff_drawings(old, new)["objects"]["changed"][0]["what"] == ["layer"]
+
+
+def test_picture_no_drawing_changed(rhino_proj):
+    proj, v1, v2 = rhino_proj
+    with pytest.raises(CompareError):
+        cp.picture(proj.p, v2["short"], "")
+
+
+def test_render_bad_zoom():
+    d = drawing([frame_obj()])
+    with pytest.raises(CompareError):
+        cp.render(d, d, {}, zoom="sideways")

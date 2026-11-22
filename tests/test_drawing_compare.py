@@ -677,6 +677,8 @@ def test_compare_disk_deleted_and_file(proj):
         dc.compare(str(proj), file="nothing.3dm")
     with pytest.raises(ProjectError):
         dc.compare(str(proj), "no-such-version")
+    with pytest.raises(CompareError, match="isn't a drawing"):
+        dc.compare(str(proj), "HEAD~1", "HEAD", file="added.txt")
     added = dc.compare(str(proj), "HEAD~1", "HEAD", file="old.dwg")
     assert added["drawings"][0]["status"] == "changed"
 

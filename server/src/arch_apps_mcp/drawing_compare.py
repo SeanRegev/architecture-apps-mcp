@@ -133,6 +133,21 @@ pair(path, old, new, file) -> (old Drawing or None, new Drawing or None, info) f
   library, unreadable), and CompareError when the file is in neither version.
 object_status(old, new) -> {id: "added" | "removed" | "changed" | "moved" | "unchanged"} for
   every object of both drawings, by the same rules as diff_drawings (pure, no limit).
+
+Details decided while implementing (Phase 4):
+  - Summary wording: "(1 object now)" / "(1 object)" in the singular. A file-level entry says
+    "<file>: <status> (<short reason>)." ("changed (only the file can be compared for DWG).");
+    a "same" entry says "<file>: the same in both versions."; drawings over MAX_DRAWINGS add
+    "N more drawings also changed." before the "Other files" line.
+  - `file` that is not a drawing raises CompareError (compare and pair alike).
+  - Only object-level results are cached (a "too big"/"no library"/"unreadable" answer is
+    worked out again each time, so installing the library later helps at once).
+  - Rhino hatches, SubDs, dimensions and leaders are drawn as their bbox rectangle (rhino3dm
+    can't give their outlines); a closed mesh (no outer edges) too. Rhino blocks are drawn from
+    their definition geometry, placed (nested blocks included); a block with no extent gets a
+    zero-size bbox at its insertion point (DXF too).
+  - Curves drawn as straight lines (linear / polyline curves, DXF paths without curves) keep
+    their exact vertices; other curves are sampled to 64 segments.
 """
 from __future__ import annotations
 
@@ -881,7 +896,7 @@ _FILE_REASON = {NOTE_DWG: "only the file can be compared for DWG",
 
 
 def _entry(path: str, ov: dict, nv: dict, file: str, limit: int) -> tuple[dict, str]:
-    kind = _kind(file) or "dwg"
+    kind = _kind(file)
     o_sha, n_sha = ov["files"].get(file), nv["files"].get(file)
     status = "added" if o_sha is None else "deleted" if n_sha is None else \
         "same" if o_sha == n_sha else "changed"
@@ -911,6 +926,9 @@ def _entry(path: str, ov: dict, nv: dict, file: str, limit: int) -> tuple[dict, 
     return entry, f"{file}: {status} ({_FILE_REASON.get(entry['note'], 'only the file is compared')})."
 
 
+_NOT_DRAWING = "'{}' isn't a drawing (only Rhino, DXF and DWG drawings can be compared)."
+
+
 def compare(path: str, old: str = "HEAD", new: str = "", file: str = "",
             limit: int = LIST_LIMIT) -> dict:
     """See the module docstring ("compare()")."""
@@ -922,6 +940,8 @@ def compare(path: str, old: str = "HEAD", new: str = "", file: str = "",
     if rel:
         if rel not in of and rel not in nf:
             raise CompareError(f"'{rel}' isn't in either of the two versions.")
+        if not _kind(rel):
+            raise CompareError(_NOT_DRAWING.format(rel))
         drawings = [rel]
     else:
         differ = sorted(f for f in set(of) | set(nf) if of.get(f) != nf.get(f))
@@ -954,8 +974,7 @@ def pair(path: str, old: str, new: str, file: str) -> tuple[Drawing | None, Draw
         raise CompareError(f"'{rel}' isn't in either of the two versions.")
     kind = _kind(rel)
     if kind is None:
-        raise CompareError(f"'{rel}' isn't a drawing (only Rhino, DXF and DWG drawings can be "
-                           "compared).")
+        raise CompareError(_NOT_DRAWING.format(rel))
     info = {"root": ov["root"], "file": rel, "kind": kind, "old": ov["version"],
             "new": nv["version"], "old_id": ov["id"], "new_id": nv["id"],
             "old_sha": o_sha, "new_sha": n_sha}

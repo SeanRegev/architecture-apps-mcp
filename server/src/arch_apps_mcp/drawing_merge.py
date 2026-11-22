@@ -18,7 +18,7 @@ merge3(kind, base, ours, theirs, choices=None) -> dict
                  (counted by drawing_compare's rules between base and theirs), after choices,
       "layers": {"added": [names], "removed": [names], "changed": [names]}  theirs' layer
                 changes that went in,
-      "renumbered": [ids]   DXF only: theirs' new objects whose handle was already used in ours
+      "renumbered": [ids]   DXF only: theirs' new objects (and layers) whose handle was already used in ours
                             and got a new handle,
       "note": None, or a short plain reason when status is "file_only"}
 
@@ -76,8 +76,8 @@ Details decided while implementing (Phase 5):
     objects that got the same handle (both sides count handles from the same seed): both are
     kept, ours keeps the handle, theirs' object gets a new handle and is listed in
     "renumbered"; never a conflict. The same for a DXF layer both sides added under one handle
-    with different names (theirs' layer gets a new handle; layers aren't listed in
-    "renumbered"). Rhino GUIDs don't collide: the normal rules apply.
+    with different names, or a layer of theirs whose handle ours used for something else
+    (theirs' layer gets a new handle and is listed in "renumbered" too). Rhino GUIDs don't collide: the normal rules apply.
   - A layer both sides ADDED under the same (full, case-insensitive) name is one layer (ours'
     id); theirs' objects on it go on ours' layer. Different settings -> a layer conflict
     ("added" / "added").
@@ -242,11 +242,16 @@ def _rhino_side(r, data: bytes, drawing) -> _Side:
         a, g = o.Attributes, o.Geometry
         if g is None:
             continue
-        key = (_sha(g.Encode()["data"]), by_index.get(a.LayerIndex), _rhino_attrs(a))
-        if a.IsInstanceDefinitionObject or a.ActiveSpace == page:
-            other.append((str(a.Id), key))
+        oid = str(a.Id)
+        model = not (a.IsInstanceDefinitionObject or a.ActiveSpace == page)
+        # model objects: drawing_compare's shape (Encode() is slow on big breps, do it once)
+        shape = drawing.objects[oid].shape if model and oid in drawing.objects \
+            else _sha(g.Encode()["data"])
+        key = (shape, by_index.get(a.LayerIndex), _rhino_attrs(a))
+        if model:
+            objs[oid] = key
         else:
-            objs[str(a.Id)] = key
+            other.append((oid, key))
     s = f.Settings
     settings = (str(s.ModelUnitSystem), s.ModelAbsoluteTolerance, s.ModelAngleToleranceRadians,
                 s.ModelRelativeTolerance, str(s.PageUnitSystem), s.PageAbsoluteTolerance,
@@ -257,7 +262,8 @@ def _rhino_side(r, data: bytes, drawing) -> _Side:
     for v in f.NamedViews:
         vp = v.Viewport
         views.append((v.Name, str(vp.CameraLocation), str(vp.CameraDirection),
-                      str(vp.CameraUp), bool(vp.IsPerspective)))
+                      str(vp.CameraUp), bool(vp.IsPerspectiveProjection),
+                      round(float(vp.Camera35mmLensLength), 6)))
     extras = _sha({"settings": settings, "idefs": idefs, "objects": sorted(other),
                    "materials": _rhino_table(f.Materials), "linetypes": _rhino_table(f.Linetypes),
                    "dimstyles": _rhino_table(f.DimStyles), "groups": _rhino_table(f.Groups),
@@ -613,7 +619,7 @@ def _dxf_write(ours: _Side, theirs: _Side, plan: dict, objs: dict, layers: dict)
     def keep_or_new(h: str) -> str:
         return doc.entitydb.next_handle() if h in used or h in doc.entitydb else h
 
-    real = {}
+    real, renumbered = {}, []
     for lid, (st, _s) in layers.items():
         if lid in ours.layers:
             real[lid] = lid
@@ -633,11 +639,13 @@ def _dxf_write(ours: _Side, theirs: _Side, plan: dict, objs: dict, layers: dict)
         if clone.extension_dict is not None:
             clone.discard_extension_dict()
         clone.dxf.handle = keep_or_new(_real(back.get(lid, lid)))
+        if clone.dxf.handle != _real(back.get(lid, lid)):
+            renumbered.append(_real(back.get(lid, lid)))
         doc.layers.add_entry(clone)
         real[lid] = clone.dxf.handle
     names = {lid: st[0] for lid, (st, _s) in layers.items()}
     msp = doc.modelspace()
-    renumbered, ids = [], {}
+    ids = {}
     for oid in sorted(set(ours.objs) | set(objs)):
         want, have = objs.get(oid, (None, ""))[0], ours.objs.get(oid)
         if want == have:

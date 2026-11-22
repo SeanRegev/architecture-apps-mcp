@@ -693,7 +693,12 @@ def test_dxf_layer_added_and_removed_but_used_kept():
     out = dload(merged(res))
     li = layer_ids(out)
     assert "EMPTY" in li and "NEW-LAYER" in li
-    assert li["NEW-LAYER"] == layer_ids(dload(theirs))["NEW-LAYER"]
+    theirs_handle = layer_ids(dload(theirs))["NEW-LAYER"]
+    ours_handles = set(dload(ours).objects) | set(layer_ids(dload(ours)).values())
+    if theirs_handle in ours_handles:   # both sides counted handles from the same seed
+        assert li["NEW-LAYER"] != theirs_handle and theirs_handle in res["renumbered"]
+    else:
+        assert li["NEW-LAYER"] == theirs_handle
     circle = [o for o in out.objects.values() if o.type == "circle" and o.layer == "NEW-LAYER"]
     assert len(circle) == 1
     assert res["layers"] == {"added": ["NEW-LAYER"], "removed": [], "changed": []}

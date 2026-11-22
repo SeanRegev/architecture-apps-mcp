@@ -223,6 +223,18 @@ def test_rhino_conflicts_and_choices(tmp):
     assert got["door"].shape == by_name(ours)["door"].shape
 
 
+def test_rhino_removed_vs_changed_conflict(tmp):
+    base = rbase(tmp)
+    ours = redit(tmp, base, lambda f: (f.Layers.__getitem__(li(f, "Doors")).__setattr__(
+        "Name", "Doors 2"), remove(f, "door")))
+    theirs = redit(tmp, base, lambda f: recolour(f, "door"))
+    res = dm.merge3("rhino", base, ours, theirs)
+    (c,) = res["conflicts"]
+    assert (c["ours"], c["theirs"], c["layer"]) == ("removed", "changed", "Doors 2")
+    data = ok(dm.merge3("rhino", base, ours, theirs, {c["id"]: "theirs"}))
+    assert by_name(data)["door"].layer == "Doors 2"
+
+
 def test_rhino_layer_removed_by_theirs(tmp):
     base = rbase(tmp)
     ours = redit(tmp, base, lambda f: add_line(f, "Doors", "ours on doors"))
@@ -356,7 +368,7 @@ def test_units_differ(tmp):
     assert dm.merge3("rhino", base, base, mm)["note"] == dm.NOTE_UNITS
 
 
-@pytest.mark.parametrize("change", ["material", "hatch", "tolerance", "group"])
+@pytest.mark.parametrize("change", ["material", "view", "tolerance", "group"])
 def test_rhino_unsupported(tmp, change):
     base = rbase(tmp)
 
@@ -365,11 +377,10 @@ def test_rhino_unsupported(tmp, change):
             m = r.Material()
             m.Name = "Concrete"
             f.Materials.Add(m)
-        elif change == "hatch":
-            crv = r.Polyline([r.Point3d(0, 0, 0), r.Point3d(5, 0, 0), r.Point3d(5, 5, 0),
-                              r.Point3d(0, 0, 0)]).ToNurbsCurve()
-            f.Objects.AddHatch(r.Hatch.Create(crv, 0, 0, 1, 0.001)[0]
-                               if hasattr(r.Hatch, "Create") else _hatch(crv))
+        elif change == "view":
+            v = r.ViewInfo()
+            v.Name = "Front door"
+            f.NamedViews.Add(v)
         elif change == "tolerance":
             f.Settings.ModelAbsoluteTolerance = 0.5
         else:
@@ -381,10 +392,6 @@ def test_rhino_unsupported(tmp, change):
     plain = redit(tmp, base, lambda f: move(f, "door"))
     assert dm.merge3("rhino", base, plain, odd)["note"] == dm.NOTE_UNSUPPORTED
     assert dm.merge3("rhino", base, odd, plain)["note"] == dm.NOTE_UNSUPPORTED
-
-
-def _hatch(crv):   # pragma: no cover - only when rhino3dm has no Hatch.Create
-    pytest.skip("rhino3dm can't make hatches here")
 
 
 def test_rhino_unsupported_type_by_object_type(tmp, monkeypatch):
@@ -682,6 +689,31 @@ def test_dxf_layer_removed_by_theirs(tmp):
     names = {la.name for la in dc.load("dxf", data).layers.values()}
     assert "EMPTY" not in names and "טקסט" in names
     assert res["layers"]["removed"] == ["EMPTY"]
+
+
+def test_dxf_layer_settings_dropped_and_new_layer_with_dictionary(tmp):
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 4
+    doc.layers.add("A", true_color=ezdxf.rgb2int((1, 2, 3)))
+    doc.modelspace().add_line((0, 0), (1, 1), dxfattribs={"layer": "A"})
+    base = dsave(doc, tmp(".dxf"))
+
+    def theirs_edit(d, h):
+        d.layers.get("A").dxf.discard("true_color")
+        d.layers.add("B").new_extension_dict()
+    theirs = dedit(tmp, base, theirs_edit)
+    data = ok(dm.merge3("dxf", base, base, theirs))
+    out = ezdxf.readfile(str(_put(tmp, data)))
+    assert not out.layers.get("A").dxf.hasattr("true_color")
+    assert out.layers.has_entry("B")
+
+
+def test_dxf_fingerprint_skips_app_data():
+    doc = ezdxf.new("R2010")
+    e = doc.modelspace().add_line((0, 0), (1, 1))
+    before = dm._dxf_fingerprint(doc, e)
+    e.set_reactors([doc.modelspace().block_record.dxf.handle])
+    assert dm._dxf_fingerprint(doc, e) == before
 
 
 def test_dxf_object_on_undefined_layer(tmp):

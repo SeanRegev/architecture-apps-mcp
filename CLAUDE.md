@@ -43,7 +43,9 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   `storage_pack.py` (compact as deltas, own encoder), `storage_thin.py` (Time Machine thinning),
   `storage.py` (space overview), `timeline.py` + `apps/timeline.html` (timeline screen, MCP Apps),
   `drawing_compare.py` (Phase 4: objects added/removed/changed/moved between versions, Rhino via
-  rhino3dm, DXF via ezdxf; DWG file-level only) + `compare_picture.py` (plan-view picture, Pillow).
+  rhino3dm, DXF via ezdxf; DWG file-level only) + `compare_picture.py` (plan-view picture, Pillow),
+  `combine.py` (Phase 5: combine options / take one version: plan -> apply, two-parent versions,
+  undoable) + `drawing_merge.py` (three-way object merge of one Rhino/DXF drawing, verified).
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check),
   `tools/compare_preview/` (example compare pictures and the script that makes them).
@@ -74,11 +76,25 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
 - CI on GitHub didn't start any job on Nov 22 (all jobs end in 2-3 s with no log, also for
   unchanged `dev`): most likely Actions minutes or billing. Tests were run locally.
 
+## Phase 5 (combine design options), Nov 2026
+- Same branch/PR as Phase 4 (#19). Tool `project_combine` (plan/apply): combine an option into the
+  current one (also "bring up to date"), or take one version's change. Rhino/DXF drawings both
+  sides changed are merged object by object (by ids) and verified by reading them back; anything
+  else both changed is a choice (ours / theirs / both = keep a copy). Timeline shows combined
+  versions (second line joining, "Combined from" tag) and chat-only "Combine" buttons.
+- Checked on the owner's two real Rhino 8 models (140 KB chair, 15 MB class model): open+save
+  keeps every object/layer/view/style/plug-in data; size drops only because rhino3dm packs display
+  meshes and the preview picture (verified: the original packs smaller). Real combine with a
+  conflict works (~16 s for 15 MB). Not yet tested on real files: blocks, materials, layouts,
+  text/dimensions, hatches -> those changes make a drawing combine as a whole file for now.
+- 1427 tests pass, 98% coverage; e2e combine 21/21, compare 32/32, versions 41/41, folder 12/12.
+
 ## Next
-1. Try the timeline + compare in Claude Desktop with a test build (not yet seen in a real host).
+1. Try the timeline + compare + combine in Claude Desktop with a test build (not yet seen in a real host).
 2. DWG object compare (needs AutoCAD open to save a DXF copy of each version, or a converter);
    paper-space sheets and block definitions.
-3. Phase 5: merge options, cherry-pick, rebase (object level for Rhino/DXF, file level otherwise).
+3. A Rhino model with blocks, materials, layouts, text/dimensions -> test, then allow those in
+   drawing_merge. Someone with Rhino should open one combined file once.
 4. Phase 6: sharing: a shared copy on an office server / cloud, push/pull, file locks; later the
    paid hub (GitHub model: free local engine, paid team sync/cloud/client approvals).
 Open items: files > 128 MB don't compact; real successive DWG/Revit saves not yet measured;

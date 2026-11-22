@@ -375,7 +375,7 @@ def _view(path: str, rid: str) -> dict:
                 else f"All {len(overlaps)} overlaps were looked at.")
     else:
         text = (f"{_plural(len(left), 'place', 'places')} where new work from both options "
-                "overlaps in the plan: look at them first.")
+                f"overlaps in the plan: look at {'it' if len(left) == 1 else 'them'} first.")
     checks.append({"key": "overlaps", "ok": not left, "text": text})
     docs = _unsaved(root)
     checks.append({"key": "open_documents", "ok": not docs,

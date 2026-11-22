@@ -1139,7 +1139,12 @@ def _view(id, src, *, conflicts=(), overlaps=(), docs_ok=True):
 
 VIEWS = {
     "m2": _view("m2", GARDEN, conflicts=[{"key": CONFLICT_KEY, "file": "model/house.3dm", "level": "object",
-                                          "description": 'Both options changed the polysurface "Terrace steps".',
+                                          "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
+                                          "options": ["ours", "theirs"], "note": None, "what": "object",
+                                          "type": "polysurface", "layer": "TERRACE", "name": "Terrace steps",
+                                          "ours": "moved", "theirs": "changed"},
+                                         {"key": "sheets/permit.pdf", "file": "sheets/permit.pdf", "level": "file",
+                                          "description": "sheets/permit.pdf: changed in this option, removed in the other option.",
                                           "options": ["ours", "theirs"], "note": None}],
                 overlaps=[{"key": OVERLAP_KEY, "file": "plans/site.dxf",
                            "ours": {"id": "4F2A", "type": "polyline", "layer": "POOL", "name": ""},
@@ -1360,9 +1365,79 @@ def test_merge_request_page_in_hebrew(mhost):
     assert h.screen.locator('#checks li[data-check="overlaps"]').inner_text().strip().endswith("יש לבדוק את המקומות שבהם עבודה חדשה משתי החלופות חופפת.")
     assert h.screen.locator(f'[data-key="{CONFLICT_KEY}"] [data-choice="ours"]').inner_text() == "להשאיר של main"
     assert h.screen.locator(f'[data-action="acknowledge"]').inner_text() == "בדקתי"
-    assert h.screen.locator("#dtitle").evaluate("e => getComputedStyle(e).direction") == "ltr"  # an English title stays LTR
+    assert h.screen.locator("#dtitle").inner_text() == f'מיזוג "{GARDEN}" אל "main"', "the engine's default title, in Hebrew"
     assert h.screen.locator("#req .sec h3").first.evaluate("e => getComputedStyle(e).direction") == "rtl"
+    # conflicts and overlaps are told in Hebrew from the engine's fields, not its English description
+    assert h.screen.locator(f'#decide li[data-key="{CONFLICT_KEY}"] p').first.inner_text().strip() == \
+        f'פוליסרפייס "Terrace steps" בשכבה TERRACE: הוזז בחלופה הזו, שונה בחלופה "{GARDEN}". model/house.3dm'
+    assert h.screen.locator('#decide li[data-key="sheets/permit.pdf"] p').first.inner_text().strip() == \
+        f'sheets/permit.pdf: שונה בחלופה הזו, הוסר בחלופה "{GARDEN}".'
+    assert h.screen.locator(f'#overlaps li[data-key="{OVERLAP_KEY}"] p').inner_text().strip() == \
+        f'פוליליין בשכבה POOL (בחלופה הזו) חופף למילוי בשכבה GARDEN (בחלופה "{GARDEN}"). plans/site.dxf'
+    # nothing English is left on the page but data: names, layers, files, user-written messages, ids
+    text = h.screen.locator("#req").evaluate(
+        "e => { const c = e.cloneNode(true); c.querySelectorAll('bdi, .f, .p, .lnk, .num, .dir').forEach(x => x.remove());"
+        " return c.innerText; }")
+    assert re.findall(r"[A-Za-z]{3,}", text) == [], text
     _clean(h)
+
+
+def test_merge_request_page_in_english_builds_the_lines_too(mhost):
+    h = mhost
+    h.screen.locator('#reqs [data-req="m2"]').click()
+    h.wait_for(lambda: h.screen.locator("#req").count() == 1, 5.0, "the merge request page")
+    assert h.screen.locator(f'#decide li[data-key="{CONFLICT_KEY}"] p').first.inner_text().strip() == \
+        f'Polysurface "Terrace steps" on TERRACE: moved in this option, changed in "{GARDEN}". model/house.3dm'
+    assert h.screen.locator(f'#overlaps li p').inner_text().strip() == \
+        f'Polyline on POOL (this option) overlaps hatch on GARDEN (option "{GARDEN}"). plans/site.dxf'
+    _clean(h)
+
+
+def test_hebrew_screen_writes_hebrew_titles_and_messages(mhost):
+    h = mhost
+    _he(h)
+    h.screen.locator(f'#detail li[data-opt="{BOTH}"] [data-action="open-request"]').click()
+    h.wait_for(lambda: _combine_calls(h), 5.0, "open_request")
+    assert _combine_calls(h)[0] == {"path": PROJECT_ROOT, "action": "open_request", "source": BOTH,
+                                    "title": f'מיזוג "{BOTH}" אל "main"'}
+    h.screen.locator('#reqs [data-req="m2"]').click() if h.screen.locator('#reqs [data-req="m2"]').count() else None
+    h.wait_for(lambda: h.screen.locator('#detail [data-req="m2"]').count() or h.screen.locator("#req").count(), 3.0, "page")
+    h.screen.locator("#back").click()
+    h.screen.locator('#reqs [data-req="m2"]').click()
+    h.wait_for(lambda: h.screen.locator('#req[data-request="m2"]').count() == 1, 5.0, "m2")
+    for sel in (f'[data-key="{CONFLICT_KEY}"][data-choice="theirs"]', '[data-key="sheets/permit.pdf"][data-choice="ours"]',
+                '[data-action="acknowledge"]'):
+        n = len(_combine_calls(h))
+        h.screen.locator(sel).first.click()
+        h.wait_for(lambda: len(_combine_calls(h)) > n and not h.screen.locator("#req .tbtn[disabled]").count(), 5.0, sel)
+    h.wait_for(lambda: h.screen.locator("#mergeB").is_enabled(), 3.0, "merge enabled")
+    h.screen.locator("#mergeB").click()
+    assert h.screen.locator("#confirm p").inner_text() == f'למזג את "{GARDEN}" לתוך "main"? אפשר לבטל אחר כך.'
+    h.screen.locator("#yesMerge").click()
+    h.wait_for(lambda: [c for c in _combine_calls(h) if c["action"] == "merge"], 5.0, "merge")
+    assert _combine_calls(h)[-1] == {"path": PROJECT_ROOT, "action": "merge", "id": "m2",
+                                     "message": f'מיזוג "{GARDEN}" אל "main" (בקשה m2)'}
+    _clean(h)
+
+
+def test_engine_default_messages_are_shown_in_hebrew(browser):
+    msgs = {"m7": ('Took "Roof terrace" from option "Zen"', 'נלקח "Roof terrace" מהחלופה "Zen"'),
+            "g2": ('Undo "Pool fence"', 'ביטול "Pool fence"'),
+            "q1": (f'Combined version {MS["g1"]} into "main"', f'שולבה גרסה {MS["g1"]} בחלופה "main"'),
+            "p2": ("Pool fence", "Pool fence")}  # written by a person: untouched
+    vs = [{**v, "message": next((m[0] for c, m in msgs.items() if MS[c] == v["short"]), v["message"])} for v in M_VERSIONS]
+    sample = {**M_SAMPLE, "versions": vs}
+    for h in _open_host(browser, sample, [v for v in vs if v["lane"] != 4], views=json.loads(json.dumps(VIEWS))):
+        _he(h)
+        for c, (_, he) in msgs.items():
+            assert h.screen.locator(f'.card[data-version="{MS[c]}"] .msg').inner_text().strip() == he, c
+        assert h.screen.locator(f'.card[data-version="{MS["m6"]}"] .msg').inner_text().strip() == 'בקשת מיזוג m1: "בריכה" אל "main"'
+        assert h.screen.locator(f'.card[data-version="{MS["q2"]}"] .msg').inner_text().strip() == f'שולבה החלופה "{GARDEN}" בחלופה "{BOTH}"'
+        assert h.screen.locator('#reqs [data-req="m2"] .lnk').inner_text().strip() == f'מיזוג "{GARDEN}" אל "main"'
+        h.page.evaluate("window.__send({jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: {locale: 'en-US'}})")
+        h.wait_for(lambda: h.screen.evaluate("document.documentElement.dir") == "ltr", 3.0, "LTR")
+        assert h.screen.locator(f'.card[data-version="{MS["g2"]}"] .msg').inner_text().strip() == 'Undo "Pool fence"'
+        _clean(h)
 
 
 @pytest.mark.parametrize("shape", ["save", "save-started", "versions", "combine-merge"])

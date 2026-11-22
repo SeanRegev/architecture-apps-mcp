@@ -331,7 +331,7 @@ const W = {
     showArch: n => `Show archived (${n})`, hideArch: "Hide archived", ahead: n => `${n} not in main`, behind: n => `${n} behind main`,
     mergedInto: o => `Merged into ${o}`, archived: "Archived",
     reqsT: "Merge requests", noReqs: "No open merge requests.", openReq: o => `Open merge request into ${o}`, reqN: id => `Merge request ${id}`,
-    st: { open: "Open", merged: "Merged", closed: "Closed" }, by2: (a, d) => `${a}, ${d}`,
+    st: { open: "Open", merged: "Merged", closed: "Closed" },
     checksT: "Checks", ckOk: "Done", ckNo: "Needed",
     ck: { on_target: ["You're on the option to merge into.", i => `Switch to option "${i}" to merge.`],
       conflicts: ["Everything both options changed is decided.", () => "Decide what to keep where both options changed the same thing."],
@@ -343,7 +343,14 @@ const W = {
     decideT: "To decide", decideLead: "Both options changed these. Choose what to keep.",
     keepOurs: o => `Keep ${o}'s`, takeTheirs: o => `Take ${o}'s`, keepBoth: "Keep both",
     overlapsT: "Overlaps in the plan", overlapsLead: "New work from both options sits on top of each other here. Look at each one.",
-    checked: "I checked it", wasChecked: "Checked", ovText: null,
+    checked: "I checked it", wasChecked: "Checked",
+    /* conflict / overlap lines, built from the engine's fields (data parts come in as HTML) */
+    type: t => t ? t.charAt(0).toUpperCase() + t.slice(1) : "Object", type2: t => t || "object", act: w => w,
+    cfObj: (t, n, ly, wo, wt, f) => `${t}${n ? ` "${n}"` : ""} on ${ly}: ${wo} in this option, ${wt} in "${f}".`,
+    cfLayer: (ly, wo, wt, f) => `Layer ${ly}: ${wo} in this option, ${wt} in "${f}".`,
+    cfFile: (fl, wo, wt, f) => `${fl}: ${wo} in this option, ${wt} in "${f}".`, cfFileAny: fl => `${fl}: both options changed this file.`,
+    ovLine: (t1, ly1, t2, ly2, f) => `${t1} on ${ly1} (this option) overlaps ${t2} on ${ly2} (option "${f}").`,
+    openTitle: null, mergeMsg: null, pat: [],
     comesT: "What comes in", comesIn: "Comes in", combinedObj: "Combined", nothingComes: "No files come in.",
     picsT: "Plan pictures", picsLead: (f, i) => `How "${f}" differs from "${i}".`,
     versT: "Versions", sideOnly: (a, b) => `In ${a}, not in ${b}`, noVers: "None.",
@@ -405,7 +412,7 @@ const W = {
     showArch: n => `הצגת חלופות בארכיון (${n})`, hideArch: "הסתרת הארכיון", ahead: n => `${n} שלא בראשי`, behind: n => `${n} מאחורי ראשי`,
     mergedInto: o => `מוזגה ל${heMi(o)}`, archived: "בארכיון",
     reqsT: "בקשות מיזוג", noReqs: "אין בקשות מיזוג פתוחות.", openReq: o => `פתיחת בקשת מיזוג ל${heMi(o)}`, reqN: id => `בקשת מיזוג ${id}`,
-    st: { open: "פתוחה", merged: "מוזגה", closed: "סגורה" }, by2: (a, d) => `${a}, ${d}`,
+    st: { open: "פתוחה", merged: "מוזגה", closed: "סגורה" },
     checksT: "בדיקות", ckOk: "בוצע", ckNo: "נדרש",
     ck: { on_target: ["החלופה הנוכחית היא זו שאליה ממזגים.", i => `יש לעבור לחלופה "${i}" כדי למזג.`],
       conflicts: ["הוחלט על כל מה ששתי החלופות שינו.", () => "יש להחליט מה לשמור במקומות ששתי החלופות שינו."],
@@ -418,7 +425,21 @@ const W = {
     keepOurs: o => `להשאיר של ${o}`, takeTheirs: o => `לקחת של ${o}`, keepBoth: "לשמור את שניהם",
     overlapsT: "חפיפות בתוכנית", overlapsLead: "כאן עבודה חדשה משתי החלופות יושבת זו על זו. כדאי להסתכל על כל אחת.",
     checked: "בדקתי", wasChecked: "נבדק",
-    ovText: (o, f) => `${o.ours.type || ""} בשכבה ${o.ours.layer || ""} (בחלופה הזו) חופף ל-${o.theirs.type || ""} בשכבה ${o.theirs.layer || ""} (בחלופה "${f}").`,
+    type: t => HE_TYPES[t] || t || "אובייקט", type2: t => HE_TYPES[t] || t || "אובייקט",
+    act: w => ({ added: "נוסף", changed: "שונה", moved: "הוזז", removed: "הוסר", deleted: "נמחק" })[w] || w,
+    cfObj: (t, n, ly, wo, wt, f) => `${t}${n ? ` "${n}"` : ""} בשכבה ${ly}: ${wo} בחלופה הזו, ${wt} בחלופה "${f}".`,
+    cfLayer: (ly, wo, wt, f) => `השכבה ${ly}: ${wo} בחלופה הזו, ${wt} בחלופה "${f}".`,
+    cfFile: (fl, wo, wt, f) => `${fl}: ${wo} בחלופה הזו, ${wt} בחלופה "${f}".`, cfFileAny: fl => `${fl}: שתי החלופות שינו את הקובץ.`,
+    ovLine: (t1, ly1, t2, ly2, f) => `${t1} בשכבה ${ly1} (בחלופה הזו) חופף ל${t2} בשכבה ${ly2} (בחלופה "${f}").`,
+    openTitle: (f, i) => `מיזוג "${f}" אל "${i}"`, mergeMsg: (f, i, id) => `מיזוג "${f}" אל "${i}" (בקשה ${id})`,
+    /* messages and titles the engine wrote with its English defaults; what people wrote stays as it is */
+    pat: [[/^Merge request (\w+): "(.+)" into "(.+)"$/, (a, b, c) => `בקשת מיזוג ${a}: "${b}" אל "${c}"`],
+      [/^Merge "(.+)" into "(.+)"$/, (a, b) => `מיזוג "${a}" אל "${b}"`],
+      [/^Combined option "(.+)" into "(.+)"$/, (a, b) => `שולבה החלופה "${a}" בחלופה "${b}"`],
+      [/^Combined version (\w+) into "(.+)"$/, (a, b) => `שולבה גרסה ${a} בחלופה "${b}"`],
+      [/^Took "(.+)" from option "(.+)"$/, (a, b) => `נלקח "${a}" מהחלופה "${b}"`],
+      [/^Took "(.+)" from version (\w+)$/, (a, b) => `נלקח "${a}" מגרסה ${b}`],
+      [/^Undo "(.+)"$/, a => `ביטול "${a}"`]],
     comesT: "מה נכנס", comesIn: "נכנס", combinedObj: "משולב", nothingComes: "לא נכנסים קבצים.",
     picsT: "תמונות התוכנית", picsLead: (f, i) => `במה "${f}" שונה מ"${i}".`,
     versT: "גרסאות", sideOnly: (a, b) => `ב${heMi(a)}, לא ב${heMi(b)}`, noVers: "אין.",
@@ -428,14 +449,23 @@ const W = {
       "This DWG version": "גרסת ה-DWG הזו נשמרה כשהשרטוט לא היה פתוח ב-AutoCAD, ולכן מושווה רק הקובץ. גרסאות שנשמרות כשהוא פתוח ב-AutoCAD מושוות אובייקט-אובייקט.",
       "This drawing is too": "השרטוט גדול מדי להשוואה אובייקט-אובייקט (מעל 200MB).",
       "Reading this": "קריאת שרטוט מהסוג הזה לא זמינה במחשב הזה.",
-      "This drawing couldn't": "לא ניתן היה לקרוא את השרטוט, ולכן מושווה רק הקובץ.",
+      "This drawing couldn't be read": "לא ניתן היה לקרוא את השרטוט, ולכן מושווה רק הקובץ.",
+      "This drawing couldn't be combined": "לא ניתן היה לשלב את השרטוט אובייקט-אובייקט, ולכן הוא משולב כקובץ שלם.",
+      "This drawing can only": "את השרטוט הזה אפשר לשלב רק כקובץ שלם.",
+      "The two options use": "שתי החלופות משתמשות ביחידות מידה שונות בשרטוט הזה, ולכן אפשר לשלב אותו רק כקובץ שלם.",
+      "This drawing has changes": "בשרטוט יש שינויים בבלוקים, חומרים, גיליונות, טקסט, מידות או סגנונות, שעדיין אי אפשר לשלב אובייקט-אובייקט, ולכן הוא משולב כקובץ שלם.",
+      "The combined drawing": "השרטוט המשולב לא עבר את הבדיקה, ולכן הוא משולב כקובץ שלם (שום דבר לא אבד).",
       "The contents": "התוכן של הגרסה הישנה דולל כדי לחסוך מקום, ולכן אי אפשר להשוות את השרטוט." },
   },
 };
+const HE_TYPES = { line: "קו", polyline: "פוליליין", lwpolyline: "פוליליין", polysurface: "פוליסרפייס", brep: "פוליסרפייס", surface: "משטח",
+  extrusion: "אקסטרוזיה", hatch: "מילוי", block: "בלוק", insert: "בלוק", text: "טקסט", mtext: "טקסט", circle: "עיגול", arc: "קשת",
+  mesh: "רשת", point: "נקודה", dimension: "מידה", curve: "עקומה", layer: "שכבה" };
 let L = W.en, locale = "en-US", timeZone, rtl = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const msgH = s => esc(s).replace(/&quot;(.+?)&quot;/g, "&quot;<bdi>$1</bdi>&quot;"); /* "names" in a message keep their own direction */
+const tr = m => { for (const [re, f] of L.pat || []) { const x = re.exec(String(m || "")); if (x) return f(...x.slice(1)); } return m; };
+const msgH = s => esc(tr(s)).replace(/&quot;(.+?)&quot;/g, "&quot;<bdi>$1</bdi>&quot;"); /* "names" in a message keep their own direction */
 
 /* ------------------------------------------------------------- JSON-RPC over postMessage */
 const host = window.parent;
@@ -1041,7 +1071,7 @@ function hintHTML(d) {
   return `<div class="hint"><h3>${esc(L.hintT)}</h3><p>${esc(L.hintP)}</p>` +
     (reqs ? `<div class="sec" id="reqs"><h3>${esc(L.reqsT)}</h3>` + (reqs.some(r => r.state === "open") ? "" : `<p class="lead">${esc(L.noReqs)}</p>`) +
       (reqs.length ? `<ul>` + reqs.slice().sort((a, b) => (b.state === "open") - (a.state === "open")).slice(0, 8).map(r =>
-        `<li class="${r.state === "open" ? "" : "quiet"}"><button data-req="${esc(r.id)}" class="rq">${lane(r.id)}<span class="lnk" dir="auto">${esc(r.title || "")}</span>` +
+        `<li class="${r.state === "open" ? "" : "quiet"}"><button data-req="${esc(r.id)}" class="rq">${lane(r.id)}<span class="lnk" dir="auto">${msgH(r.title || "")}</span>` +
         `<span class="st" data-state="${esc(r.state)}">${esc(L.st[r.state] || r.state)}</span><span class="small">${fromInto(r.from, r.into)}</span></button></li>`).join("") + `</ul>` : "") +
       `<div class="notice ${S.reqErr && S.panel !== "req" ? "err" : ""}" id="qnotice">${S.reqErr && S.panel !== "req" ? esc(S.reqErr) : ""}</div></div>` : "") +
     `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + sortedOpts(d).map(o => {
@@ -1060,7 +1090,7 @@ function hintHTML(d) {
     `<div class="notice ${S.notice.hint && S.notice.hint.err ? "err" : ""}" id="hnotice">${S.notice.hint ? S.notice.hint.html : ""}</div></div>` +
     `<div class="sec"><h3>${esc(L.approvalsT)}</h3>` + (ap.length ? `<ul>` + ap.map(a => {
       const v = S.byShort.get(a.version);
-      return `<li><button data-go="${esc(a.version)}" ${v ? "" : "disabled"}>${stampHTML(a.name)}<span class="lnk" dir="auto">${esc(a.message || (v ? v.message : ""))}</span><span class="small num">${v ? timeHTML(v.date) : esc(a.version)}</span></button></li>`;
+      return `<li><button data-go="${esc(a.version)}" ${v ? "" : "disabled"}>${stampHTML(a.name)}<span class="lnk" dir="auto">${msgH(a.message || (v ? v.message : ""))}</span><span class="small num">${v ? timeHTML(v.date) : esc(a.version)}</span></button></li>`;
     }).join("") + `</ul>` : `<p class="lead">${esc(L.noApprovals)}</p>`) + `</div></div>`;
 }
 const fromInto = (f, i) => `${bdi(f)} ${rtl ? "←" : "→"} ${bdi(i)}`;
@@ -1076,7 +1106,7 @@ function pairHTML() {
     `<h2 class="dtitle" id="dtitle" tabindex="-1">${esc(L.pairT)}</h2>`;
   if (S.picks.length < 2) return h + `<p class="dmeta">${esc(L.pairLead(S.picks.length))}</p></div>`;
   const [o, n] = pairSorted(), key = o.short + "|" + n.short, x = S.dc[key];
-  const row = (k, v) => `<li><b>${esc(k)}</b><span><span dir="auto">${esc(v.automatic ? L.auto : v.message)}</span> · <span class="num">${esc(v.short)}</span> · <span dir="auto">${esc(laneName(v.lane))}</span> · ${timeHTML(v.date)}</span></li>`;
+  const row = (k, v) => `<li><b>${esc(k)}</b><span><span dir="auto">${v.automatic ? esc(L.auto) : msgH(v.message)}</span> · <span class="num">${esc(v.short)}</span> · <span dir="auto">${esc(laneName(v.lane))}</span> · ${timeHTML(v.date)}</span></li>`;
   h += `<ul class="pair">${row(L.before, o)}${row(L.after, n)}</ul>`;
   const po = (o.pictures || []), pn = (n.pictures || []);
   if (po.length && pn.length) {
@@ -1122,6 +1152,25 @@ function checkText(c, v) {
   if (L === W.en && c.text) return c.text;
   return w ? (c.ok ? w[0] : w[1](v.into)) : c.text || c.key;
 }
+/* a conflict / overlap in the screen's words, from the engine's fields (its English description
+   only when the fields are missing); names, layers and files stay data (bdi) */
+const ACTS = /^(added|changed|moved|removed)$/;
+function conflictLine(c, f) {
+  const wo = L.act(c.ours), wt = L.act(c.theirs);
+  if (c.level === "object" && ACTS.test(c.ours || "") && ACTS.test(c.theirs || "") && c.layer != null)
+    return c.what === "layer" || c.type === "layer" ? L.cfLayer(bdi(c.layer), esc(wo), esc(wt), bdi(f))
+      : L.cfObj(esc(L.type(c.type)), c.name ? bdi(c.name) : "", bdi(c.layer), esc(wo), esc(wt), bdi(f));
+  if (c.level === "file") {
+    const x = /: (added|changed|removed) in this option, (added|changed|removed) in (?:the other option|that version)\.$/.exec(c.description || "");
+    return x ? L.cfFile(bdi(c.file), esc(L.act(x[1])), esc(L.act(x[2])), bdi(f)) : L === W.en && c.description ? msgH(c.description) : L.cfFileAny(bdi(c.file || c.key));
+  }
+  return L === W.en ? msgH(c.description || c.key) : L.cfFileAny(bdi(c.file || c.key));
+}
+function overlapLine(o, f) {
+  const a = o.ours || {}, b = o.theirs || {}, nm = x => esc(L.type2(x.type)) + (x.name ? ` "${bdi(x.name)}"` : "");
+  if (a.layer == null || b.layer == null) return L === W.en ? msgH(o.description || o.key) : L.cfFileAny(bdi(o.file || ""));
+  return L.ovLine(L === W.en ? esc(L.type(a.type)) + (a.name ? ` "${bdi(a.name)}"` : "") : nm(a), bdi(a.layer), nm(b), bdi(b.layer), bdi(f));
+}
 function reqHTML(v) {
   const { f, i } = reqWords(v), plan = v.plan || null, busy = S.reqBusy, dis = busy ? "disabled" : "";
   const choices = v.choices || {}, ack = new Set(v.acknowledged || []), checks = v.checks || [];
@@ -1129,11 +1178,11 @@ function reqHTML(v) {
   let h = `<div class="dwrap" id="req" data-request="${esc(v.id)}" data-state="${esc(v.state)}"><div class="dtop"><button class="back show" id="back">${esc(L.back)}</button><span class="num">${esc(L.reqN(v.id))}</span></div>` +
     `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${msgH(v.title || L.reqN(v.id))}</h2>` +
     `<p class="dmeta"><span class="st" data-state="${esc(v.state)}">${esc(L.st[v.state] || v.state)}</span> ${fromInto(f, i)}` +
-    (v.author || v.created ? ` · <span dir="auto">${esc(L.by2(v.author || "", isNaN(dt) ? v.created || "" : exact(dt)))}</span>` : "") + `</p>`;
+    (v.author ? ` · ${bdi(v.author)}` : "") + (v.created ? `, <span class="num">${esc(isNaN(dt) ? v.created : exact(dt))}</span>` : "") + `</p>`;
   if (v.state === "merged" && v.merged_version) h += `<div class="acts"><button class="btn" data-go="${esc(v.merged_version)}">${esc(L.mergedAs(v.merged_version))}</button></div>`;
   if (checks.length) h += `<section class="sec"><h3>${esc(L.checksT)}</h3><ul class="ck" id="checks">` + checks.map(c =>
     `<li data-check="${esc(c.key)}" data-ok="${!!c.ok}"><span class="ic" aria-hidden="true">${c.ok ? "✅" : "⚠️"}</span><span class="sr">${esc(c.ok ? L.ckOk : L.ckNo)}: </span><span dir="auto">${esc(checkText(c, v))}</span></li>`).join("") + `</ul>`;
-  if (v.plan_note) h += `<p class="lead" dir="auto" style="margin-top:8px">${esc(v.plan_note)}</p>`;
+  if (v.plan_note && L === W.en) h += `<p class="lead" dir="auto" style="margin-top:8px">${esc(v.plan_note)}</p>`;
   if (v.state === "open") {
     h += S.confirm && v.can_merge ? `<div class="confirm" id="confirm" role="group"><p dir="auto">${esc(L.confirmMerge(f, i))}</p><div class="acts">` +
         `<button class="btn primary" id="yesMerge" data-action="confirm-merge" ${dis}>${esc(busy ? L.working : L.yesMerge)}</button><button class="btn" id="noMerge" data-action="cancel-merge" ${dis}>${esc(L.cancel)}</button></div></div>`
@@ -1145,13 +1194,13 @@ function reqHTML(v) {
   const conf = (plan && plan.conflicts) || [];
   if (conf.length) h += `<section class="sec" id="decide"><h3>${esc(L.decideT)}</h3><p class="lead">${esc(L.decideLead)}</p><ul class="cfl">` + conf.map(c => {
     const opts = c.options || ["ours", "theirs"], word = { ours: L.keepOurs(i), theirs: L.takeTheirs(f), both: L.keepBoth };
-    return `<li data-key="${esc(c.key)}"><p dir="auto">${esc(c.description || c.key)}${c.level === "object" && c.file ? ` <span class="f">${bdi(c.file)}</span>` : ""}</p>` +
+    return `<li data-key="${esc(c.key)}"><p dir="auto">${conflictLine(c, f)}${c.level === "object" && c.file ? ` <span class="f">${bdi(c.file)}</span>` : ""}</p>` +
       (c.note ? `<p class="f" dir="auto">${esc(noteText(c.note))}</p>` : "") + `<div class="chs" role="group">` + opts.map(o =>
       `<button class="tbtn" data-action="decide" data-key="${esc(c.key)}" data-choice="${esc(o)}" aria-pressed="${choices[c.key] === o}" ${v.state === "open" ? dis : "disabled"}>${esc(word[o] || o)}</button>`).join("") + `</div></li>`;
   }).join("") + `</ul></section>`;
   const ovs = v.overlaps || [];
   if (ovs.length) h += `<section class="sec" id="overlaps"><h3>${esc(L.overlapsT)}</h3><p class="lead">${esc(L.overlapsLead)}</p><ul class="cfl">` + ovs.map(o =>
-    `<li data-key="${esc(o.key)}"><p dir="auto">${esc(L.ovText && o.ours && o.theirs ? L.ovText(o, f) : o.description)} <span class="f">${bdi(o.file)}</span></p>` +
+    `<li data-key="${esc(o.key)}"><p dir="auto">${overlapLine(o, f)} <span class="f">${bdi(o.file)}</span></p>` +
     (ack.has(o.key) ? `<span class="okd">✓ ${esc(L.wasChecked)}</span>` : `<button class="tbtn" data-action="acknowledge" data-key="${esc(o.key)}" ${v.state === "open" ? dis : "disabled"}>${esc(L.checked)}</button>`) + `</li>`).join("") + `</ul></section>`;
   if (plan) {
     const take = plan.take || [], merged = plan.merged || [];
@@ -1162,7 +1211,7 @@ function reqHTML(v) {
       `<li class="dw" data-file="${esc(x)}"><p class="dwf"><span class="p" dir="auto">${esc(x)}</span></p><div class="dpic wait" data-o="${esc(i)}" data-n="${esc(f)}" data-f="${esc(x)}"></div>${legendHTML(true)}</li>`).join("") + `</ul></section>`;
   }
   const vs = v.versions || {}, side = (list, a, b) => `<div><h4 dir="auto">${esc(L.sideOnly(a, b))}</h4>` + ((list || []).length ? `<ul class="vl">` + list.map(x =>
-    `<li><button data-go="${esc(x.short)}" ${S.byShort.get(x.short) ? "" : "disabled"}><span class="lnk" dir="auto">${esc(x.message)}</span><span class="id num">${esc(x.short)}</span>${x.date ? timeHTML(x.date) : ""}</button></li>`).join("") + `</ul>` : `<p class="lead">${esc(L.noVers)}</p>`) + `</div>`;
+    `<li><button data-go="${esc(x.short)}" ${S.byShort.get(x.short) ? "" : "disabled"}><span class="lnk" dir="auto">${msgH(x.message)}</span><span class="id num">${esc(x.short)}</span>${x.date ? timeHTML(x.date) : ""}</button></li>`).join("") + `</ul>` : `<p class="lead">${esc(L.noVers)}</p>`) + `</div>`;
   if (vs.from || vs.into) h += `<section class="sec"><h3>${esc(L.versT)}</h3><div class="sides">${side(vs.from, f, i)}${side(vs.into, i, f)}</div></section>`;
   return h + `</div>`;
 }
@@ -1203,7 +1252,7 @@ async function reqAction(args, refresh) {
 async function doMerge() {
   const v = S.req;
   if (!v || !v.can_merge || S.reqBusy) return;
-  const o = await combineCall({ action: "merge", id: v.id });
+  const o = await combineCall({ action: "merge", id: v.id, ...(L.mergeMsg ? { message: L.mergeMsg(v.from, v.into, v.id) } : {}) });
   S.confirm = false;
   if (!o) { renderDetail(); return; }
   const req = isReq(o.request) ? o.request : o, short = dig(o, "result", "commit", "short") || req.merged_version;
@@ -1222,7 +1271,7 @@ function select(short, focusDetail) {
   if (!v) return;
   S.sel = short; S.panel = null; S.confirm = false;
   if (S.hidden.has(short)) { S.showArch = true; render(); } else { renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph); }
-  $("live").textContent = L.selected(v.automatic ? L.auto : v.message);
+  $("live").textContent = L.selected(v.automatic ? L.auto : tr(v.message));
   const narrow = !matchMedia("(min-width:760px)").matches;
   if (narrow || focusDetail) { $("detail").scrollTop = 0; if (narrow) $("main").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0); }
   else { const c = $("list").querySelector(`.card[data-s="${short}"]`); c && c.scrollIntoView({ block: "nearest" }); }
@@ -1286,7 +1335,7 @@ document.addEventListener("click", ev => {
   const v = S.sel && S.byShort.get(S.sel);
   const a = t.dataset.action, req = S.panel === "req" && S.req;
   if (t.dataset.option && a === "combine") combineOption(t.dataset.option);
-  else if (t.dataset.option && a === "open-request") reqAction({ action: "open_request", source: t.dataset.option }, true);
+  else if (t.dataset.option && a === "open-request") reqAction({ action: "open_request", source: t.dataset.option, ...(L.openTitle ? { title: L.openTitle(t.dataset.option, (currentOption() || {}).name || S.data.option) } : {}) }, true);
   else if (t.dataset.req) reqAction({ action: "request", id: t.dataset.req });
   else if (a === "pick-two") setPairMode(!S.pairMode);
   else if (t.id === "pairX") setPairMode(false);

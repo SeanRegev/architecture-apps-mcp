@@ -19,7 +19,7 @@ async def main():
                 res=await s.call_tool(t,a); txt="".join(getattr(c,"text","") for c in res.content)
                 return {"__error__":txt} if res.is_error else json.loads(txt)
             tools={t.name for t in (await s.list_tools()).tools}
-            check("36 tools incl. project_folder", len(tools)==36 and "project_folder" in tools, len(tools))
+            check("39 tools incl. project_folder", len(tools)==39 and "project_folder" in tools, len(tools))
             plan_dwg=str(DL/"וילה הרצליה_v3_final.dwg")
             c=await call("project_folder", path=plan_dwg, action="check")
             check("Downloads is flagged as not a good project folder", c.get("ok") is False and c.get("risky") is True, c)

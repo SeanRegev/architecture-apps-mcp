@@ -834,6 +834,8 @@ def version_before_change(app: str) -> dict | None:
     option, save a version of just that file with message AUTO_MESSAGE (author "Claude (automatic)")
     and remember it (in the project's .archgit folder) so it happens once per file per version.
     Does not save the document in the app (what is on disk is what gets kept).
+    For a .dwg, AutoCAD then writes its hidden DXF copy (dwg_copies.make_copies); the result gets
+    "dwg_copies" only when a copy was made or skipped with a reason.
     -> None when nothing was needed (not in a project, unsaved new document, file unchanged, already
        done, app not reachable); else {"auto_version": short id, "file": relative path,
        "project": name}. Never raises: problems return None."""
@@ -863,6 +865,22 @@ def version_before_change(app: str) -> dict | None:
             return None
         saved = project.commit(str(root), AUTO_MESSAGE, files=[rel], author=AUTO_AUTHOR)
         _auto_write(root, key, [*done, rel])
-        return {"auto_version": saved["short"], "file": rel, "project": st["project"]}
+        out = {"auto_version": saved["short"], "file": rel, "project": st["project"]}
+        if rel.lower().endswith(".dwg"):
+            copies = _dwg_copies(root, rel)
+            if copies:
+                out["dwg_copies"] = copies
+        return out
     except Exception:  # noqa: BLE001 - versioning must never stop the user's work
         return None
+
+
+def _dwg_copies(root: Path, rel: str) -> dict | None:
+    """A hidden DXF copy of the DWG just kept (dwg_copies), so compare and combine can read it.
+    None when nothing was made or skipped; never raises."""
+    try:
+        from . import dwg_copies  # here: dwg_copies uses this module
+        res = dwg_copies.make_copies(str(root), [rel])
+    except Exception:  # noqa: BLE001 - the version is saved; a copy is a bonus
+        return None
+    return res if res.get("made") or res.get("skipped") else None

@@ -126,13 +126,14 @@ def test_picture_stored_for_active_open_changed_file(proj, apps):
     folder = proj / ".archgit" / "pictures" / saved["id"]
     assert (folder / "1.png").read_bytes() == png(800, 450)
     idx = json.loads((folder / "index.json").read_text())
-    assert idx == [{"file": "plan.dwg", "app": "autocad", "png": "1.png", "width": 800, "height": 450}]
+    assert idx == [{"file": "plan.dwg", "app": "autocad", "png": "1.png", "width": 800, "height": 450,
+                    "source": "app"}]
     # nothing loose in the project, and the project sees no change
     assert project.status(str(proj))["clean"]
     assert not list(proj.glob("*.png"))
     pics = vp.pictures(str(proj))
     assert pics == [{"file": "plan.dwg", "app": "autocad", "png": str(folder / "1.png"),
-                     "width": 800, "height": 450}]
+                     "width": 800, "height": 450, "source": "app"}]
 
 
 def test_file_not_open_and_not_active(proj, apps):

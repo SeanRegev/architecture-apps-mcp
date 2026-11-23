@@ -1,0 +1,791 @@
+{
+ "project": "Herzliya Villa",
+ "root": "/Users/noa/Projects/Herzliya Villa",
+ "option": "main",
+ "uncommitted": {
+  "added": [],
+  "changed": [
+   "model/house.3dm"
+  ],
+  "deleted": []
+ },
+ "options": [
+  {
+   "name": "main",
+   "head": "6afd111",
+   "current": true,
+   "lane": 0,
+   "included": true,
+   "ahead": 0,
+   "behind": 0,
+   "merged_into": null,
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "בריכה",
+   "head": "b32e6c3",
+   "current": false,
+   "lane": 1,
+   "included": true,
+   "ahead": 0,
+   "behind": 5,
+   "merged_into": "main",
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "בריכה + גינה",
+   "head": "eff0302",
+   "current": false,
+   "lane": 2,
+   "included": false,
+   "ahead": 5,
+   "behind": 5,
+   "merged_into": null,
+   "archived": false,
+   "requests": []
+  },
+  {
+   "name": "גג ירוק",
+   "head": "f9871b2",
+   "current": false,
+   "lane": 3,
+   "included": false,
+   "ahead": 2,
+   "behind": 8,
+   "merged_into": null,
+   "archived": true,
+   "requests": []
+  },
+  {
+   "name": "גינה",
+   "head": "6463c57",
+   "current": false,
+   "lane": 4,
+   "included": false,
+   "ahead": 3,
+   "behind": 7,
+   "merged_into": null,
+   "archived": false,
+   "requests": [
+    "m2"
+   ]
+  }
+ ],
+ "approvals": [
+  {
+   "name": "Client approved concept",
+   "version": "09f9fe7",
+   "message": "Signed at the site meeting"
+  }
+ ],
+ "versions": [
+  {
+   "id": "6463c57e25e2490fc87955d30f707389a137eb65",
+   "short": "6463c57",
+   "message": "Garden pergola",
+   "date": "2026-11-19T23:54:00+02:00",
+   "author": "Noa Levi",
+   "lane": 4,
+   "parents": [
+    "a8893d2"
+   ],
+   "heads": [
+    "גינה"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "6afd11145f6f9d295536fd0de564daabf342f78c",
+   "short": "6afd111",
+   "message": "Permit sheets updated",
+   "date": "2026-11-18T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "559a0c8"
+   ],
+   "heads": [
+    "main"
+   ],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "eff03021b4b51da4815c99ff48ee88b256b91428",
+   "short": "eff0302",
+   "message": "Shade over the pool deck",
+   "date": "2026-11-17T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "242fa01"
+   ],
+   "heads": [
+    "בריכה + גינה"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "242fa019fc82a7120a6dc17a21c9436411a8a667",
+   "short": "242fa01",
+   "message": "Combined option \"גינה\" into \"בריכה + גינה\"",
+   "date": "2026-11-16T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "3d3a1db",
+    "a8893d2"
+   ],
+   "heads": [],
+   "combined_from": {
+    "option": "גינה",
+    "lane": 4,
+    "version": "a8893d2"
+   },
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "559a0c8e2b97b0479b4d68e5a28958ecbe68878b",
+   "short": "559a0c8",
+   "message": "Merge request m1: \"בריכה\" into \"main\"",
+   "date": "2026-11-15T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "9f3f63b",
+    "b32e6c3"
+   ],
+   "heads": [],
+   "combined_from": {
+    "option": "בריכה",
+    "lane": 1,
+    "version": "b32e6c3"
+   },
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": "m1"
+  },
+  {
+   "id": "a8893d2797e7d7a9d7dab9f55f30bb866c9d543c",
+   "short": "a8893d2",
+   "message": "Olive tree and lawn",
+   "date": "2026-11-14T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 4,
+   "parents": [
+    "5c6ddee"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "b32e6c3738d64d9cb849620b8c45cc78e738a1dd",
+   "short": "b32e6c3",
+   "message": "Pool fence",
+   "date": "2026-11-13T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "d3e9c1b"
+   ],
+   "heads": [
+    "בריכה"
+   ],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "9f3f63b48d1c823264ef150fa2b3dff723c2bf98",
+   "short": "9f3f63b",
+   "message": "Window schedule",
+   "date": "2026-11-12T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "a820530"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "a82053052b139329a4d381e68d70b61595ea5edb",
+   "short": "a820530",
+   "message": "Before Claude's changes",
+   "date": "2026-11-12T02:18:00+02:00",
+   "author": "Claude (automatic)",
+   "lane": 0,
+   "parents": [
+    "09f9fe7"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": true,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [],
+   "request": null
+  },
+  {
+   "id": "3d3a1db9c47093d36ad87eb51c0ca618f434a4b3",
+   "short": "3d3a1db",
+   "message": "Pool next to the lawn",
+   "date": "2026-11-10T23:54:00+02:00",
+   "author": "Noa Levi",
+   "lane": 2,
+   "parents": [
+    "d3e9c1b"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "5c6ddeee5d298c6b6fe95da39d0c2a4d407c0c63",
+   "short": "5c6ddee",
+   "message": "Garden paths",
+   "date": "2026-11-09T21:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 4,
+   "parents": [
+    "09f9fe7"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "d3e9c1b7f62588e1a647a4451cf2c63923e73296",
+   "short": "d3e9c1b",
+   "message": "Pool deck and steps",
+   "date": "2026-11-08T21:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "97709b0"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "f9871b2079bc5063894e89a17e9a1eb1f2329f41",
+   "short": "f9871b2",
+   "message": "Roof planting",
+   "date": "2026-11-07T19:06:00+02:00",
+   "author": "Noa Levi",
+   "lane": 3,
+   "parents": [
+    "12f6a92"
+   ],
+   "heads": [
+    "גג ירוק"
+   ],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "09f9fe73e8c592647291dd4267ab93c396ef9bf4",
+   "short": "09f9fe7",
+   "message": "Stairs moved to the north wall",
+   "date": "2026-11-07T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "7c49109"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [
+    "Client approved concept"
+   ],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "97709b0ab68309eddc9470fe245460d1a68d898c",
+   "short": "97709b0",
+   "message": "Pool outline",
+   "date": "2026-11-05T21:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 1,
+   "parents": [
+    "7c49109"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "12f6a92329cc4e9d36366a9c4d725b684045da81",
+   "short": "12f6a92",
+   "message": "Green roof study",
+   "date": "2026-11-05T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 3,
+   "parents": [
+    "7c49109"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": false,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "7c49109f67139fe3fcde0c6e32b65581bd73e3b1",
+   "short": "7c49109",
+   "message": "Kitchen opened to the garden",
+   "date": "2026-11-04T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "e4e3c9d"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm",
+    "plans/site.dxf"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "e4e3c9dd9371ec26dd12dce0d35d49b30cc755da",
+   "short": "e4e3c9d",
+   "message": "Ground floor layout",
+   "date": "2026-11-01T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "d17c863"
+   ],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/house.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  },
+  {
+   "id": "d17c863c2623d625f1ca9fe60ea200d31e37e45b",
+   "short": "d17c863",
+   "message": "Site survey and existing walls",
+   "date": "2026-10-30T09:30:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [],
+   "heads": [],
+   "combined_from": null,
+   "included": true,
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [
+    "plans/site.dxf",
+    "model/house.3dm"
+   ],
+   "changed": [],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/site.dxf",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    },
+    {
+     "file": "model/house.3dm",
+     "app": "rhino",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "request": null
+  }
+ ],
+ "more": false,
+ "requests": [
+  {
+   "id": "m2",
+   "title": "Merge \"גינה\" into \"main\"",
+   "from": "גינה",
+   "into": "main",
+   "state": "open",
+   "created": "2026-11-20T02:18:00+02:00",
+   "merged_version": null
+  },
+  {
+   "id": "m1",
+   "title": "Merge \"בריכה\" into \"main\"",
+   "from": "בריכה",
+   "into": "main",
+   "state": "merged",
+   "created": "2026-11-14T23:54:00+02:00",
+   "merged_version": "559a0c8"
+  },
+  {
+   "id": "m3",
+   "title": "Try the green roof on main",
+   "from": "גג ירוק",
+   "into": "main",
+   "state": "closed",
+   "created": "2026-11-09T09:30:00+02:00",
+   "merged_version": null
+  }
+ ],
+ "storage": {
+  "history_bytes": 21400000,
+  "versions": 19
+ }
+}

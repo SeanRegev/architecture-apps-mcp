@@ -163,8 +163,52 @@ def _user() -> str:
     return name.strip() or "architect"
 
 
+def _full_name() -> str:
+    """The person's full name as the computer knows it ("Noam Ashkenazi", "נועם אשכנזי"), shown
+    as the author of new versions; the login name when there is none.
+    macOS: `id -F` (the account's full name). Windows: GetUserNameExW(NameDisplay), which is
+    empty on computers outside a domain, then the account's full name from NetUserGetInfo.
+    Linux/others: the GECOS field of the password entry."""
+    name = ""
+    try:
+        if sys.platform == "darwin":
+            import subprocess
+            r = subprocess.run(["id", "-F"], capture_output=True, text=True, timeout=3)
+            name = r.stdout.strip() if r.returncode == 0 else ""
+        elif sys.platform == "win32":
+            name = _windows_full_name()
+        else:
+            import pwd
+            name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except Exception:  # noqa: BLE001 - any problem: fall back to the login name
+        name = ""
+    name = re.sub(r"[<>\n\r]", "", name).strip()
+    return name or _user()
+
+
+def _windows_full_name() -> str:  # pragma: no cover - Windows only, checked by hand
+    import ctypes
+    size = ctypes.c_ulong(0)
+    secur32 = ctypes.windll.secur32
+    secur32.GetUserNameExW(3, None, ctypes.byref(size))  # 3 = NameDisplay
+    if size.value:
+        buf = ctypes.create_unicode_buffer(size.value)
+        if secur32.GetUserNameExW(3, buf, ctypes.byref(size)) and buf.value.strip():
+            return buf.value.strip()
+    netapi = ctypes.windll.netapi32
+    ptr = ctypes.c_void_p()
+    if netapi.NetUserGetInfo(None, _user(), 2, ctypes.byref(ptr)) == 0 and ptr.value:
+        try:
+            # USER_INFO_2: usri2_full_name is the 12th pointer-sized field
+            fields = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_wchar_p * 12)).contents
+            return (fields[11] or "").strip()
+        finally:
+            netapi.NetApiBufferFree(ptr)
+    return ""
+
+
 def _ident(author: str) -> bytes:
-    name = (author or "").strip() or _user()
+    name = (author or "").strip() or _full_name()
     name = re.sub(r"[<>\n\r]", "", name) or "architect"
     slug = re.sub(r"[^a-z0-9._-]", "", _user().lower()) or "architect"
     return f"{name} <{slug}@archapps.local>".encode("utf-8")
@@ -1384,6 +1428,8 @@ def undo_last_operation(path: str) -> dict:
             p.repo.refs[r] = v
         p.repo.refs.set_symbolic_ref(b"HEAD", e["head"].encode())
         p.save_stashes(e["stash"])
+        if isinstance(e.get("archived"), list):  # Phase 6a: archiving an option is undoable too
+            _write_json(p.gd / ARCHIVED_FILE, e["archived"])
         e["undone"] = True
         ops.append({"n": max(o.get("n", 0) for o in ops) + 1, "op": "undo",
                     "summary": f"Undid: {e['summary']}", "date": _now_iso(), "undone": False,
@@ -1391,3 +1437,117 @@ def undo_last_operation(path: str) -> dict:
         p.save_ops(ops)
         return {"undone": {"n": e["n"], "op": e["op"], "summary": e["summary"]},
                 "files_changed": sorted([*writes, *deletes])}
+
+
+# ------------------------------------------------------------------ Phase 4: reading versions
+
+def files_at(path: str, ref: str = "") -> dict:
+    """The files of one version, with their content ids (used by drawing_compare).
+    ref="" means the files on disk now. Content ids are git blob ids: equal id = equal bytes.
+    -> {"root": project root, "version": short id or "disk", "id": full commit id or None,
+        "files": {file: content id}}"""
+    with _open(path) as p:
+        if (ref or "").strip():
+            cid = p.resolve(ref)
+            return {"root": str(p.root), "version": _short(cid), "id": cid.decode(),
+                    "files": p.commit_files(cid)}
+        return {"root": str(p.root), "version": "disk", "id": None, "files": p.disk()}
+
+
+def read_file(path: str, ref: str, file: str, max_bytes: int | None = None) -> bytes:
+    """The bytes of `file` (relative to the project root) as it is in version `ref`
+    (ref="" = on disk now). Errors (ProjectError, plain): the file isn't in that version; it is
+    larger than max_bytes (message starts with "too big:"); its contents were thinned out."""
+    rel = (file or "").replace("\\", "/").strip("/")
+    with _open(path) as p:
+        if (ref or "").strip():
+            cid = p.resolve(ref)
+            sha = p.commit_files(cid).get(rel)
+            if sha is None:
+                raise ProjectError(f"'{rel}' isn't in version {_short(cid)}.")
+            chunks, n = [], 0
+            for data in p._blob_chunks(sha):
+                n += len(data)
+                if max_bytes is not None and n > max_bytes:
+                    raise ProjectError(f"too big: '{rel}' is larger than {max_bytes // (1024 * 1024)} MB.")
+                chunks.append(data)
+            return b"".join(chunks)
+        src = p.abs(rel)
+        if not src.is_file() or rel not in p.scan():
+            raise ProjectError(f"'{rel}' isn't in the project folder now.")
+        if max_bytes is not None and src.stat().st_size > max_bytes:
+            raise ProjectError(f"too big: '{rel}' is larger than {max_bytes // (1024 * 1024)} MB.")
+        with p._open_read(rel, src) as f:
+            return f.read()
+
+
+# ------------------------------------------------------------------ Phase 6a: archived options
+
+ARCHIVED_FILE = "archived.json"
+
+
+def _archived(p) -> list[str]:
+    """The stored archived names (as stored), whatever options exist."""
+    data = _read_json(p.gd / ARCHIVED_FILE, [])
+    return [n for n in data if isinstance(n, str)] if isinstance(data, list) else []
+
+
+def archived_options(path: str) -> list[str]:
+    """Names of archived options (hidden in the timeline, kept in the history), sorted.
+    Only options that exist are listed, under their current spelling (names compared without
+    regard to case); sorted like the options list (ignoring case)."""
+    with _open(path) as p:
+        keys = {_key(n) for n in _archived(p)}
+        return sorted((n for n in p.branches_map() if _key(n) in keys), key=_key)
+
+
+def archive_option(path: str, name: str, archive: bool = True) -> dict:
+    """Archive (or bring back with archive=False) option `name`. Only an option whose every version
+    is already in another option can be archived ("Option '<name>' has work that isn't in any other
+    option yet. Merge it first."); the current option and main can't. Recorded in the operation log
+    (undo_last_operation brings it back). -> {"option", "archived": bool, "contained_in": name}
+    Details decided while implementing: "contained in" = the option's last version is in the
+    history of another option (main first, then the others by name); an option with no work of
+    its own (same last version as main) can be archived too. Archiving an archived option, or
+    bringing back one that isn't archived, changes nothing and records nothing. contained_in is
+    None when bringing back an option no other option contains. The op log entry ("archive" /
+    "unarchive") keeps the archived list from before in its snapshot, and undo_last_operation
+    writes it back."""
+    with _open(path, write=True) as p:
+        bmap = p.branches_map()
+        hit = p.find(bmap, name or "")
+        if not hit:
+            raise ProjectError(f"There is no option called '{(name or '').strip()}'.")
+        bname, (ref, tip) = hit
+        others = sorted((n for n in bmap if n != bname),
+                        key=lambda n: (_key(n) != _key(MAIN_BRANCH), _key(n)))
+        from dulwich.graph import find_merge_base
+        inside = next((n for n in others
+                       if bmap[n][1] == tip or tip in find_merge_base(p.repo, [bmap[n][1], tip])),
+                      None)
+        stored = _archived(p)
+        is_archived = any(_key(n) == _key(bname) for n in stored)
+        result = {"option": bname, "archived": bool(archive), "contained_in": inside}
+        if bool(archive) == is_archived:
+            return result
+        if archive:
+            if _key(bname) == _key(MAIN_BRANCH):
+                raise ProjectError("The main option can't be archived.")
+            if ref == p.branch_ref():
+                raise ProjectError(f"You are working in option '{bname}' right now. Switch to "
+                                   "another option first.")
+            if inside is None:
+                raise ProjectError(f"Option '{bname}' has work that isn't in any other option "
+                                   "yet. Merge it first.")
+            new = [*stored, bname]
+        else:
+            new = [n for n in stored if _key(n) != _key(bname)]
+        disk = p.disk()
+        before = p.snapshot(disk)
+        before["archived"] = stored
+        _write_json(p.gd / ARCHIVED_FILE, new)
+        if archive:
+            p.record("archive", f'Archived option "{bname}"', before, disk)
+        else:
+            p.record("unarchive", f'Brought back option "{bname}"', before, disk)
+        return result

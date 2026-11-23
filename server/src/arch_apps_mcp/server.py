@@ -18,8 +18,13 @@ from . import (
     adobe,
     apps_sync,
     autocad,
+    combine,
+    compare_picture,
+    drawing_compare,
+    dwg_copies,
     installer,
     launcher,
+    merge_requests,
     project,
     revit,
     rhino,
@@ -422,7 +427,8 @@ def adobe_open(app: AdobeApp, path: str) -> dict:
 # ---------------------------------------------------------------- project versions
 HistoryView = Literal["versions", "changes", "options", "approvals", "put_aside", "operations", "storage"]
 VersionAction = Literal["restore", "undo_version", "new_option", "switch_option", "delete_option",
-                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy"]
+                        "approve", "put_aside", "bring_back", "undo_last", "plan_tidy", "tidy",
+                        "archive_option", "unarchive_option"]
 
 
 def _project_folder(path: str) -> str:
@@ -460,7 +466,9 @@ def project_status(path: str) -> dict:
 @tool(read_only=True)
 def project_history(path: str, show: HistoryView = "versions", old: str = "", new: str = "",
                     file: str = "", limit: int = 20) -> dict:
-    """Look back in a project. show:
+    """Look back in a project, as data for you. To SHOW the user the versions, history or options
+    ("show me the versions", "what was done", "תראה לי את הגרסאות", "מה ההיסטוריה", "אילו חלופות יש"),
+    call project_timeline instead: it opens the interactive timeline. show:
     versions (default): saved versions, newest first (file= only those that touched it; old= start
       from that version or option);
     changes: which files differ between version `old` (default the last one) and `new` (default
@@ -488,7 +496,7 @@ def project_history(path: str, show: HistoryView = "versions", old: str = "", ne
     return {show: result}
 
 
-@tool(title="Save a version")
+@tool(title="Save a version", ui=TIMELINE_UI)
 def project_save(path: str, message: str, files: list[str] | None = None, start_project: str = "") -> dict:
     """Save a version of the project: all changes, or only `files` (relative to the project folder).
     message: short, in the user's language, says what changed ("stairs moved to the north wall").
@@ -520,15 +528,34 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
         except project.ProjectError as e:
             return {"started": started, "saved": None, "apps": apps,
                     "note": f"The project was started, but no version was saved yet: {e}"}
-        return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+        copies = _dwg_copies_for(root, saved)  # first: a DWG's picture is drawn from its copy
+        out = {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+        return {**out, "dwg_copies": copies} if copies else out
     apps = apps_sync.save_documents(root, files)
     saved = project.commit(path, message, files)
+    copies = _dwg_copies_for(root, saved)  # first: a DWG's picture is drawn from its copy
     out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
+    if copies:
+        out["dwg_copies"] = copies
     try:
         compacted = storage_pack.maybe_compact(path)  # None when not needed
     except Exception:  # noqa: BLE001 - the version is saved; compacting can wait for next time
         compacted = None
     return {**out, "compacted": compacted} if compacted else out
+
+
+def _dwg_copies_for(root: str, saved: dict) -> dict | None:
+    """Hidden DXF copies of the version's DWG drawings that are open in AutoCAD (dwg_copies), so
+    compare and combine can read them. None when nothing was made or skipped; never fails the save."""
+    dwgs = sorted(f for f in set(saved.get("added", [])) | set(saved.get("changed", []))
+                  if f.lower().endswith(".dwg"))
+    if not dwgs:
+        return None
+    try:
+        res = dwg_copies.make_copies(root, dwgs)
+    except Exception:  # noqa: BLE001 - the version is saved; a copy is a bonus
+        return None
+    return res if res.get("made") or res.get("skipped") else None
 
 
 def _pictures_for(root: str, saved: dict) -> dict:
@@ -548,10 +575,12 @@ _NEEDS = {
     "delete_option": ("name", "the name of the option to delete"),
     "approve": ("name", "a name for the approval, e.g. \"client approved 3 Dec\""),
     "tidy": ("version", "the token from action='plan_tidy' (ask the user first)"),
+    "archive_option": ("name", "the name of the option to archive"),
+    "unarchive_option": ("name", "the name of the archived option to bring back"),
 }
 
 
-@tool(title="Go back, options and approvals")
+@tool(title="Go back, options and approvals", ui=TIMELINE_UI)
 def project_versions(path: str, action: VersionAction, version: str = "", name: str = "",
                      files: list[str] | None = None, message: str = "", put_aside: bool = False) -> dict:
     """Change which version of the project is on disk. Say in one line what will happen to the files
@@ -567,6 +596,8 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     plan_tidy: what thinning old in-between versions would free (changes nothing; named approvals,
       option tips and recent versions keep everything). Show the summary and ask: it can't be undone;
     tidy: do it, with the plan's token in `version`, then compact the history.
+    archive_option: hide option `name` from the timeline once all its work is in another option
+      (merged); it stays in the history and can be undone; unarchive_option: show it again.
     If unsaved changes are in the way the tool refuses: offer to save a version first, or call again
     with put_aside=true (restore, undo_version, switch_option)."""
     need = _NEEDS.get(action)
@@ -643,6 +674,10 @@ def _version_action(path, action, version, name, files, message, put_aside, inde
         return project.stash_pop(path, index)  # index checked by project_versions
     if action == "undo_last":
         return project.undo_last_operation(path)
+    if action == "archive_option":
+        return project.archive_option(path, name, True)
+    if action == "unarchive_option":
+        return project.archive_option(path, name, False)
     if action == "plan_tidy":
         return storage_thin.plan_thin(path)
     if action == "tidy":
@@ -653,7 +688,8 @@ def _version_action(path, action, version, name, files, message, put_aside, inde
 
 @tool(read_only=True, title="Show the project timeline", ui=TIMELINE_UI, visibility=["model", "app"])
 def project_timeline(path: str, limit: int = 60) -> dict:
-    """Show the project's history as an interactive timeline in the chat: every version as a card
+    """THE way to show the user the project's versions, history or options (also in Hebrew: "תראה לי
+    את הגרסאות", "היסטוריה", "חלופות"). Shows the history as an interactive timeline in the chat: every version as a card
     with its picture, message, date and changed files, one lane per design option, approvals
     marked. Use it when the user asks what was done lately, wants to see the versions or options,
     or to pick a version to compare or go back to. The screen can open pictures and compare a
@@ -667,6 +703,124 @@ def project_picture(path: str, version: str = "HEAD", file: str = "") -> Image:
     """The picture saved with a version (of `file`, or its first picture), e.g. to show the user
     what the drawing looked like then. version: id, option, approval or HEAD~N."""
     return Image(data=version_pictures.picture_bytes(path, version, file), format="png")
+
+
+ZoomMode = Literal["auto", "all", "changes"]
+
+
+@tool(read_only=True, title="Compare drawings between versions", visibility=["model", "app"])
+def project_compare(path: str, old: str = "HEAD", new: str = "", file: str = "") -> dict:
+    """What changed INSIDE the drawings between two versions: objects added, removed, changed
+    and moved (with the distance), per layer and per kind of object, and layers added, removed or
+    renamed. Rhino (.3dm) and DXF drawings are compared object by object; DWG and other files
+    only as files. old/new: id, option, approval, HEAD or HEAD~N; new="" means the files on disk
+    now (so the default is "since the last version"). file: one drawing, or "" for every drawing
+    that differs. Use it when the user asks what changed in a drawing; say it in two or three
+    plain sentences from `summary`, and show `project_compare_picture` when it helps."""
+    return drawing_compare.compare(path, old, new, file)
+
+
+@tool(read_only=True, title="Picture of what changed", visibility=["model", "app"])
+def project_compare_picture(path: str, old: str = "HEAD", new: str = "", file: str = "",
+                            zoom: ZoomMode = "auto") -> Image:
+    """A plan-view picture of what changed in one drawing between two versions: new objects
+    green, removed ones (and old places of moved or changed ones) red dashed, the rest grey.
+    zoom: auto (close in on the changes when they are small), all (the whole drawing) or
+    changes. For a DWG it shows the pictures saved with the two versions, changes in red.
+    Same old/new/file as project_compare (file may be "" when only one drawing differs)."""
+    return Image(data=compare_picture.picture(path, old, new, file, zoom=zoom), format="png")
+
+
+CombineAction = Literal["plan", "apply", "open_request", "request", "list_requests", "decide",
+                        "merge", "close_request", "reopen_request"]
+CombineMode = Literal["option", "version"]
+
+
+@tool(title="Combine design options", ui=TIMELINE_UI, visibility=["model", "app"])
+def project_combine(path: str, action: CombineAction = "plan", source: str = "",
+                    mode: CombineMode = "option", plan_id: str = "",
+                    choices: dict[str, str] | None = None, message: str = "",
+                    put_aside: bool = False, id: str = "", title: str = "",
+                    acknowledge: list[str] | None = None) -> dict:
+    """Bring the work of another design option, or of one version, into the current option.
+    Merge requests (Hebrew: מיזוג, בקשת מיזוג) are the usual way to combine a whole option: like
+    a review before anything changes.
+    open_request: ask to merge option `source` into the current option (`title` optional). It
+      shows the versions on each side, what to decide (both options changed the same object or
+      file), new objects of both options that overlap in the plan, and checks (with "needs": what
+      is still missing). An open request for the same options is returned instead of a new one.
+    request: show request `id` again; list_requests: the requests (`source`="all" for every one,
+      default only open ones).
+    decide: store the user's answers for request `id`: `choices` {key: "ours" | "theirs" |
+      "both"} and `acknowledge` [overlap keys the user has looked at]. Ask the user each one first.
+    merge: merge request `id` once every check passes, only after a yes: saves the merged version
+      (it can be undone with project_versions(action="undo_last"); the request opens again).
+    close_request / reopen_request: close or reopen request `id` without merging.
+    Without a request: action="plan" changes nothing: it says which files come in, which drawings
+    are combined object by object (Rhino, DXF) and what to decide; mode="option" combines option
+    `source` (also "bring this option up to date"), mode="version" takes only what version
+    `source` changed. action="apply" with the plan's `plan_id` and `choices` saves the combined
+    version, only after a yes. Never combine or merge without asking."""
+    if action == "plan":
+        if not source.strip():
+            raise BridgeError("Say which option (or version) to bring in: source=<name>.")
+        return combine.plan(path, source, mode)
+    if action == "open_request":
+        if not source.strip():
+            raise BridgeError("Say which option to merge in: source=<option name>.")
+        _project_writes("merge_request", path, f"open: {source}\n{title}")
+        return merge_requests.open_request(path, source, title)
+    if action == "list_requests":
+        return {"requests": merge_requests.list_requests(path, source.strip() or "open")}
+    if action in ("request", "decide", "merge", "close_request", "reopen_request"):
+        if not id.strip():
+            raise BridgeError(f"{action} needs id: the merge request's id (e.g. \"m1\"), see "
+                              "action='list_requests'.")
+        if action == "request":
+            return merge_requests.view(path, id)
+        _project_writes(f"merge_request_{action}", path,
+                        f"id: {id}  choices: {choices or {}}  acknowledge: {acknowledge or []}  "
+                        f"put_aside: {put_aside}\n{message}")
+        if action == "decide":
+            return merge_requests.decide(path, id, choices, acknowledge)
+        if action == "close_request":
+            return merge_requests.close(path, id)
+        if action == "reopen_request":
+            return merge_requests.reopen(path, id)
+        _refuse_unsaved_documents(path)
+        done = merge_requests.merge(path, id, message, put_aside)
+        return {**done, "result": _reload_after(path, done["result"])}
+    if action != "apply":
+        raise BridgeError(f"Unknown action {action!r}. Use one of: {', '.join(CombineAction.__args__)}.")
+    if not plan_id.strip():
+        raise BridgeError("apply needs the plan's id: call action='plan' first, show it to the user, "
+                          "then apply with plan_id.")
+    _project_writes("combine", path, f"plan: {plan_id}  choices: {choices or {}}  put_aside: {put_aside}\n{message}")
+    _refuse_unsaved_documents(path)
+    return _reload_after(path, combine.apply(path, plan_id, choices, message, put_aside))
+
+
+def _refuse_unsaved_documents(path: str) -> None:
+    """Refuse (BridgeError) while a project document is open with unsaved changes."""
+    root = project.find_project(path)
+    if root is not None:
+        open_unsaved = apps_sync.unsaved_documents(root)
+        if open_unsaved:
+            names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
+            raise BridgeError(
+                f"Open in an app with unsaved changes: {names}. Those changes would be lost. Ask the user "
+                "to save the document (or say how to keep it), save a version if they want, then try again."
+            )
+
+
+def _reload_after(path: str, result: dict) -> dict:
+    """Reopen the open documents a combine wrote (and copies it saved)."""
+    root = project.find_project(path)
+    if root is not None:
+        touched = sorted(set(_files_touched(result)) | set(result.get("copies") or []))
+        if touched:
+            result = {**result, "apps": apps_sync.reload_documents(root, touched)}
+    return result
 
 
 FolderAction = Literal["check", "plan", "apply", "undo"]

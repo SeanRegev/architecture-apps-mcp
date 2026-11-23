@@ -1,33 +1,37 @@
 {
  "project": "בית משפחת כהן, רעננה",
- "root": "/Users/noa/פרויקטים/בית כהן",
+ "root": "/Users/noam/פרויקטים/בית כהן",
  "option": "ראשי",
  "uncommitted": {
   "added": [],
   "changed": [
    "תוכניות/קומת-קרקע.dwg",
-   "חתכים/חתך-אא.dwg"
+   "חתכים/חתך-אא.dwg",
+   "מודל/נפחים.3dm"
   ],
   "deleted": []
  },
  "options": [
   {
    "name": "ראשי",
-   "head": "64ed9e5",
+   "head": "9e2c102",
    "current": true,
-   "lane": 0
+   "lane": 0,
+   "included": true
   },
   {
    "name": "חצר פנימית",
    "head": "f5b52ea",
    "current": false,
-   "lane": 1
+   "lane": 1,
+   "included": true
   },
   {
    "name": "קומה נוספת",
    "head": "b247a6b",
    "current": false,
-   "lane": 2
+   "lane": 2,
+   "included": false
   }
  ],
  "approvals": [
@@ -54,18 +58,77 @@
  ],
  "versions": [
   {
-   "id": "64ed9e55e7c084069d2af5eb545ec657144f0818",
-   "short": "64ed9e5",
-   "message": "חתך א-א מחדש עם גובהי תקרה",
-   "date": "2026-10-29T12:53:00+02:00",
-   "author": "נועה לוי",
+   "id": "9e2c102883163b2942a37832c585f039096f229e",
+   "short": "9e2c102",
+   "message": "שולבה החלופה \"חצר פנימית\" בחלופה \"ראשי\"",
+   "date": "2026-10-29T17:53:00+02:00",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
-    "0697da6"
+    "30681ea",
+    "f5b52ea"
    ],
    "heads": [
     "ראשי"
    ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "תוכניות/קומת-קרקע.dwg",
+    "מודל/נפחים.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "תוכניות/קומת-קרקע.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "combined_from": {
+    "option": "חצר פנימית",
+    "lane": 1,
+    "version": "f5b52ea"
+   },
+   "included": true
+  },
+  {
+   "id": "30681eafe4e590ab4a727bdc7b9d583d9c698545",
+   "short": "30681ea",
+   "message": "נלקח \"מרפסת גג ופרגולה\" מהחלופה \"קומה נוספת\"",
+   "date": "2026-10-29T15:53:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "64ed9e5"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "מודל/נפחים.3dm"
+   ],
+   "deleted": [],
+   "pictures": [],
+   "combined_from": null,
+   "included": true
+  },
+  {
+   "id": "64ed9e55e7c084069d2af5eb545ec657144f0818",
+   "short": "64ed9e5",
+   "message": "חתך א-א מחדש עם גובהי תקרה",
+   "date": "2026-10-29T12:53:00+02:00",
+   "author": "נועם אשכנזי",
+   "lane": 0,
+   "parents": [
+    "0697da6"
+   ],
+   "heads": [],
    "approvals": [],
    "automatic": false,
    "thinned": false,
@@ -89,14 +152,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "b247a6b2ce7da1d642954875fc3756e8c2bcd424",
    "short": "b247a6b",
    "message": "חדר עבודה בקומה העליונה",
    "date": "2026-10-29T01:53:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 2,
    "parents": [
     "956cf08"
@@ -112,14 +177,16 @@
     "גיליונות/היתר.indd"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "0697da64dc5bbfc081808a9febe68b66f28d50ef",
    "short": "0697da6",
    "message": "חניה ושער",
    "date": "2026-10-27T11:53:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "9173b58"
@@ -148,7 +215,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "9173b584ca9e7ece81955247deb5443a28ea0020",
@@ -171,14 +240,16 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "956cf08104e0281fabee0a0ce62f087975b11c3e",
    "short": "956cf08",
    "message": "מרפסת גג ופרגולה",
    "date": "2026-10-27T04:40:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 2,
    "parents": [
     "ee8845f"
@@ -199,7 +270,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "ee8845f80ca822623ee4845074d387c4f4481982",
@@ -222,14 +295,16 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "d1b34b228e53aeb47cdd7fe4cc6682f5bc743e88",
    "short": "d1b34b2",
    "message": "תוכניות להיתר, גיליונות A-100 עד A-104",
    "date": "2026-10-26T18:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "4d29a8b"
@@ -259,14 +334,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "aa4425e505f8efb5c76bf9907391658aef6bd266",
    "short": "aa4425e",
    "message": "חדרי שינה בקומה השנייה",
    "date": "2026-10-26T12:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 2,
    "parents": [
     "e3cd404"
@@ -282,14 +359,16 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "4d29a8bab7bdfd73cfa5f510fa50367f0628bccf",
    "short": "4d29a8b",
    "message": "עדכון כלים סניטריים",
    "date": "2026-10-24T20:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "3b0a53c"
@@ -311,14 +390,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "e3cd404e4b12cfb9563ffd8d0fe5364e470b7820",
    "short": "e3cd404",
    "message": "קומה נוספת: נפחים",
    "date": "2026-10-24T03:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 2,
    "parents": [
     "cc90fce"
@@ -347,14 +428,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "f5b52ead9d614b66f5f4f9d402da0f4476844d5a",
    "short": "f5b52ea",
    "message": "גגון מעל החצר",
    "date": "2026-10-23T17:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 1,
    "parents": [
     "3d28ff6"
@@ -384,14 +467,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "be8e501093ab446a3ba1bc8066d7297dab20c2ed",
    "short": "be8e501",
    "message": "בדיקת ביתן זכוכית",
    "date": "2026-10-22T07:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 3,
    "parents": [
     "3b0a53c"
@@ -407,14 +492,16 @@
    ],
    "changed": [],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "3b0a53cb0e1d61e19b2575f4d1f96385eb325490",
    "short": "3b0a53c",
    "message": "תיאום רשת קונסטרוקציה עם המהנדס",
    "date": "2026-10-22T02:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "cc90fce"
@@ -442,14 +529,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "3d28ff6914a507ad5748b68c3749a0758e108469",
    "short": "3d28ff6",
    "message": "בדיקת זיגוג סביב החצר",
    "date": "2026-10-21T20:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 1,
    "parents": [
     "0235be8"
@@ -472,14 +561,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cc90fce03cf159c1e81b95f2b574484544f3bfe3",
    "short": "cc90fce",
    "message": "חזיתות: פתחים בחזית הדרומית",
    "date": "2026-10-20T14:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "388c7d0"
@@ -508,14 +599,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "0235be8c67dd0429b35cb0cce35b4ac176729405",
    "short": "0235be8",
    "message": "חצר עם עץ זית",
    "date": "2026-10-19T00:57:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 1,
    "parents": [
     "c7ed2db"
@@ -531,7 +624,9 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c7ed2dbe1ebdf71358338991412e1db383025c82",
@@ -553,14 +648,16 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "388c7d09144b290702a25828d66ed961f67208bf",
    "short": "388c7d0",
    "message": "רשימת חלונות",
    "date": "2026-10-18T14:34:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "4f50480"
@@ -583,14 +680,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c72242bc41f4c924ed66304ebe000eb31dd9e2fa",
    "short": "c72242b",
    "message": "הסלון סביב החצר",
    "date": "2026-10-18T07:34:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 1,
    "parents": [
     "cd81cfa"
@@ -612,14 +711,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "4f50480058c50dedabf03f60da9823d5bbefe0b4",
    "short": "4f50480",
    "message": "חדרי שינה אחרי שיחה עם הלקוחות",
    "date": "2026-10-17T02:34:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "0f1b23d"
@@ -640,7 +741,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "0f1b23d7b17bbe289e0786e6cb77502fc9effe13",
@@ -662,14 +765,16 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cd81cfa1f6a3043cce62bcb6e43db295f7fb3527",
    "short": "cd81cfa",
    "message": "חלופת חצר: חלל מרכזי",
    "date": "2026-10-15T19:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 1,
    "parents": [
     "5ee625e"
@@ -692,14 +797,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "cae84289a85ec09f936a05f242c7a8aeb610f83a",
    "short": "cae8428",
    "message": "מדרגות הועברו לקיר הצפוני",
    "date": "2026-10-15T14:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "5ee625e"
@@ -713,14 +820,16 @@
     "חזיתות/דרום.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "5ee625ec7bae920a23198761a96bbe92727c9e35",
    "short": "5ee625e",
    "message": "תוספת ממ\"ד בצד המזרחי",
    "date": "2026-10-14T22:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "22a67f5"
@@ -751,14 +860,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "22a67f53ce12ae3abb4655ceb36ef9ff5c1c981c",
    "short": "22a67f5",
    "message": "הצגה ללקוח",
    "date": "2026-10-13T11:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "74d69e9"
@@ -781,14 +892,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "74d69e9ff6f6a2a2343460d08bdaec845d88e11a",
    "short": "74d69e9",
    "message": "מטבח פתוח לסלון",
    "date": "2026-10-13T05:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "a1fc5f6"
@@ -804,14 +917,16 @@
     "תוכניות/קומה-א.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "a1fc5f6fac7cfe6dcfec28e6a08fb775afd5884e",
    "short": "a1fc5f6",
    "message": "קומת קרקע, סקיצה ראשונה",
    "date": "2026-10-11T13:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "f0107f2"
@@ -825,14 +940,16 @@
     "חזיתות/דרום.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "f0107f2bde8f368bad67718e68aba73df9ab9922",
    "short": "f0107f2",
    "message": "מדידה וקירות קיימים",
    "date": "2026-10-10T11:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "bf5f712"
@@ -863,14 +980,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "bf5f7125d9f17bdc016d21c983eff7b3fe0af37d",
    "short": "bf5f712",
    "message": "סקיצה מוקדמת 6",
    "date": "2026-10-10T02:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "b3a769c"
@@ -891,14 +1010,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "b3a769ccdf117f575709ae0c9ca8ac661deab3d3",
    "short": "b3a769c",
    "message": "סקיצה מוקדמת 5",
    "date": "2026-10-08T13:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "e5e3a88"
@@ -915,14 +1036,16 @@
     "תוכניות/קומת-קרקע.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "e5e3a8861c0c0d5a6e0af5cddd532eee16242265",
    "short": "e5e3a88",
    "message": "סקיצה מוקדמת 4",
    "date": "2026-10-08T06:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "540c8f3"
@@ -943,14 +1066,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "540c8f3f8de8496ad0000d62311d8857a133c486",
    "short": "540c8f3",
    "message": "סקיצה מוקדמת 3",
    "date": "2026-10-08T00:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "1eeb209"
@@ -971,14 +1096,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "1eeb2093e3ec3ef658100e7030280f4081381ff4",
    "short": "1eeb209",
    "message": "סקיצה מוקדמת 2",
    "date": "2026-10-06T20:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [
     "c6b0b49"
@@ -999,14 +1126,16 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c6b0b49c820c3d37ef9b024b6f1ad7c5c216dc62",
    "short": "c6b0b49",
    "message": "סקיצה מוקדמת 1",
    "date": "2026-10-06T08:30:00+02:00",
-   "author": "נועה לוי",
+   "author": "נועם אשכנזי",
    "lane": 0,
    "parents": [],
    "heads": [],
@@ -1032,12 +1161,14 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   }
  ],
  "more": false,
  "storage": {
   "history_bytes": 48300000,
-  "versions": 34
+  "versions": 36
  }
 }

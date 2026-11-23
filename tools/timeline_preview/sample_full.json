@@ -6,28 +6,32 @@
   "added": [],
   "changed": [
    "plans/ground-floor.dwg",
-   "sections/section-aa.dwg"
+   "sections/section-aa.dwg",
+   "model/massing.3dm"
   ],
   "deleted": []
  },
  "options": [
   {
    "name": "Main scheme",
-   "head": "76e362b",
+   "head": "9b70d01",
    "current": true,
-   "lane": 0
+   "lane": 0,
+   "included": true
   },
   {
    "name": "Courtyard",
    "head": "6d2f705",
    "current": false,
-   "lane": 1
+   "lane": 1,
+   "included": true
   },
   {
    "name": "Extra storey",
    "head": "2328706",
    "current": false,
-   "lane": 2
+   "lane": 2,
+   "included": false
   }
  ],
  "approvals": [
@@ -54,6 +58,67 @@
  ],
  "versions": [
   {
+   "id": "9b70d01fc2f87fd270e9faed077cca92beaf7dba",
+   "short": "9b70d01",
+   "message": "Combined option \"Courtyard\" into \"Main scheme\"",
+   "date": "2026-10-29T17:53:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "28ae2e8",
+    "6d2f705"
+   ],
+   "heads": [
+    "Main scheme"
+   ],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "plans/ground-floor.dwg",
+    "model/massing.3dm"
+   ],
+   "deleted": [],
+   "pictures": [
+    {
+     "file": "plans/ground-floor.dwg",
+     "app": "autocad",
+     "width": 240,
+     "height": 160
+    }
+   ],
+   "combined_from": {
+    "option": "Courtyard",
+    "lane": 1,
+    "version": "6d2f705"
+   },
+   "included": true
+  },
+  {
+   "id": "28ae2e83a5b5f22ac5242fd766d6c17441cfd157",
+   "short": "28ae2e8",
+   "message": "Took \"Roof terrace and pergola\" from option \"Extra storey\"",
+   "date": "2026-10-29T15:53:00+02:00",
+   "author": "Noa Levi",
+   "lane": 0,
+   "parents": [
+    "76e362b"
+   ],
+   "heads": [],
+   "approvals": [],
+   "automatic": false,
+   "thinned": false,
+   "added": [],
+   "changed": [
+    "model/massing.3dm"
+   ],
+   "deleted": [],
+   "pictures": [],
+   "combined_from": null,
+   "included": true
+  },
+  {
    "id": "76e362bdaf59d6184dc01c875e56bc23734665d1",
    "short": "76e362b",
    "message": "Section A-A redrawn with new slab heights",
@@ -63,9 +128,7 @@
    "parents": [
     "d07df7c"
    ],
-   "heads": [
-    "Main scheme"
-   ],
+   "heads": [],
    "approvals": [],
    "automatic": false,
    "thinned": false,
@@ -89,7 +152,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "2328706a9ff23b8e0d2b4403695078b063a1c663",
@@ -112,7 +177,9 @@
     "sheets/permit-set.indd"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "d07df7cc18ff974ea86ad69678d8281f9ca02bf5",
@@ -148,7 +215,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "d6e188e42031b542cd58e94769e411c602b3bc53",
@@ -171,7 +240,9 @@
     "sheets/permit-set.indd"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "7f064b137ff63288909793f1ec5938ea2eac8431",
@@ -199,7 +270,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "a0071b5bfd137d978c7af3ab16706ccc625b05fa",
@@ -222,7 +295,9 @@
     "sections/section-aa.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "3d7f859432f803f6cfccccb81116e8a998048501",
@@ -259,7 +334,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "33eaa86f00f692e51326ea473ffb7043b6d481b4",
@@ -282,7 +359,9 @@
     "sections/section-aa.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "48d320cddca95017f396e75ab46dccfb8889e58e",
@@ -311,7 +390,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "65de48ec3644aff529812078d870f071db761f92",
@@ -347,7 +428,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "6d2f705ddc888b3a0d243bf81df7af406e48cbc6",
@@ -384,7 +467,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c3a3030a300d680aebf5aa1907e431a55e6dfee8",
@@ -407,7 +492,9 @@
    ],
    "changed": [],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": false
   },
   {
    "id": "156b6755a6d9933ecbf3f5fe7f366d6fc3a1f18f",
@@ -442,7 +529,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "d85a141d326b6b3117d51d1d8dca9b4691afc00f",
@@ -472,7 +561,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "c60646a0fc4c9fe9e7aeb4a7860813997216e4ed",
@@ -508,7 +599,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "a953971ef51eb4f73210e30d57ddbd45f603a04d",
@@ -531,7 +624,9 @@
     "sections/section-aa.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "b6e5c5cbea2fcbdcae5f215d5a4f80b0e7094924",
@@ -553,7 +648,9 @@
     "plans/ground-floor.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "353c6b4edb17c4c9b906a6e0624587afd45d632b",
@@ -583,7 +680,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "f884629975be6610aacf7a1390fb222caf453f66",
@@ -612,7 +711,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "ba1ac87e3a63ad8e0d7bff57232ecdf646200295",
@@ -640,7 +741,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "2d7c2019aae10011e38e5d6b4510c73a85ddc5cd",
@@ -662,7 +765,9 @@
     "plans/ground-floor.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "a29171498f97bc14d5631270cdfc503698184f95",
@@ -692,7 +797,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "82032344ed98a3104c2f0d7d642f974640287472",
@@ -713,7 +820,9 @@
     "elevations/south.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "69012addaa7326313f19670af60acf3405abaf1f",
@@ -751,7 +860,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "ba949220e65bb9764ee6e695f7fd538c9cb54294",
@@ -781,7 +892,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "9f07746867f964563a668749ed99e7dde936a805",
@@ -804,7 +917,9 @@
     "sections/section-aa.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "31b3c27ad91284724de43c415df9eff44c2eecab",
@@ -825,7 +940,9 @@
     "elevations/south.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "f40b746f0126c36e3e14e063b8b14cf505c53978",
@@ -863,7 +980,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "4099d350221c72a5fe861bfa1d25305c612de5b9",
@@ -891,7 +1010,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "6d61590f3eec910d8479195d045b4f619ae1f413",
@@ -915,7 +1036,9 @@
     "plans/ground-floor.dwg"
    ],
    "deleted": [],
-   "pictures": []
+   "pictures": [],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "58370fa4b2106ffe5ce8d7ac56ddeeb5cc58632b",
@@ -943,7 +1066,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "8803430a5a26ec211d1304ddad499b9b0698c0e1",
@@ -971,7 +1096,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "e0e350c0bd2902c98ca2227db7a182697fe80d27",
@@ -999,7 +1126,9 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   },
   {
    "id": "6ce4b3ac23f23bcf568435eafc26784a2a392fca",
@@ -1032,12 +1161,14 @@
      "width": 240,
      "height": 160
     }
-   ]
+   ],
+   "combined_from": null,
+   "included": true
   }
  ],
  "more": false,
  "storage": {
   "history_bytes": 48300000,
-  "versions": 34
+  "versions": 36
  }
 }

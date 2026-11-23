@@ -441,3 +441,95 @@ def test_envelope_never_jumps_when_reversed():
     since = env.since
     env.set(False, 3.0)                                                  # same target: no restart
     assert env.since == since
+
+
+# ------------------------------------------------------------ the Stop button: words, time limit, language
+def test_stop_button_says_giving_back_for_at_most_5_s_then_the_frame_goes():
+    b = glow.StopButton("autocad")
+    assert b.title() == glow.button_title("autocad") and b.allow(True, 100.0)
+    b.press(100.0)
+    assert b.title() == "Giving AutoCAD back…"
+    assert b.allow(True, 100.0 + glow.GIVE_BACK_MAX - 0.1)                  # live mode may still answer
+    assert not b.allow(True, 100.0 + glow.GIVE_BACK_MAX + 0.1)              # then it goes regardless
+    assert not b.allow(True, 100.0 + glow.STOP_FORGET - 1)                  # and stays gone
+    assert b.title() == "Giving AutoCAD back…"
+
+
+def test_stop_button_is_reset_when_the_frame_comes_back():
+    b = glow.StopButton("rhino")
+    b.press(10.0)
+    assert not b.allow(False, 11.0)                                         # the frame went
+    assert b.title() == "Claude is working in Rhino  ·  Stop"               # next time: fresh
+    assert b.allow(True, 12.0)
+    b.press(20.0)
+    assert b.allow(True, 20.0 + glow.STOP_FORGET + 1)                       # long after: new work shows
+    assert b.title() == "Claude is working in Rhino  ·  Stop"
+
+
+@pytest.mark.parametrize("plat", ["mac", "win"])
+@pytest.mark.parametrize("app", OTHER_APPS)
+def test_stop_hides_every_apps_frame_at_once(g, app, plat):
+    with g.working(app):
+        assert g.should_show(util.HOME, app, plat)
+        g.press_stop(util.HOME, app, plat)
+        assert not g.should_show(util.HOME, app, plat)
+
+
+def test_hebrew_button_words_read_right_to_left():
+    t = glow.button_title("autocad", "he")
+    assert t.startswith(glow.RTL_START) and t.endswith(glow.RTL_END)
+    assert "Claude עובד ב-AutoCAD" in t and "עצירה" in t
+    assert glow.giving_back_title("rhino", "he") == glow.RTL_START + "מחזיר את Rhino…" + glow.RTL_END
+    assert glow.StopButton("photoshop", "he").title() == glow.button_title("photoshop", "he")
+    assert glow.giving_back_title("rhino") == "Giving Rhino back…"
+
+
+@pytest.mark.parametrize("tags, lang", [
+    (["he-IL", "en-US"], "he"), (["he"], "he"), (["iw_IL"], "he"), (['"he-IL"'], "he"),
+    (["en-IL", "he-IL"], "en"), (["en-US"], "en"), ([], "en"), (None, "en"), (["", "he"], "he"),
+])
+def test_language_from_the_preferred_list(tags, lang):
+    assert glow.language_of(tags) == lang
+
+
+def test_system_language_on_each_system(monkeypatch):
+    monkeypatch.delenv("ARCH_APPS_GLOW_LANG", raising=False)
+    monkeypatch.setattr(glow, "_mac_languages", lambda: ["he-IL", "en-US"])
+    monkeypatch.setattr(glow, "_win_ui_language", lambda: 0x040D)          # he-IL
+    assert glow.system_language("mac") == "he" and glow.system_language("win") == "he"
+    monkeypatch.setattr(glow, "_mac_languages", lambda: ["en-GB"])
+    monkeypatch.setattr(glow, "_win_ui_language", lambda: 0x0409)          # en-US
+    assert glow.system_language("mac") == "en" and glow.system_language("win") == "en"
+    assert glow.system_language("linux") == "en"
+    monkeypatch.setattr(glow, "platform", lambda: "win")
+    assert glow.system_language() == "en"
+    monkeypatch.setenv("ARCH_APPS_GLOW_LANG", "he")
+    assert glow.system_language("mac") == "he"
+
+
+def test_mac_languages_from_defaults_when_pyobjc_is_missing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "Foundation", None)                    # import fails
+    out = '(\n    "he-IL",\n    "en-IL"\n)\n'
+    monkeypatch.setattr(glow.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr=""))
+    assert glow._mac_languages() == ['"he-IL"', '"en-IL"']
+    assert glow.language_of(glow._mac_languages()) == "he"
+
+    def broken(*a, **k):
+        raise OSError("no defaults")
+    monkeypatch.setattr(glow.subprocess, "run", broken)
+    assert glow._mac_languages() == []
+
+
+def test_mac_languages_from_pyobjc(monkeypatch):
+    import types
+    fake = types.SimpleNamespace(NSLocale=types.SimpleNamespace(preferredLanguages=lambda: ["he-IL"]))
+    monkeypatch.setitem(sys.modules, "Foundation", fake)
+    assert glow._mac_languages() == ["he-IL"]
+
+
+def test_windows_ui_language_unknown_off_windows():
+    if os.name != "nt":
+        assert glow._win_ui_language() == 0
+    else:
+        assert isinstance(glow._win_ui_language(), int)

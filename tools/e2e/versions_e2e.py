@@ -59,7 +59,7 @@ async def main():
                     return {"__text__": text}
 
             tools = {t.name: t for t in (await s.list_tools()).tools}
-            check("server lists 36 tools", len(tools) == 36, str(len(tools)))
+            check("server lists 39 tools", len(tools) == 39, str(len(tools)))
             check("the 4 project tools are there", {"project_status", "project_history", "project_save", "project_versions"} <= tools.keys())
             check("status/history marked read-only, save/versions not",
                   tools["project_status"].annotations.read_only_hint and tools["project_history"].annotations.read_only_hint

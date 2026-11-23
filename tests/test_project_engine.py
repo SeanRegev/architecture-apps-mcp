@@ -760,5 +760,6 @@ def test_user_fallback(monkeypatch):
         raise OSError("no user")
 
     monkeypatch.setattr(pj.getpass, "getuser", boom)
+    monkeypatch.setattr(pj, "_full_name", lambda: pj._user())  # and no full name either
     assert pj._user() == "architect"
     assert pj._ident("") == b"architect <architect@archapps.local>"

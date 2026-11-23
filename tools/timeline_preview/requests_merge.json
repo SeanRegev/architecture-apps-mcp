@@ -1,0 +1,450 @@
+{
+ "en": {
+  "m2": {
+   "id": "m2",
+   "title": "Merge \"גינה\" into \"main\"",
+   "from": "גינה",
+   "into": "main",
+   "state": "open",
+   "created": "2026-11-20T02:18:00+02:00",
+   "author": "Noa Levi",
+   "merged_version": null,
+   "closed": null,
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [
+     {
+      "short": "6463c57",
+      "message": "Garden pergola",
+      "date": "2026-11-19T23:54:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "a8893d2",
+      "message": "Olive tree and lawn",
+      "date": "2026-11-14T09:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "5c6ddee",
+      "message": "Garden paths",
+      "date": "2026-11-09T21:30:00+02:00",
+      "author": "Noa Levi"
+     }
+    ],
+    "into": [
+     {
+      "short": "6afd111",
+      "message": "Permit sheets updated",
+      "date": "2026-11-18T09:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "559a0c8",
+      "message": "Merge request m1: \"בריכה\" into \"main\"",
+      "date": "2026-11-15T09:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "b32e6c3",
+      "message": "Pool fence",
+      "date": "2026-11-13T09:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "d3e9c1b",
+      "message": "Pool deck and steps",
+      "date": "2026-11-08T21:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "97709b0",
+      "message": "Pool outline",
+      "date": "2026-11-05T21:30:00+02:00",
+      "author": "Noa Levi"
+     },
+     {
+      "short": "9f3f63b",
+      "message": "Window schedule",
+      "date": "2026-11-12T09:30:00+02:00",
+      "author": "Noa Levi"
+     }
+    ]
+   },
+   "plan": {
+    "token": "5be0c9a1f2d3",
+    "mode": "option",
+    "into": "main",
+    "from": {
+     "name": "גינה",
+     "version": "6463c57",
+     "message": "Garden pergola"
+    },
+    "base": "09f9fe7",
+    "already_included": false,
+    "take": [
+     "sheets/garden-planting.pdf"
+    ],
+    "merged": [
+     {
+      "file": "plans/site.dxf",
+      "applied": 7,
+      "layers": []
+     }
+    ],
+    "conflicts": [
+     {
+      "key": "model/house.3dm#c1",
+      "file": "model/house.3dm",
+      "level": "object",
+      "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
+      "options": [
+       "ours",
+       "theirs"
+      ],
+      "note": null,
+      "what": "object",
+      "ours": "moved",
+      "theirs": "changed",
+      "type": "polysurface",
+      "layer": "TERRACE",
+      "name": "Terrace steps"
+     },
+     {
+      "key": "sheets/permit.pdf",
+      "file": "sheets/permit.pdf",
+      "level": "file",
+      "options": [
+       "ours",
+       "theirs",
+       "both"
+      ],
+      "description": "sheets/permit.pdf: changed in this option, changed in the other option.",
+      "note": null
+     }
+    ],
+    "summary": [
+     "Combining option \"גינה\" into \"main\": 1 file comes in, 1 drawing combined object by object, 2 things to decide."
+    ]
+   },
+   "plan_note": null,
+   "overlaps": [
+    {
+     "key": "overlap:plans/site.dxf#4F2A|9C11",
+     "file": "plans/site.dxf",
+     "ours": {
+      "id": "4F2A",
+      "type": "polyline",
+      "layer": "POOL",
+      "name": ""
+     },
+     "theirs": {
+      "id": "9C11",
+      "type": "hatch",
+      "layer": "GARDEN",
+      "name": ""
+     },
+     "description": "Polyline on POOL (this option) overlaps hatch on GARDEN (option \"גינה\")."
+    }
+   ],
+   "checks": [
+    {
+     "key": "on_target",
+     "ok": true,
+     "text": "You're on option 'main'."
+    },
+    {
+     "key": "conflicts",
+     "ok": false,
+     "text": "2 things both options changed need a decision."
+    },
+    {
+     "key": "overlaps",
+     "ok": false,
+     "text": "1 overlap in the plan needs a look."
+    },
+    {
+     "key": "open_documents",
+     "ok": true,
+     "text": "No project drawing is open with unsaved changes."
+    }
+   ],
+   "can_merge": false,
+   "needs": [
+    "Decide the 2 things both options changed.",
+    "Look at the 1 overlap in the plan."
+   ]
+  },
+  "m1": {
+   "id": "m1",
+   "title": "Merge \"בריכה\" into \"main\"",
+   "from": "בריכה",
+   "into": "main",
+   "state": "merged",
+   "created": "2026-11-14T23:54:00+02:00",
+   "author": "Noa Levi",
+   "merged_version": "559a0c8",
+   "closed": null,
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [],
+    "into": []
+   },
+   "plan": null,
+   "plan_note": null,
+   "overlaps": [],
+   "checks": [],
+   "can_merge": false,
+   "needs": []
+  },
+  "m3": {
+   "id": "m3",
+   "title": "Try the green roof on main",
+   "from": "גג ירוק",
+   "into": "main",
+   "state": "closed",
+   "created": "2026-11-09T09:30:00+02:00",
+   "author": "Noa Levi",
+   "merged_version": null,
+   "closed": "2026-11-10T09:30:00+02:00",
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [],
+    "into": []
+   },
+   "plan": null,
+   "plan_note": null,
+   "overlaps": [],
+   "checks": [],
+   "can_merge": false,
+   "needs": []
+  }
+ },
+ "he": {
+  "m2": {
+   "id": "m2",
+   "title": "Merge \"גינה\" into \"main\"",
+   "from": "גינה",
+   "into": "main",
+   "state": "open",
+   "created": "2026-11-20T02:18:00+02:00",
+   "author": "נועם אשכנזי",
+   "merged_version": null,
+   "closed": null,
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [
+     {
+      "short": "227cee0",
+      "message": "פרגולה בגינה",
+      "date": "2026-11-19T23:54:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "38795c1",
+      "message": "עץ זית ומדשאה",
+      "date": "2026-11-14T09:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "baa87ea",
+      "message": "שבילים בגינה",
+      "date": "2026-11-09T21:30:00+02:00",
+      "author": "נועם אשכנזי"
+     }
+    ],
+    "into": [
+     {
+      "short": "1f440da",
+      "message": "עדכון גיליונות להיתר",
+      "date": "2026-11-18T09:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "36ec573",
+      "message": "Merge request m1: \"בריכה\" into \"main\"",
+      "date": "2026-11-15T09:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "10402f7",
+      "message": "גדר לבריכה",
+      "date": "2026-11-13T09:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "6e7a6c2",
+      "message": "דק ומדרגות לבריכה",
+      "date": "2026-11-08T21:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "3c7cc99",
+      "message": "קו מתאר לבריכה",
+      "date": "2026-11-05T21:30:00+02:00",
+      "author": "נועם אשכנזי"
+     },
+     {
+      "short": "5cb3b0f",
+      "message": "רשימת חלונות",
+      "date": "2026-11-12T09:30:00+02:00",
+      "author": "נועם אשכנזי"
+     }
+    ]
+   },
+   "plan": {
+    "token": "5be0c9a1f2d3",
+    "mode": "option",
+    "into": "main",
+    "from": {
+     "name": "גינה",
+     "version": "227cee0",
+     "message": "פרגולה בגינה"
+    },
+    "base": "ae6706d",
+    "already_included": false,
+    "take": [
+     "sheets/garden-planting.pdf"
+    ],
+    "merged": [
+     {
+      "file": "plans/site.dxf",
+      "applied": 7,
+      "layers": []
+     }
+    ],
+    "conflicts": [
+     {
+      "key": "model/house.3dm#c1",
+      "file": "model/house.3dm",
+      "level": "object",
+      "description": "Polysurface on TERRACE: moved in this option, changed in the other.",
+      "options": [
+       "ours",
+       "theirs"
+      ],
+      "note": null,
+      "what": "object",
+      "ours": "moved",
+      "theirs": "changed",
+      "type": "polysurface",
+      "layer": "TERRACE",
+      "name": "Terrace steps"
+     },
+     {
+      "key": "sheets/permit.pdf",
+      "file": "sheets/permit.pdf",
+      "level": "file",
+      "options": [
+       "ours",
+       "theirs",
+       "both"
+      ],
+      "description": "sheets/permit.pdf: changed in this option, changed in the other option.",
+      "note": null
+     }
+    ],
+    "summary": [
+     "Combining option \"גינה\" into \"main\": 1 file comes in, 1 drawing combined object by object, 2 things to decide."
+    ]
+   },
+   "plan_note": null,
+   "overlaps": [
+    {
+     "key": "overlap:plans/site.dxf#4F2A|9C11",
+     "file": "plans/site.dxf",
+     "ours": {
+      "id": "4F2A",
+      "type": "polyline",
+      "layer": "POOL",
+      "name": ""
+     },
+     "theirs": {
+      "id": "9C11",
+      "type": "hatch",
+      "layer": "GARDEN",
+      "name": ""
+     },
+     "description": "Polyline on POOL (this option) overlaps hatch on GARDEN (option \"גינה\")."
+    }
+   ],
+   "checks": [
+    {
+     "key": "on_target",
+     "ok": true,
+     "text": "You're on option 'main'."
+    },
+    {
+     "key": "conflicts",
+     "ok": false,
+     "text": "2 things both options changed need a decision."
+    },
+    {
+     "key": "overlaps",
+     "ok": false,
+     "text": "1 overlap in the plan needs a look."
+    },
+    {
+     "key": "open_documents",
+     "ok": true,
+     "text": "No project drawing is open with unsaved changes."
+    }
+   ],
+   "can_merge": false,
+   "needs": [
+    "Decide the 2 things both options changed.",
+    "Look at the 1 overlap in the plan."
+   ]
+  },
+  "m1": {
+   "id": "m1",
+   "title": "Merge \"בריכה\" into \"main\"",
+   "from": "בריכה",
+   "into": "main",
+   "state": "merged",
+   "created": "2026-11-14T23:54:00+02:00",
+   "author": "נועם אשכנזי",
+   "merged_version": "36ec573",
+   "closed": null,
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [],
+    "into": []
+   },
+   "plan": null,
+   "plan_note": null,
+   "overlaps": [],
+   "checks": [],
+   "can_merge": false,
+   "needs": []
+  },
+  "m3": {
+   "id": "m3",
+   "title": "לנסות את הגג הירוק בראשי",
+   "from": "גג ירוק",
+   "into": "main",
+   "state": "closed",
+   "created": "2026-11-09T09:30:00+02:00",
+   "author": "נועם אשכנזי",
+   "merged_version": null,
+   "closed": "2026-11-10T09:30:00+02:00",
+   "choices": {},
+   "acknowledged": [],
+   "versions": {
+    "from": [],
+    "into": []
+   },
+   "plan": null,
+   "plan_note": null,
+   "overlaps": [],
+   "checks": [],
+   "can_merge": false,
+   "needs": []
+  }
+ }
+}

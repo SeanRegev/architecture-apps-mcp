@@ -6,6 +6,9 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
     "mcp==2.3.0",
     "dulwich==1.2.21",
+    "ezdxf==1.4.5",
+    "pillow==13.0.0",
+    "rhino3dm==8.17.0; sys_platform != 'darwin' or platform_release >= '22'",
     "pywin32==312; sys_platform == 'win32'",
     "pyobjc-framework-Quartz==13.0; sys_platform == 'darwin'",
 ]

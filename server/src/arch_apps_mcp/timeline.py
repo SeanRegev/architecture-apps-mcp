@@ -12,7 +12,9 @@ How it stays fast: the repo is opened once and every version reachable from an o
 approval is read once (commit objects only); the files a version changed come from comparing
 trees (never file contents), and only for the versions returned. Pictures come from the small
 JSON index next to each version's pictures (PNG files are never read). Versions only an approval
-still reaches (their option was deleted) sit on one extra lane after the options' lanes.
+still reaches (their option was deleted) sit on one extra lane after the options' lanes. Lanes
+follow first parents: a combined version (two parents, project_combine) stays on its option's lane
+and the versions it brought in stay on the other option's lane.
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ from pathlib import Path
 from dulwich.diff_tree import tree_changes
 from dulwich.objects import Commit, Tag
 
-from . import apps_sync, project, storage_thin, version_pictures
+from . import apps_sync, merge_requests, project, storage_thin, version_pictures
 
 MAX_VERSIONS = 200
 
@@ -104,13 +106,24 @@ def timeline(path: str, limit: int = 60) -> dict:
     """-> {
       "project": name, "root": abs path, "option": current option name,
       "uncommitted": {"added": [...], "changed": [...], "deleted": [...]}  (like status),
-      "options": [{"name", "head": short id or None, "current": bool, "lane": int}]
+      "options": [{"name", "head": short id or None, "current": bool, "lane": int,
+                   "included": bool (its newest version is already part of the current option's
+                   history, so there is nothing to combine; True for the current option itself
+                   once it has a version)}]
           lane 0 = the current option, then the others by name,
       "approvals": [{"name", "version": short id, "message"}]  newest first,
       "versions": [{
           "id", "short", "message", "date" (ISO 8601 with offset), "author",
-          "lane": int (the option it was made on: the lowest lane whose history contains it),
-          "parents": [short ids], "heads": [option names whose newest version this is],
+          "lane": int (the option it was made on: the lowest lane whose first-parent line
+            contains it; versions only an approval, or a combined version whose other option
+            was deleted, still reaches sit on one extra lane after the options' lanes),
+          "parents": [short ids]  (two for a combined version: [this option's, the other's]),
+          "heads": [option names whose newest version this is],
+          "combined_from": None, or for a combined version (2+ parents) {"option": name of the
+            second parent's option (its lane), None when that option was deleted,
+            "lane": that lane, "version": the second parent's short id}  (known even when the
+            second parent is older than the versions returned),
+          "included": bool (part of the current option's history),
           "approvals": [names], "automatic": bool (message "Before Claude's changes" or author
           "Claude (automatic)"), "thinned": bool (storage_thin.thinned),
           "added", "changed", "deleted" (vs first parent),
@@ -118,7 +131,22 @@ def timeline(path: str, limit: int = 60) -> dict:
         }]  newest first (by date, ties: children before parents), at most min(limit, MAX_VERSIONS),
       "more": bool (older versions exist beyond the limit),
       "storage": {"history_bytes", "versions"}  (cheap: no full storage.usage scan needed)
-    }"""
+    }
+    PHASE 6a additions (git-like options):
+      each option (in "options") also has: "ahead": versions it has that main doesn't (0 for main),
+        "behind": versions main has that it doesn't (0 for main), "merged_into": name of another
+        option that contains all of it (or None; main is never merged_into), "archived": bool
+        (project.archived_options), "requests": [ids of OPEN merge requests from this option].
+        Archived options are still returned (the screen hides them unless asked).
+      top level "requests": merge_requests.list_requests(path, "all") (newest first, <= 50).
+      each version also has "request": id of the merge request whose merged_version it is, or None.
+      Details decided while implementing: ahead/behind are counted against the option called
+        main (by name, any case); without a main option both are 0. merged_into needs more than
+        containment: the option's last version must be in the other option's history but NOT on
+        that option's own first-parent line, i.e. it came in through a combined version (so an
+        option just started from main, with no work of its own, is never "merged"). Main is
+        tried first, then the others by name. The current option can be merged_into too.
+    """
     try:
         limit = int(limit)
     except (TypeError, ValueError):
@@ -137,8 +165,6 @@ def timeline(path: str, limit: int = 60) -> dict:
         tips: list[tuple[str, bytes | None]] = [(current, bmap[current][1] if current in bmap
                                                  else None)]
         tips += [(n, bmap[n][1]) for n in names]
-        options = [{"name": n, "head": project._short(t), "current": i == 0, "lane": i}
-                   for i, (n, t) in enumerate(tips)]
         heads: dict[bytes, list[str]] = {}
         for n, t in tips:
             if t is not None:
@@ -148,20 +174,21 @@ def timeline(path: str, limit: int = 60) -> dict:
 
         # ---- one walk: every version reachable from an option (lane order) or an approval
         commits: dict[bytes, Commit] = {}
-        lane: dict[bytes, int] = {}
         starts = [(i, t) for i, (_, t) in enumerate(tips) if t is not None]
-        orphan_lane = len(tips)  # versions only an approval still reaches
+        orphan_lane = len(tips)  # versions only an approval (or a deleted option) still reaches
         starts += [(orphan_lane, a["_id"]) for a in approvals]
-        for ln, start in starts:
+        included: set[bytes] = set()  # the current option's history
+        for k, (ln, start) in enumerate(starts):
             stack = [start]
             while stack:
                 cid = stack.pop()
-                if cid in lane:  # already on a lower lane, and so is everything before it
+                if cid in commits:  # already read, and so is everything before it
                     continue
                 c = p.obj(cid)
                 commits[cid] = c
-                lane[cid] = ln
                 stack.extend(c.parents)
+            if k == 0 and ln == 0:
+                included = set(commits)
 
         # generation numbers (parents first) so children sort before parents on equal dates
         gen: dict[bytes, int] = {}
@@ -180,6 +207,32 @@ def timeline(path: str, limit: int = 60) -> dict:
                 else:
                     gen[cid] = 1 + max((gen.get(q, 0) for q in commits[cid].parents), default=0)
                     stack.pop()
+
+        # ---- lanes follow each option's first-parent line, so the work an option brought in by
+        # combining another option stays on that other option's lane
+        lane: dict[bytes, int] = {}
+
+        def follow(cid: bytes | None, ln: int) -> None:
+            while cid is not None and cid not in lane and cid in commits:
+                lane[cid] = ln
+                ps = commits[cid].parents
+                cid = ps[0] if ps else None
+
+        for ln, start in starts:
+            follow(start, ln)
+        # left: versions reached only through a combined version's second parent whose option was
+        # deleted. Children first, so each one found here starts such a line.
+        for cid in sorted(commits, key=lambda k: -gen[k]):
+            if cid not in lane:
+                follow(cid, orphan_lane)
+
+        def combined_from(c: Commit) -> dict | None:
+            if len(c.parents) < 2:
+                return None
+            q = c.parents[1]
+            ln = lane.get(q, orphan_lane)
+            return {"option": tips[ln][0] if ln < len(tips) else None, "lane": ln,
+                    "version": project._short(q)}
 
         order = sorted(commits, key=lambda k: (-commits[k].commit_time, -gen[k], lane[k], k))
         shown = order[:limit]
@@ -200,12 +253,76 @@ def timeline(path: str, limit: int = 60) -> dict:
                 "lane": lane[cid],
                 "parents": [project._short(q) for q in c.parents],
                 "heads": heads.get(cid, []),
+                "combined_from": combined_from(c),
+                "included": cid in included,
                 "approvals": approved.get(cid, []),
                 "automatic": _is_auto(c),
                 "thinned": full in gone,
                 **_changes(p, c),
                 "pictures": _pictures(str(p.root), full) if full in pic_dirs else [],
             })
+
+        # ---- Phase 6a: git-like options (ahead/behind main, merged into, archived, requests)
+        def ancestors(t: bytes | None) -> set[bytes]:
+            seen: set[bytes] = set()
+            stack = [t] if t is not None else []
+            while stack:
+                cid = stack.pop()
+                if cid in seen or cid not in commits:
+                    continue
+                seen.add(cid)
+                stack.extend(commits[cid].parents)
+            return seen
+
+        def first_line(t: bytes | None) -> set[bytes]:
+            seen: set[bytes] = set()
+            while t is not None and t in commits and t not in seen:
+                seen.add(t)
+                ps = commits[t].parents
+                t = ps[0] if ps else None
+            return seen
+
+        anc = {n: ancestors(t) for n, t in tips}
+        line = {n: first_line(t) for n, t in tips}
+        main = next((n for n, _ in tips if project._key(n) == project._key(project.MAIN_BRANCH)),
+                    None)
+        order_names = sorted((n for n, _ in tips),
+                             key=lambda n: (n != main, project._key(n)))
+        archived = {project._key(n) for n in project._archived(p)}
+        reqs = merge_requests._requests(p)
+        open_from: dict[str, list[str]] = {}
+        merged_by: dict[str, str] = {}
+        for r in reqs:
+            if r.get("state") == "open":
+                open_from.setdefault(project._key(r.get("from", "")), []).append(r["id"])
+            if r.get("state") == "merged" and r.get("_merged_id"):
+                merged_by.setdefault(r["_merged_id"], r["id"])
+        for v in versions:
+            v["request"] = merged_by.get(v["id"])
+
+        def merged_into(n: str, t: bytes | None) -> str | None:
+            if t is None or n == main:
+                return None
+            for m in order_names:
+                if m != n and t in anc[m] and t not in line[m]:
+                    return m
+            return None
+
+        options = []
+        for i, (n, t) in enumerate(tips):
+            is_main = n == main or main is None
+            options.append({
+                "name": n, "head": project._short(t), "current": i == 0, "lane": i,
+                "included": t is not None and t in included,
+                "ahead": 0 if is_main else len(anc[n] - anc[main]),
+                "behind": 0 if is_main else len(anc[main] - anc[n]),
+                "merged_into": merged_into(n, t),
+                "archived": project._key(n) in archived,
+                "requests": sorted(open_from.get(project._key(n), []),
+                                   key=lambda x: int(x[1:])),
+            })
+        requests = [{k: r.get(k) for k in ("id", "title", "from", "into", "state", "created",
+                                           "merged_version")} for r in reqs][:50]
 
         return {
             "project": p.name, "root": str(p.root), "option": current,
@@ -215,4 +332,5 @@ def timeline(path: str, limit: int = 60) -> dict:
             "versions": versions,
             "more": len(order) > len(shown),
             "storage": {"history_bytes": _dir_bytes(str(p.gd)), "versions": len(commits)},
+            "requests": requests,
         }

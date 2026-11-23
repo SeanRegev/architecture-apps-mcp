@@ -157,27 +157,39 @@
     },
     {
       "name": "project_history",
-      "description": "Look back in a project: saved versions, changes between versions, design options, approvals."
+      "description": "Look back in a project. show:"
     },
     {
       "name": "project_save",
-      "description": "Save a version of the project, optionally starting to track its folder as a new project."
+      "description": "Save a version of the project: all changes, or only `files` (relative to the project folder)."
     },
     {
       "name": "project_versions",
-      "description": "Go back to a version, undo one, start or switch design options, approve, put changes aside, undo."
+      "description": "Change which version of the project is on disk. Say in one line what will happen to the files"
     },
     {
       "name": "project_timeline",
-      "description": "Show the project history as an interactive timeline: version cards with pictures, options as lanes."
+      "description": "Show the project's history as an interactive timeline in the chat: every version as a card"
     },
     {
       "name": "project_picture",
-      "description": "The picture saved with a version of a drawing."
+      "description": "The picture saved with a version (of `file`, or its first picture), e.g. to show the user"
+    },
+    {
+      "name": "project_compare",
+      "description": "What changed INSIDE the drawings between two versions: objects added, removed, changed"
+    },
+    {
+      "name": "project_compare_picture",
+      "description": "A plan-view picture of what changed in one drawing between two versions: new objects"
+    },
+    {
+      "name": "project_combine",
+      "description": "Bring the work of another design option, or of one version, into the current option."
     },
     {
       "name": "project_folder",
-      "description": "Check a folder before it becomes a project and arrange a proper project folder, with a plan shown first."
+      "description": "Before starting a project, check that the folder is a good one, and arrange a proper project"
     }
   ],
   "keywords": [

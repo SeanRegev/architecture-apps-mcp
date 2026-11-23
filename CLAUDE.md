@@ -46,7 +46,8 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   rhino3dm, DXF via ezdxf; DWG file-level only) + `compare_picture.py` (plan-view picture, Pillow),
   `combine.py` (Phase 5: combine options / take one version: plan -> apply, two-parent versions,
   undoable) + `drawing_merge.py` (three-way object merge of one Rhino/DXF drawing, verified),
-  `dwg_copies.py` (hidden DXF copies of DWGs, written by AutoCAD when a version is saved).
+  `dwg_copies.py` (hidden DXF copies of DWGs, written by AutoCAD when a version is saved),
+  `merge_requests.py` (Phase 6a: merge requests / מיזוג with conflict + plan-overlap checks).
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check),
   `tools/compare_preview/` (example compare pictures and the script that makes them).
@@ -102,10 +103,25 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
 - 1665 tests pass, 98% coverage; e2e: dwg 14/14, combine 21/21, compare 32/32, versions 41/41, folder 12/12.
 - Must be checked on the pilot Mac: DXFOUT keeps the open drawing a .dwg with DBMOD 0 (else Mac
   copies switch themselves off), the combine script back to DWG, the frame after Esc, Hebrew button.
-- Open question for the owner: "changed" colour orange vs blue (colour-blind users: green/orange).
+
+## Phase 6a (git-like options, merge requests), 23 Nov 2026 - owner's requests after the pilot
+- Options act like git branches: timeline graph with one column per option, merges joining,
+  ahead/behind main chips, "merged into" badge, archive options (project_versions archive_option).
+- Merge requests (Hebrew word chosen by the owner: מיזוג): project_combine actions open_request /
+  request / list_requests / decide / merge / close_request / reopen_request; checks: on_target,
+  conflicts, overlaps (new objects of both sides overlapping in the plan, incl. same-handle new
+  DXF objects), open documents. The screen's Merge button merges directly after an in-screen
+  confirm when every check passes (owner's decision).
+- Compare any two versions in the timeline (+ before/after slider). Version pictures are drawn
+  from the drawing itself (drawing only, no app window); AutoCAD Mac fallback = PNGOUT job.
+- The timeline opens by itself: project_save / project_versions / project_combine are bound to it.
+- Everything in Hebrew: the screen builds conflict/overlap lines from fields and translates the
+  engine's default messages; Claude passes titles/messages in the user's language.
+- Colour for "changed in place" stays orange (owner's decision).
+- 1817 tests, 98% coverage; e2e merge_request 21/21 (+ dwg 14, combine 21, compare 32, versions 41, folder 12).
 
 ## Next
-1. Pilot Mac checklist for the fix round (see above), then a Rhino model with blocks/layouts.
+1. Pilot Mac checklist (dist/pilot-checklist-he.md), then a Rhino model with blocks/layouts.
 2. DWG object compare (needs AutoCAD open to save a DXF copy of each version, or a converter);
    paper-space sheets and block definitions.
 3. A Rhino model with blocks, materials, layouts, text/dimensions -> test, then allow those in

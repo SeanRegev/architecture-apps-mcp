@@ -25,7 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(glow, "ensure_running", lambda: False)  # no helper processes in tests
     monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
-    for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS"):
+    for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
     yield
 
@@ -80,7 +80,7 @@ class FakeAutoCAD:
             if self.beat:
                 (self.d / "live.txt").write_text("2 46000.5")
             p = self.d / "pending.txt"
-            jid = p.read_text().strip() if p.exists() else None
+            jid = self.retry(lambda: p.read_text().strip()) if p.exists() else None
             if jid and jid != last:
                 last = jid
                 (self.d / f"job-{jid}.busy").write_text("1")
@@ -220,10 +220,9 @@ def test_glow_shows_while_claude_works(tmp_path):
     now = time.time()
     assert not glow.should_show(home, "autocad", "mac", now)
     (d / "live.txt").write_text("2 1")
+    assert not glow.should_show(home, "autocad", "mac", time.time())   # live mode alone: no frame
+    (d / "job-ab.busy").write_text("1")                   # a real job shows the frame
     assert glow.should_show(home, "autocad", "mac", time.time())
-    assert not glow.should_show(home, "autocad", "mac", time.time() + 10)
-    (d / "job-ab.busy").write_text("1")                   # a long job keeps it on
-    assert glow.should_show(home, "autocad", "mac", time.time() + 10)
     os.utime(d / "live.txt", (now - 60, now - 60))     # heartbeat gone quiet during the job
     assert glow.should_show(home, "autocad", "mac", time.time())
     (d / "live.txt").unlink()                             # live mode over: a leftover job doesn't count
@@ -307,7 +306,8 @@ def test_health_checks_keep_live_mode_on_and_stop_when_they_should(monkeypatch):
     monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
     jobs = []
     real_run = autocad_mac._run
-    monkeypatch.setattr(autocad_mac, "_run", lambda code, timeout=60: jobs.append(code) or real_run(code, timeout))
+    monkeypatch.setattr(autocad_mac, "_run",
+                        lambda code, timeout=60, check=False: jobs.append(code) or real_run(code, timeout, check))
     fake = FakeAutoCAD(folder())
     try:
         autocad_mac.run("(princ)", timeout=5)                     # a real step starts the checks
@@ -344,7 +344,7 @@ def test_health_checks_end_two_hours_after_the_last_step(monkeypatch):
     fake = FakeAutoCAD(folder())
     try:
         autocad_mac.run("(princ)", timeout=5)
-        autocad_mac._keep["last_step"] = time.time() - autocad_mac.KEEPALIVE_MAX - 1
+        autocad_mac._keep["last_step"] = time.time() - autocad_mac.keepalive_max() - 1
         time.sleep(0.8)
         assert autocad_mac.keepalive_state()["health_checks"] == "off"
     finally:
@@ -355,3 +355,90 @@ def test_health_check_never_cuts_into_a_running_step():
     with autocad_mac._lock:                                       # a real step is running
         assert autocad_mac.health_check() is True                 # skipped, no second job sent
     assert not (folder() / "pending.txt").exists()
+
+
+# ------------------------------------------------------------ the frame shows only while Claude works
+def test_mac_frame_off_when_live_mode_idle(tmp_path):
+    (folder() / "live.txt").write_text("2 1")                     # fresh heartbeat, no job
+    assert not glow.should_show(util.HOME, "autocad", "mac", time.time())
+
+
+def test_mac_frame_on_during_real_job(tmp_path):
+    d = folder()
+    (d / "live.txt").write_text("2 1")
+    (d / "job-ab12cd34ef.busy").write_text("1")                   # a real job
+    assert glow.should_show(util.HOME, "autocad", "mac", time.time())
+    old = time.time() - 60
+    os.utime(d / "live.txt", (old, old))                          # quiet heartbeat during a long job
+    assert glow.should_show(util.HOME, "autocad", "mac", time.time())
+
+
+def test_mac_frame_lingers_after_real_job(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)                     # a real job, then it ends
+    finally:
+        fake.stop()
+    assert not list(folder().glob("job-*.busy"))
+    assert glow.should_show(util.HOME, "autocad", "mac", time.time() + glow.LINGER - 1)
+    assert not glow.should_show(util.HOME, "autocad", "mac", time.time() + glow.LINGER + 1)
+
+
+def test_mac_health_check_never_shows_frame(monkeypatch):
+    d = folder()
+    (d / "live.txt").write_text("2 1")
+    (d / "job-check-ab12cd34ef.busy").write_text("1")             # a health check running
+    assert not glow.should_show(util.HOME, "autocad", "mac", time.time())
+    (d / "job-check-ab12cd34ef.busy").unlink()
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
+    fake = FakeAutoCAD(folder())
+    try:
+        assert autocad_mac.health_check() is True                 # a finished health check
+    finally:
+        fake.stop()
+    assert not (d / "last-job.txt").exists()                      # and it leaves no linger behind
+    assert not glow.should_show(util.HOME, "autocad", "mac", time.time())
+
+
+# ------------------------------------------------------------ how long live mode lasts
+def test_keepalive_max_from_env(monkeypatch):
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "900")
+    assert autocad_mac.keepalive_max() == 900
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.5)
+    monkeypatch.setattr(autocad_mac, "KEEPALIVE_EVERY", 0.2)
+    fake = FakeAutoCAD(folder())
+    try:
+        autocad_mac.run("(princ)", timeout=5)
+        autocad_mac._keep["last_step"] = time.time() - 899        # 899 s: checks go on
+        time.sleep(0.6)
+        assert autocad_mac.keepalive_state()["health_checks"] == "on, every 30 s"
+        autocad_mac._keep["last_step"] = time.time() - 901        # past 900 s: checks stop
+        time.sleep(0.6)
+        assert autocad_mac.keepalive_state()["health_checks"] == "off"
+    finally:
+        fake.stop()
+
+
+def test_keepalive_max_clamped(monkeypatch):
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "10")
+    assert autocad_mac.keepalive_max() == 60
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "99999")
+    assert autocad_mac.keepalive_max() == 7200
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "")             # empty counts as not set
+    assert autocad_mac.keepalive_max() == 7200
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "soon")         # not a number: not set
+    assert autocad_mac.keepalive_max() == 7200
+
+
+def test_host_app_defaults(monkeypatch):
+    monkeypatch.setenv("ARCH_APPS_HOST", "app")
+    assert autocad_mac.keepalive_max() == 900 and autocad_mac.idle_seconds() == 120
+    monkeypatch.setenv("ARCH_APPS_KEEPALIVE_MAX", "300")          # the env var wins in any host
+    assert autocad_mac.keepalive_max() == 300
+    monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "45")    # and so does the idle setting
+    assert autocad_mac.idle_seconds() == 45
+    monkeypatch.delenv("ARCH_APPS_HOST")
+    monkeypatch.delenv("ARCH_APPS_KEEPALIVE_MAX")
+    monkeypatch.delenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS")
+    assert autocad_mac.keepalive_max() == 7200 and autocad_mac.idle_seconds() == 600

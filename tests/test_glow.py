@@ -247,12 +247,13 @@ def test_mac_autocad_heartbeat_and_jobs(tmp_path):
     assert not glow.should_show(tmp_path, "autocad", "mac", now)        # no live mode: job ignored
     live = a / "live.txt"
     live.write_text("2 1")
-    assert glow.should_show(tmp_path, "autocad", "mac", now + glow.MAC_AUTOCAD_SHOW_FOR - 1)
+    assert glow.should_show(tmp_path, "autocad", "mac", now + 1)        # a real job: frame on
     os.utime(live, (now - 60, now - 60))                                # heartbeat old, job running
     assert glow.should_show(tmp_path, "autocad", "mac", now)
     assert not glow.should_show(tmp_path, "autocad", "mac", now + glow.JOB_MAX + 1)  # left over
     job.unlink()
-    assert not glow.should_show(tmp_path, "autocad", "mac", now)
+    live.write_text("2 1")                                              # heartbeat only, no job
+    assert not glow.should_show(tmp_path, "autocad", "mac", now + 1)
 
 
 # ------------------------------------------------------------ cleanup when Claude or the server ends

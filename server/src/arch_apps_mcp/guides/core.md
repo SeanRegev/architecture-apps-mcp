@@ -88,7 +88,7 @@ How Claude works with AutoCAD, every time. Follow these exactly.
 - Never paste error text or file paths at them. Explain in plain words.
 
 **Mac: live mode, while you work.**
-- Typing `claude` lets you in. AutoCAD is busy (the blue frame shows it), and the user can't draw meanwhile.
+- Typing `claude` lets you in. The blue frame shows while you really work in AutoCAD (not while it sits idle), and the user can't draw meanwhile.
 - So work in quick steps, one after another, and finish with `autocad_end_live` as the **last AutoCAD call of every reply that used AutoCAD**, even if something failed. Then say in a few words: "Done, AutoCAD is yours again."
 - Live mode also hands AutoCAD back by itself after 10 minutes without work (a setting). Between your steps the connection checks AutoCAD every 30 seconds, which keeps live mode on while you work on a big job; the checks stop two hours after your last AutoCAD step. So `autocad_end_live` at the end matters even more: without it AutoCAD stays busy. The user takes it back any time with Esc.
 - **The user takes over any time:** Esc or any key, the *Stop* button on the blue frame, or telling you "stop". If they tell you, call `autocad_end_live` at once.

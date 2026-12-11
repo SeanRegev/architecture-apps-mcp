@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Rhino plugin that starts the ArchApps bridge every time Rhino opens.
-       One build (net48 + RhinoCommon 7) loads in Rhino 7 and Rhino 8, Windows and Mac. -->
+       Two builds: net48 (RhinoCommon 7, for Rhino 7) and net7.0 (RhinoCommon 8, for Rhino 8's .NET).
+       The installer picks the right one for each Rhino version. -->
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFrameworks>net48;net7.0</TargetFrameworks>
     <AssemblyName>ArchApps</AssemblyName>
     <RootNamespace>ArchAppsRhino</RootNamespace>
     <TargetExt>.rhp</TargetExt>
@@ -11,8 +12,11 @@
     <Nullable>disable</Nullable>
     <NoWarn>NU1701</NoWarn>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="RhinoCommon" Version="7.0.20314.3001" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net7.0'">
+    <PackageReference Include="RhinoCommon" Version="8.0.23304.9001" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

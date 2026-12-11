@@ -74,22 +74,39 @@ def _rhino_installed(base: Path, ver: str) -> bool:
     return False
 
 
+def rhino_build_for(ver: str) -> Path:
+    """The plugin build for a Rhino version: Rhino 8 gets the net7.0 build (net48 if that is missing),
+    Rhino 7 gets the net48 build."""
+    rhino_dir = ADDONS / "rhino"
+    if int(ver.split(".")[0]) >= 8:
+        net7 = rhino_dir / "net7.0" / "ArchApps.rhp"
+        if net7.exists():
+            return net7
+    return rhino_dir / "net48" / "ArchApps.rhp"
+
+
+def _rhino_bridge() -> Path:
+    # The bridge script is the same for both builds; it ships with the net48 build.
+    return ADDONS / "rhino" / "net48" / "arch_apps_rhino_bridge.py"
+
+
 def install_rhino() -> list[dict]:
-    src = ADDONS / "rhino"
-    rhp, bridge = src / "ArchApps.rhp", src / "arch_apps_rhino_bridge.py"
+    bridge = _rhino_bridge()
     # Always keep a copy of the bridge where the user can find it, for a manual start.
     if bridge.exists():
         shutil.copy2(bridge, home("rhino") / bridge.name)
     base = _rhino_base()
     if base is None:
         return []
-    if not rhp.exists():
-        return [{"app": "rhino", "status": "plugin not built yet; start the bridge by hand"}]
-    tag = _hash(rhp, bridge)
     out = []
     for ver in RHINO_VERSIONS:
         if not _rhino_installed(base, ver):
             continue
+        rhp = rhino_build_for(ver)
+        if not rhp.exists():
+            out.append({"app": f"rhino {ver[0]}", "status": "plugin not built yet; start the bridge by hand"})
+            continue
+        tag = _hash(rhp, bridge)
         pkg = base / "packages" / ver / "ArchApps"
         dest = pkg / __version__
         marker = dest / ".archapps"

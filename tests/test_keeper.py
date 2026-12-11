@@ -4,16 +4,20 @@ The apps are faked: each test patches the bridge functions it needs, and util.HO
 temporary folder so no real live-mode or glow files are touched.
 """
 import json
+import os
+import subprocess
+import sys
 import threading
-from pathlib import Path
+import time
 
 import pytest
 
-from arch_apps_mcp import adobe, autocad, autocad_mac, installer, keeper, launcher, rhino, revit, util
+from arch_apps_mcp import adobe, autocad, autocad_mac, glow, installer, keeper, launcher, rhino, revit, util
 
 ALL_APPS = {"autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"}
 NOT_CONNECTED = {"connected": False, "note": "not reachable"}
 REAL_PROCESS_OPEN = keeper._process_open  # captured before any fixture replaces it
+REAL_ADOBE_ANSWERS = keeper._adobe_answers
 
 
 def run_keeper(capsys, *argv) -> dict:
@@ -30,8 +34,9 @@ def fake_apps(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "install_all", lambda: [])
     monkeypatch.setattr(autocad, "running", lambda: dict(NOT_CONNECTED))
     monkeypatch.setattr(rhino, "running", lambda: dict(NOT_CONNECTED))
-    monkeypatch.setattr(revit, "running", lambda: dict(NOT_CONNECTED))
+    monkeypatch.setattr(keeper, "_revit_running", lambda: dict(NOT_CONNECTED))
     monkeypatch.setattr(adobe, "is_running", lambda app: False)
+    monkeypatch.setattr(keeper, "_adobe_answers", lambda app: False)
     monkeypatch.setattr(keeper, "_process_open", lambda app: False)
     return tmp_path
 
@@ -109,11 +114,71 @@ def test_autocad_windows_open_but_silent_asks_to_press_esc(fake_apps, monkeypatc
         "Press Esc or answer the dialog in AutoCAD.")
 
 
-def test_adobe_app_state_follows_process(fake_apps, monkeypatch, capsys):
+def test_adobe_needs_a_real_answer_not_just_a_process(fake_apps, monkeypatch, capsys):
     monkeypatch.setattr(adobe, "is_running", lambda app: app == "photoshop")
+    monkeypatch.setattr(keeper, "_adobe_answers", lambda app: False)  # open, but the script fails
     apps = run_keeper(capsys, "status")["apps"]
-    assert apps["photoshop"] == {"state": "connected", "step": "", "document": ""}
+    assert apps["photoshop"] == {"state": "needs_you", "step": "Close Photoshop and open it again.", "document": ""}
     assert apps["indesign"] == {"state": "closed", "step": "Press Connect to open InDesign.", "document": ""}
+
+
+def test_adobe_connected_after_a_real_round_trip(fake_apps, monkeypatch, capsys):
+    monkeypatch.setattr(adobe, "is_running", lambda app: app == "photoshop")
+    monkeypatch.setattr(keeper, "_adobe_answers", lambda app: app == "photoshop")
+    assert run_keeper(capsys, "status")["apps"]["photoshop"] == {"state": "connected", "step": "", "document": ""}
+
+
+def test_adobe_round_trip_runs_trivial_script_without_glow(fake_apps, monkeypatch):
+    seen = []
+    monkeypatch.setattr(keeper, "_adobe_answers", REAL_ADOBE_ANSWERS)
+    monkeypatch.setattr(adobe, "IS_WIN", True)
+    monkeypatch.setattr(adobe, "_run_windows", lambda spec, script: seen.append(script) or '{"ok":true,"result":1}')
+    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("the probe must not start the glow"))
+    assert REAL_ADOBE_ANSWERS("photoshop") is True
+    assert seen and "__s" in seen[0]
+
+
+def test_adobe_round_trip_failure_is_not_connected(fake_apps, monkeypatch):
+    monkeypatch.setattr(adobe, "IS_WIN", True)
+    def broken(spec, script):
+        raise RuntimeError("COM refused")
+    monkeypatch.setattr(adobe, "_run_windows", broken)
+    assert REAL_ADOBE_ANSWERS("photoshop") is False
+
+
+def test_adobe_round_trip_gives_up_after_probe_seconds(fake_apps, monkeypatch):
+    monkeypatch.setattr(adobe, "IS_WIN", True)
+    monkeypatch.setattr(keeper, "PROBE_SECONDS", 0.2)
+    monkeypatch.setattr(adobe, "_run_windows", lambda spec, script: time.sleep(5))
+    started = time.monotonic()
+    assert REAL_ADOBE_ANSWERS("photoshop") is False
+    assert time.monotonic() - started < 3
+
+
+def test_adobe_round_trip_is_false_off_windows_and_mac(fake_apps, monkeypatch):
+    monkeypatch.setattr(adobe, "IS_WIN", False)
+    monkeypatch.setattr(adobe, "IS_MAC", False)
+    assert REAL_ADOBE_ANSWERS("photoshop") is False
+
+
+def test_connect_adobe_waits_for_a_real_answer(fake_apps, monkeypatch, capsys):
+    launched, polls = [], {"n": 0}
+
+    def fake_launch(app, file="", version=""):
+        launched.append(app)
+        return "C:/Fake/photoshop.exe"
+
+    def answers(app):
+        if not launched:
+            return False
+        polls["n"] += 1
+        return polls["n"] >= 2
+
+    monkeypatch.setattr(launcher, "launch", fake_launch)
+    monkeypatch.setattr(adobe, "is_running", lambda app: bool(launched))
+    monkeypatch.setattr(keeper, "_adobe_answers", answers)
+    out = run_keeper(capsys, "connect", "photoshop", "--seconds", "10")
+    assert out["state"] == "connected" and launched == ["photoshop"]
 
 
 def test_mac_autocad_live_is_connected(mac, autocad_live, capsys):
@@ -259,7 +324,7 @@ def test_wait_live_gives_up_when_not_live(mac, capsys):
 
 def test_wait_live_polls_until_live(mac, monkeypatch, capsys):
     states = iter([False, False, True])
-    monkeypatch.setattr(autocad_mac, "is_live", lambda: next(states))
+    monkeypatch.setattr(keeper, "_mac_live", lambda: next(states))
     monkeypatch.setattr(keeper.time, "sleep", lambda s: None)
     assert run_keeper(capsys, "wait-live", "--seconds", "30") == {"live": True}
 
@@ -287,3 +352,84 @@ def test_process_open_for_adobe_asks_adobe(fake_apps, monkeypatch):
     monkeypatch.setattr(adobe, "is_running", lambda app: app == "photoshop")
     assert REAL_PROCESS_OPEN("photoshop") is True
     assert REAL_PROCESS_OPEN("indesign") is False
+
+
+def test_done_removes_active_marker_of_another_live_pid_and_keeps_busy(autocad_live, capsys):
+    glow_dir = util.HOME / "glow"
+    glow_dir.mkdir(parents=True)
+    other_pid = str(os.getppid())  # a live process that is not this one: the MCP server, in real use
+    active = glow_dir / "active-rhino.txt"
+    busy = glow_dir / f"busy-rhino-{other_pid}-abcd1234.txt"
+    active.write_text(other_pid + "\n", encoding="utf-8")
+    busy.write_text(other_pid + "\n", encoding="utf-8")
+    run_keeper(capsys, "done")
+    assert not active.exists()
+    assert busy.exists()
+
+
+def test_done_never_starts_glow_or_asks_is_live(autocad_live, monkeypatch, capsys):
+    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("done must not start the glow helper"))
+    monkeypatch.setattr(autocad_mac, "is_live", lambda: pytest.fail("done must not call is_live()"))
+    threading.Timer(0.3, (autocad_live / "live.txt").unlink).start()
+    assert run_keeper(capsys, "done") == {"ended_live": True, "released": True}
+
+
+def test_status_never_starts_glow_or_creates_folders(mac, monkeypatch, capsys):
+    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("status must not start the glow helper"))
+    monkeypatch.setattr(keeper, "_process_open", lambda app: False)
+    run_keeper(capsys, "status")
+    assert not util.HOME.exists()
+
+
+def test_status_returns_within_budget_when_an_app_is_silent(fake_apps, monkeypatch, capsys):
+    def silent():
+        time.sleep(10)
+        return dict(NOT_CONNECTED)
+    monkeypatch.setattr(rhino, "running", silent)
+    started = time.monotonic()
+    out = run_keeper(capsys, "status")
+    assert time.monotonic() - started < 5
+    assert out["apps"]["rhino"] == {"state": "needs_you", "document": "",
+                                    "step": keeper.STEP_NO_ANSWER}
+    assert set(out["apps"]) == ALL_APPS
+
+
+def test_status_command_prints_exactly_one_json_object(tmp_path):
+    env = dict(os.environ, ARCH_APPS_HOME=str(tmp_path / "home"), ARCH_APPS_GLOW="false")
+    r = subprocess.run([sys.executable, "-m", "arch_apps_mcp.keeper", "status"],
+                       capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.strip().splitlines()
+    assert len(lines) == 1
+    assert set(json.loads(lines[0])["apps"]) == ALL_APPS
+
+
+def test_revit_connected_shows_its_document(fake_apps, monkeypatch, capsys):
+    monkeypatch.setattr(keeper, "_revit_running", lambda: {"connected": True, "document": "Plan.rvt"})
+    assert run_keeper(capsys, "status")["apps"]["revit"] == {
+        "state": "connected", "step": "", "document": "Plan.rvt"}
+
+
+def test_revit_probe_reports_not_connected_when_nothing_listens(monkeypatch):
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    free_port = s.getsockname()[1]
+    s.close()  # nothing listens here now
+    monkeypatch.setattr(revit, "PORT", free_port)
+    out = keeper._revit_running()
+    assert out["connected"] is False and "isn't connected" in out["note"]
+
+
+def test_done_survives_a_marker_it_cannot_delete(mac, monkeypatch, capsys):
+    glow_dir = util.HOME / "glow"
+    glow_dir.mkdir(parents=True)
+    (glow_dir / "active-rhino.txt").write_text("", encoding="utf-8")
+    real_unlink = type(glow_dir).unlink
+
+    def stubborn(self, *a, **k):
+        if self.name.startswith("active-"):
+            raise PermissionError("locked")
+        return real_unlink(self, *a, **k)
+    monkeypatch.setattr(type(glow_dir), "unlink", stubborn)
+    assert run_keeper(capsys, "done") == {"ended_live": False, "released": True}

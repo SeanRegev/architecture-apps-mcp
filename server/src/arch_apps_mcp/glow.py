@@ -41,7 +41,7 @@ def _linger() -> float:
 
 
 LINGER = _linger()              # seconds the frame stays after Claude's last call (bridges thinking)
-MAC_AUTOCAD_SHOW_FOR = 3.0      # AutoCAD on a Mac: seconds after the last live-mode heartbeat
+MAC_CHECK_BUSY_PREFIX = "job-check-"  # AutoCAD on a Mac: busy files of health checks (see autocad_mac)
 BUSY_MAX = 10 * 60.0            # a busy marker without an owner older than this is left over
 JOB_MAX = 15 * 60.0             # AutoCAD on a Mac: a job busy file older than this is left over
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop
@@ -293,10 +293,13 @@ def ensure_running() -> bool:
 def should_show(home: Path, app: str, plat: str, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     if app == "autocad" and plat == "mac":
+        # Only real work shows the frame: a real job running, or LINGER seconds after one ended.
+        # Live mode's heartbeat alone and health checks (job-check-*.busy) don't.
         a = home / "autocad"
-        if _age(a / "live.txt", now) < MAC_AUTOCAD_SHOW_FOR:
+        if _age(a / "last-job.txt", now) < LINGER:
             return True
-        return (a / "live.txt").exists() and any(_age(j, now) < JOB_MAX for j in a.glob("job-*.busy"))
+        real = [j for j in a.glob("job-*.busy") if not j.name.startswith(MAC_CHECK_BUSY_PREFIX)]
+        return (a / "live.txt").exists() and any(_age(j, now) < JOB_MAX for j in real)
     g = home / "glow"
     if _age(g / f"stop-{app}.txt", now) < STOP_HOLD:
         return False

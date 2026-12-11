@@ -13,8 +13,18 @@ Every job resets that wait. Between Claude's steps a health check (a tiny job) r
 Claude calls end_live(), when live mode ends (Esc, Stop), or two hours after Claude's last
 real step, so AutoCAD can never stay locked for good.
 
+The blue frame (glow.py) shows only while Claude really works in AutoCAD: while a real job runs,
+and for a few seconds after it ends. The live-mode heartbeat alone doesn't show it, and health
+checks never do. A health check's job id starts with "check-", so its busy file is
+job-check-<id>.busy; a real job's is job-<id>.busy. The last real job's end time is kept in
+last-job.txt.
+
+Host: with ARCH_APPS_HOST=app (Parti runs the bridge) the checks stop 15 minutes after Claude's
+last step, and live mode ends after 2 minutes without work, unless ARCH_APPS_KEEPALIVE_MAX or
+ARCH_APPS_AUTOCAD_IDLE_SECONDS say otherwise.
+
 Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
-live.log (what live mode did), stopped.txt (why it last stopped).
+live.log (what live mode did), stopped.txt (why it last stopped), last-job.txt.
 """
 from __future__ import annotations
 
@@ -29,7 +39,7 @@ from pathlib import Path
 from .util import BridgeError, home
 
 KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode is on
-KEEPALIVE_MAX = 2 * 3600.0      # health checks stop this long after Claude's last real step
+CHECK_PREFIX = "check-"         # job id prefix of health checks (their busy file: job-check-<id>.busy)
 _lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
 _keep = {"thread": None, "last_step": 0.0, "last_check": None}
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
@@ -48,11 +58,28 @@ def folder() -> Path:
     return home("autocad")
 
 
-def idle_seconds() -> int:
+def _app_host() -> bool:
+    """True when Parti (ARCH_APPS_HOST=app) runs the bridge: shorter live mode."""
+    return os.environ.get("ARCH_APPS_HOST", "").strip().lower() == "app"
+
+
+def keepalive_max() -> float:
+    """Seconds the health checks go on after Claude's last real step. 7200 (900 under Parti).
+    ARCH_APPS_KEEPALIVE_MAX overrides it in any host, kept between 60 and 7200."""
+    raw = os.environ.get("ARCH_APPS_KEEPALIVE_MAX", "").strip()
     try:
-        v = int(float(os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "600")))
+        return max(60.0, min(float(raw), 7200.0))
     except ValueError:
-        v = 600
+        return 900.0 if _app_host() else 7200.0
+
+
+def idle_seconds() -> int:
+    default = 120 if _app_host() else 600
+    raw = os.environ.get("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "").strip() or str(default)
+    try:
+        v = int(float(raw))
+    except ValueError:
+        v = default
     return max(5, min(v, 3600))
 
 
@@ -186,12 +213,19 @@ def run(code: str, timeout: float = 60) -> dict:
     return out
 
 
+def _mark_real_job_end() -> None:
+    try:
+        (folder() / "last-job.txt").write_text(f"{time.time()}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def health_check(timeout: float = 20) -> bool:
     """A tiny job: tells whether AutoCAD answers, and resets live mode's wait."""
     if not _lock.acquire(blocking=False):
         return True  # a real step is running right now, which says the same
     try:
-        _run("T", timeout)
+        _run("T", timeout, check=True)
         _keep["last_check"] = time.time()
         return True
     except BridgeError:
@@ -203,7 +237,7 @@ def health_check(timeout: float = 20) -> bool:
 def _keepalive_loop() -> None:
     while True:
         time.sleep(KEEPALIVE_EVERY)
-        if time.time() - _keep["last_step"] > KEEPALIVE_MAX or not is_live():
+        if time.time() - _keep["last_step"] > keepalive_max() or not is_live():
             break  # Claude finished long ago, or AutoCAD is the user's again
         health_check()  # a failed check (a dialog open, say) is tried again next time
     _keep["thread"] = None
@@ -222,12 +256,12 @@ def keepalive_state() -> dict:
             "last_health_check_seconds_ago": None if last is None else round(time.time() - last)}
 
 
-def _run(code: str, timeout: float = 60) -> dict:
+def _run(code: str, timeout: float = 60, check: bool = False) -> dict:
     write_settings()
     if not is_live():
         raise BridgeError(LIVE_HINT)
     d = folder()
-    job = uuid.uuid4().hex[:10]
+    job = (CHECK_PREFIX if check else "") + uuid.uuid4().hex[:10]
     src, result = d / f"job-{job}.lsp", d / f"job-{job}.result.txt"
     src.write_text(strip_comments(code), encoding="utf-8")
     tmp = d / "pending.tmp"
@@ -265,6 +299,8 @@ def _run(code: str, timeout: float = 60) -> dict:
             f.unlink()
         except OSError:
             pass
+    if not check:
+        _mark_real_job_end()  # the blue frame lingers a few seconds after a real job
     if text.startswith("ERROR: "):
         raise BridgeError(f"AutoCAD reported an error: {text[7:]}")
     value = parse(text)

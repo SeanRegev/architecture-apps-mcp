@@ -99,7 +99,7 @@ def rhino_bridge(monkeypatch):
                       ("rhinoscriptsyntax", types.ModuleType("rhinoscriptsyntax")), ("scriptcontext", sticky)):
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setenv("ARCH_APPS_RHINO_PORT", "47899")
-    sys.path.insert(0, str(ADDONS / "rhino"))
+    sys.path.insert(0, str(ADDONS / "rhino" / "net48"))
     mod = importlib.reload(importlib.import_module("arch_apps_rhino_bridge"))
     monkeypatch.setattr(rhino, "PORT", 47899)
     b = mod.Bridge()
@@ -294,7 +294,7 @@ def test_revit_not_running(monkeypatch):
 
 
 def test_bridge_scripts_stay_python2_compatible():
-    for f in ("rhino/arch_apps_rhino_bridge.py",):
+    for f in ("rhino/net48/arch_apps_rhino_bridge.py",):
         src = (ADDONS / f).read_text(encoding="utf-8")
         compile(src, f, "exec")
         assert ' f"' not in src and " f'" not in src and "nonlocal" not in src and "->" not in src
@@ -596,9 +596,11 @@ from arch_apps_mcp import installer  # noqa: E402
 @pytest.fixture
 def fake_addons(tmp_path, monkeypatch):
     a = tmp_path / "addons"
-    (a / "rhino").mkdir(parents=True)
-    (a / "rhino" / "ArchApps.rhp").write_bytes(b"rhp")
-    (a / "rhino" / "arch_apps_rhino_bridge.py").write_text("# bridge")
+    (a / "rhino" / "net48").mkdir(parents=True)
+    (a / "rhino" / "net48" / "ArchApps.rhp").write_bytes(b"rhp48")
+    (a / "rhino" / "net48" / "arch_apps_rhino_bridge.py").write_text("# bridge")
+    (a / "rhino" / "net7.0").mkdir()
+    (a / "rhino" / "net7.0" / "ArchApps.rhp").write_bytes(b"rhp7")
     for fw in ("net48", "net8"):
         (a / "revit" / fw).mkdir(parents=True)
         (a / "revit" / fw / "ArchApps.Revit.dll").write_bytes(fw.encode())
@@ -624,7 +626,7 @@ def test_install_windows(fake_addons, monkeypatch):
     apps = {r["app"]: r for r in res}
     assert set(apps) == {"rhino 8", "revit 2024", "revit 2026"}, res
     rp = t / "AppData" / "McNeel" / "Rhinoceros" / "packages" / "8.0" / "ArchApps" / installer.__version__
-    assert (rp / "ArchApps.rhp").read_bytes() == b"rhp" and "name: ArchApps" in (rp / "manifest.yml").read_text()
+    assert (rp / "ArchApps.rhp").read_bytes() == b"rhp7" and "name: ArchApps" in (rp / "manifest.yml").read_text()
     for year, fw in ((2024, "net48"), (2026, "net8")):
         xml = (t / "AppData" / "Autodesk" / "Revit" / "Addins" / str(year) / "ArchApps.addin").read_text()
         dll = Path(xml.split("<Assembly>")[1].split("</Assembly>")[0])
@@ -650,6 +652,40 @@ def test_install_mac(fake_addons, monkeypatch):
     res = installer.install_all()
     assert [r["app"] for r in res] == ["rhino 7"]
     assert (base / "packages" / "7.0" / "ArchApps" / installer.__version__ / "ArchApps.rhp").exists()
+
+
+def test_rhino8_gets_net7_build(fake_addons):
+    assert installer.rhino_build_for("8.0") == installer.ADDONS / "rhino" / "net7.0" / "ArchApps.rhp"
+
+
+def test_rhino7_gets_net48_build(fake_addons):
+    assert installer.rhino_build_for("7.0") == installer.ADDONS / "rhino" / "net48" / "ArchApps.rhp"
+
+
+def test_rhino_install_mac_paths_for_both(fake_addons, monkeypatch):
+    t = fake_addons
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    base = t / "home" / "Library" / "Application Support" / "McNeel" / "Rhinoceros"
+    (base / "7.0").mkdir(parents=True)
+    (base / "8.0").mkdir(parents=True)
+    res = installer.install_all()
+    assert {r["app"] for r in res} == {"rhino 7", "rhino 8"}, res
+    v = installer.__version__
+    assert (base / "packages" / "8.0" / "ArchApps" / v / "ArchApps.rhp").read_bytes() == b"rhp7"
+    assert (base / "packages" / "7.0" / "ArchApps" / v / "ArchApps.rhp").read_bytes() == b"rhp48"
+
+
+def test_missing_net7_build_falls_back_to_net48(fake_addons, monkeypatch):
+    t = fake_addons
+    (installer.ADDONS / "rhino" / "net7.0" / "ArchApps.rhp").unlink()
+    assert installer.rhino_build_for("8.0") == installer.ADDONS / "rhino" / "net48" / "ArchApps.rhp"
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    base = t / "home" / "Library" / "Application Support" / "McNeel" / "Rhinoceros"
+    (base / "8.0").mkdir(parents=True)
+    installer.install_all()
+    assert (base / "packages" / "8.0" / "ArchApps" / installer.__version__ / "ArchApps.rhp").read_bytes() == b"rhp48"
 
 
 def test_install_before_build_is_harmless(tmp_path, monkeypatch):

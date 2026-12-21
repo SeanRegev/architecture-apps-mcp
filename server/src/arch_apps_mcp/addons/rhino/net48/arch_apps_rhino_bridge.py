@@ -180,6 +180,46 @@ OPS = {"ping": op_ping, "info": op_info, "layers": op_layers, "python": op_pytho
        "command": op_command, "capture": op_capture, "open": op_open}
 
 
+DROPPED = "Rhino was busy and did not get to the request in time. It was dropped; nothing was changed."
+STILL_WORKING = ("Rhino started the request but is still working on it, and it may still finish. Do not "
+                 "send it again: look at the model first to see whether the change was made.")
+
+
+class Job(object):
+    """One request. It either starts in time or is dropped for good: once Claude has been told it
+    didn't run, it must never run later (Claude may have sent it again)."""
+
+    def __init__(self, req):
+        self.req = req
+        self.box = {}
+        self.done = threading.Event()
+        self.lock = threading.Lock()
+        self.started = False
+        self.dropped = False
+        self.start_by = float(req.get("start_by") or 0)
+
+    def wait_seconds(self):
+        left = max(0.0, self.start_by - time.time()) if self.start_by else 600.0
+        return min(left, float(self.req.get("wait", left)))
+
+    def start(self):
+        """Main thread: True if the job may run now."""
+        with self.lock:
+            if self.start_by and time.time() > self.start_by:
+                self.dropped = True
+            self.started = not self.dropped
+            return self.started
+
+    def give_up(self):
+        """Listener thread: stop waiting, and say what happened to the job."""
+        with self.lock:
+            if self.done.is_set():
+                return self.box
+            if not self.started:
+                self.dropped = True
+            return {"ok": False, "error": STILL_WORKING if self.started else DROPPED}
+
+
 class Bridge(object):
     def __init__(self):
         self.jobs = queue.Queue()
@@ -191,9 +231,9 @@ class Bridge(object):
         self.sock.listen(5)
         self.idle = self.on_idle
         Rhino.RhinoApp.Idle += self.idle
-        t = threading.Thread(target=self.serve)
-        t.daemon = True
-        t.start()
+        self.listener = threading.Thread(target=self.serve)
+        self.listener.daemon = True
+        self.listener.start()
 
     def serve(self):
         while self.alive:
@@ -214,10 +254,9 @@ class Bridge(object):
                     break
                 data += chunk
             req = json.loads(data.decode("utf-8"))
-            box, done = {}, threading.Event()
-            self.jobs.put((req, box, done))
-            if not done.wait(float(req.get("wait", 600))):
-                box = {"ok": False, "error": "Rhino was busy and did not get to the request."}
+            job = Job(req)
+            self.jobs.put(job)
+            box = job.box if job.done.wait(job.wait_seconds()) else job.give_up()
             conn.sendall(json.dumps(box).encode("utf-8") + b"\n")
         except Exception:
             try:
@@ -240,7 +279,13 @@ class Bridge(object):
 
     def _drain(self):
         while not self.jobs.empty():
-            req, box, done = self.jobs.get()
+            job = self.jobs.get()
+            req, box = job.req, job.box
+            if not job.start():
+                box["ok"] = False
+                box["error"] = DROPPED
+                job.done.set()
+                continue
             try:
                 doc = Rhino.RhinoDoc.ActiveDoc
                 box["data"] = OPS[req.get("op")](doc, req)
@@ -248,13 +293,14 @@ class Bridge(object):
             except Exception:
                 box["ok"] = False
                 box["error"] = traceback.format_exc()
-            done.set()
+            job.done.set()
 
     def stop(self):
         self.alive = False
         Rhino.RhinoApp.Idle -= self.idle
         try:  # wake the waiting listener so the port is released straight away
             socket.create_connection(("127.0.0.1", PORT), 1).close()
+            self.listener.join(2)  # while it is still listening, the port can't be used again
         except Exception:
             pass
         try:

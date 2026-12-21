@@ -45,7 +45,7 @@ After each step call `apps_status` again and tell them what is now connected.
 | What you see | What to do |
 |---|---|
 | App "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
-| "busy" / "didn't answer" | A command or dialog is waiting in the app. Ask them to press Esc or answer the dialog. |
+| "busy" / "didn't answer" | A command or dialog is waiting in the app. Ask them to press Esc or answer the dialog. If the answer says the request was dropped, send it again. If it may still be running, look at the file first, so the same change isn't made twice. |
 | Rhino/Revit not connected | Reopen the app once; then see the per-app steps. |
 | `addons` shows "update waiting" | The app had the old add-on open. Ask them to close the app, then restart Claude. |
 | Mac: "blocked Claude from controlling" | Automation permission, see above. |

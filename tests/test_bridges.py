@@ -138,6 +138,48 @@ def test_rhino_script_error_is_reported(rhino_bridge):
         rhino.call("python", code="1/0")
 
 
+def test_rhino_timed_out_script_never_runs_later(rhino_bridge):
+    """Rhino is busy, Claude gives up and sends the script again: it runs once, not twice."""
+    rhino_bridge.busy = True                                 # a command or dialog holds Rhino
+    add = "doc.Objects.append(doc.new_object(1))"
+    with pytest.raises(BridgeError, match="dropped; nothing was changed"):
+        rhino.call("python", timeout=0.3, code=add)
+    rhino_bridge.busy = False
+    out = rhino.call("python", timeout=10, code=add)
+    assert out["changes"]["objects_before"] == 7 and out["changes"]["objects_after"] == 8
+    assert rhino.call("info")["objects"] == 8
+
+
+def test_rhino_late_request_is_dropped_even_if_the_client_is_gone(rhino_bridge):
+    import socket
+    rhino_bridge.busy = True
+    with socket.create_connection(("127.0.0.1", 47899)) as s:
+        s.sendall(json.dumps({"op": "python", "code": "doc.Objects.append(doc.new_object(1))",
+                              "start_by": time.time() + 0.2}).encode() + b"\n")
+    time.sleep(0.5)
+    rhino_bridge.busy = False
+    assert rhino.call("info")["objects"] == 7
+
+
+def test_rhino_slow_script_says_it_is_still_running(rhino_bridge):
+    with pytest.raises(BridgeError, match="still working"):
+        rhino.call("python", timeout=0.3, code="import time; time.sleep(1)\ndoc.Objects.append(doc.new_object(1))")
+    assert rhino.call("info", timeout=10)["objects"] == 8     # it did finish, once
+
+
+def test_rhino_job_is_either_run_or_dropped(rhino_bridge):
+    mod = sys.modules["arch_apps_rhino_bridge"]
+    late = mod.Job({"start_by": time.time() - 1})
+    assert late.start() is False and late.give_up()["error"] == mod.DROPPED
+    given_up = mod.Job({"start_by": time.time() + 60})
+    assert given_up.give_up()["error"] == mod.DROPPED and given_up.start() is False
+    finished = mod.Job({"wait": 5})
+    assert finished.wait_seconds() == 5 and finished.start() is True
+    finished.box["ok"] = True
+    finished.done.set()
+    assert finished.give_up() == {"ok": True}                # done at the last moment: the real answer
+
+
 def test_rhino_not_running(monkeypatch):
     monkeypatch.setattr(rhino, "PORT", 47898)
     assert rhino.running()["connected"] is False
@@ -259,6 +301,16 @@ def test_revit_handler(fake_revit):
     assert call({"op": "query", "category": "Nonsense"})["ok"] is False
 
 
+def test_revit_drops_a_request_that_comes_too_late(fake_revit):
+    call, els, T, _ = fake_revit
+    before = len(T.log)
+    change = {"op": "set_parameters", "dry_run": False, "changes": [{"id": 1, "parameter": "Mark", "value": "D9"}]}
+    late = call(dict(change, start_by=time.time() - 1))
+    assert late["ok"] is False and "dropped; nothing was changed" in late["error"]
+    assert els[0].params["Mark"].v == "D1" and len(T.log) == before
+    assert call(dict(change, start_by=time.time() + 60))["ok"] is True and els[0].params["Mark"].v == "D9"
+
+
 @pytest.fixture
 def socket_stub(monkeypatch):
     import socketserver
@@ -282,7 +334,11 @@ def socket_stub(monkeypatch):
 def test_revit_client(socket_stub):
     assert revit.running() == {"connected": True, "revit_version": "2025", "document": "Tower"}
     revit.call("query", {"category": "Doors", "limit": 5})
-    assert socket_stub[-1] == {"category": "Doors", "limit": 5, "op": "query"}
+    sent = dict(socket_stub[-1])
+    assert 0 < sent.pop("start_by") - time.time() <= 180     # the add-in drops it after this
+    assert sent == {"category": "Doors", "limit": 5, "op": "query"}
+    revit.call("open", {"path": "x"}, timeout=2000)          # the add-in itself waits 10 minutes at most
+    assert socket_stub[-1]["start_by"] - time.time() < 600
     with pytest.raises(BridgeError, match="boom"):
         revit.call("run", {"code": "x"})
 

@@ -6,8 +6,10 @@ architecture-apps plugin. It listens only on this computer (127.0.0.1) and
 never deletes anything by itself.
 
 Starts by itself: the ArchApps Rhino plugin runs this file when Rhino opens.
-Switch off/on:    type  ArchApps  in Rhino.
-By hand:          RunPythonScript and choose this file (runs again = off).
+Connect:          type  ArchApps     in Rhino (safe to repeat: it never switches off).
+Switch off:       type  ArchAppsOff  in Rhino.
+By hand:          RunPythonScript and choose this file. Needed once at most: it also adds the
+                  plugin to Rhino, so from then on Rhino connects by itself.
 """
 import json
 import os
@@ -34,6 +36,9 @@ except ImportError:
 
 PORT = int(os.environ.get("ARCH_APPS_RHINO_PORT", "47820"))
 KEY = "arch_apps_bridge"
+PLUGIN_ID = "2f7c5a1e-8b3d-4e6a-9c41-5d2e8f0a7b13"
+HOME = os.environ.get("ARCH_APPS_HOME") or os.path.join(os.path.expanduser("~"), "ArchApps")
+PING_WAIT = 1.5  # seconds a ping waits for Rhino before it answers "busy"
 PY2 = sys.version_info[0] == 2
 
 
@@ -55,7 +60,8 @@ def safe(v, depth=0):
 
 
 def op_ping(doc, req):
-    return {"rhino_version": str(Rhino.RhinoApp.Version), "document": doc.Name or "(untitled)"}
+    return {"rhino_version": str(Rhino.RhinoApp.Version),
+            "document": (doc.Name or "(untitled)") if doc else None}
 
 
 def op_info(doc, req):
@@ -169,7 +175,12 @@ def op_capture(doc, req):
 
 def op_open(doc, req):
     path = req["path"]
-    if path.lower().endswith(".3dm"):
+    if doc is None:  # commands don't run without a file, so ask Rhino itself to open it
+        if not path.lower().endswith(".3dm"):
+            raise Exception("No file is open in Rhino. Open a Rhino file first, then bring this one in.")
+        Rhino.RhinoDoc.Open(path)
+        ok = Rhino.RhinoDoc.ActiveDoc is not None
+    elif path.lower().endswith(".3dm"):
         ok = Rhino.RhinoApp.RunScript('_-Open "%s" _Enter' % path, False)
     else:
         ok = Rhino.RhinoApp.RunScript('_-Import "%s" _Enter' % path, False)
@@ -226,8 +237,13 @@ class Bridge(object):
         self.alive = True
         self.busy = False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", PORT))
+        if os.name == "nt":  # on Windows REUSEADDR would let two Rhino windows share the port
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.port = PORT
+        self.sock.bind(("127.0.0.1", self.port))
         self.sock.listen(5)
         self.idle = self.on_idle
         Rhino.RhinoApp.Idle += self.idle
@@ -255,8 +271,15 @@ class Bridge(object):
                 data += chunk
             req = json.loads(data.decode("utf-8"))
             job = Job(req)
+            ping = req.get("op") == "ping"
             self.jobs.put(job)
-            box = job.box if job.done.wait(job.wait_seconds()) else job.give_up()
+            self.wake()
+            if job.done.wait(min(PING_WAIT, job.wait_seconds()) if ping else job.wait_seconds()):
+                box = job.box
+            else:
+                box = job.give_up()
+                if ping:  # connected, but the user is in the middle of a command or a dialog is open
+                    box = {"ok": True, "data": {"rhino_version": str(Rhino.RhinoApp.Version), "busy": True}}
             conn.sendall(json.dumps(box).encode("utf-8") + b"\n")
         except Exception:
             try:
@@ -265,6 +288,22 @@ class Bridge(object):
                 pass
         finally:
             conn.close()
+
+    def wake(self):
+        """Ask Rhino's main thread to look at the jobs now. Idle alone isn't enough: it may not come
+        while Rhino is in the background, which it is whenever the user is typing to Claude."""
+        try:
+            Rhino.RhinoApp.InvokeOnUiThread(System.Action(self.on_wake))
+        except Exception:
+            pass  # Idle still picks the job up
+
+    def on_wake(self):
+        try:
+            if Rhino.Commands.Command.InCommand():
+                return  # never touch the model in the middle of the user's command; Idle comes after it
+        except Exception:
+            return
+        self.on_idle(None, None)
 
     def on_idle(self, sender, e):
         # Runs on Rhino's main thread, which is the only safe place to touch the document.
@@ -288,6 +327,8 @@ class Bridge(object):
                 continue
             try:
                 doc = Rhino.RhinoDoc.ActiveDoc
+                if doc is None and req.get("op") not in ("ping", "open"):
+                    raise Exception("No file is open in Rhino. Ask the user to open one, or open it with open_app.")
                 box["data"] = OPS[req.get("op")](doc, req)
                 box["ok"] = True
             except Exception:
@@ -299,7 +340,7 @@ class Bridge(object):
         self.alive = False
         Rhino.RhinoApp.Idle -= self.idle
         try:  # wake the waiting listener so the port is released straight away
-            socket.create_connection(("127.0.0.1", PORT), 1).close()
+            socket.create_connection(("127.0.0.1", self.port), 1).close()
             self.listener.join(2)  # while it is still listening, the port can't be used again
         except Exception:
             pass
@@ -309,19 +350,36 @@ class Bridge(object):
             pass
 
 
-def toggle():
+def add_plugin():
+    """Started by hand because Rhino didn't load the plugin: add it to Rhino, which remembers it."""
+    try:
+        if Rhino.PlugIns.PlugIn.Find(System.Guid(PLUGIN_ID)) is not None:
+            return False
+        with open(os.path.join(HOME, "rhino", "plugin.json")) as f:
+            path = json.load(f).get(str(Rhino.RhinoApp.ExeVersion))
+        if not path or not os.path.exists(path):
+            return False
+        Rhino.PlugIns.PlugIn.LoadPlugIn(path)
+        return Rhino.PlugIns.PlugIn.Find(System.Guid(PLUGIN_ID)) is not None
+    except Exception:
+        return False
+
+
+def start():
+    """Connect. Safe to repeat: when it is already connected nothing changes."""
     old = sc.sticky.get(KEY)
-    if old:
-        old.stop()
-        sc.sticky[KEY] = None
-        print("ArchApps bridge stopped.")
+    if old and old.alive:
+        print("Claude is already connected to this Rhino.")
         return
     try:
         sc.sticky[KEY] = Bridge()
-        print("ArchApps bridge is running. Claude can now work with this Rhino (port %d)." % PORT)
     except Exception as ex:
-        print("ArchApps bridge could not start: %s" % ex)
+        print("ArchApps could not connect. Is another Rhino window open? Close it, then type ArchApps. (%s)" % ex)
+        return
+    print("ArchApps bridge is running. Claude can now work with this Rhino.")
+    if add_plugin():
+        print("From now on Rhino connects to Claude by itself.")
 
 
 if __name__ == "__main__":
-    toggle()
+    start()

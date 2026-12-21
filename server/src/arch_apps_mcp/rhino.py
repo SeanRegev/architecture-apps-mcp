@@ -12,10 +12,15 @@ from .util import BridgeError, socket_call
 PORT = int(os.environ.get("ARCH_APPS_RHINO_PORT", "47820"))
 
 NOT_RUNNING = (
-    "Rhino isn't connected. Rhino must be open on this computer. The ArchApps plugin installs "
-    "itself and connects when Rhino opens, so if Rhino was already open when Claude started, "
-    "ask the user to close and reopen Rhino once. If it still isn't connected, they can type "
-    "ArchApps in Rhino's command line."
+    "Rhino isn't connected. If Rhino isn't open, open it with open_app. If it is open, it was opened "
+    "before Claude's plugin was in place: ask the user once, in one line, to quit Rhino completely (on "
+    "a Mac: Cmd+Q, closing the window isn't enough) and open their file again. Don't ask them to open "
+    "a Python file or type a command. Still not connected after that: call install_addons and follow "
+    "app_guide('setup')."
+)
+BUSY = (
+    "Rhino is connected, but the user is in the middle of a command or a dialog is open. Ask them to "
+    "finish it or press Esc in Rhino, then go on. Don't ask them to reconnect or reopen Rhino."
 )
 
 
@@ -29,6 +34,9 @@ def call(op: str, timeout: float = 120, **params) -> dict:
 
 def running() -> dict:
     try:
-        return {"connected": True, **call("ping", timeout=5)}
+        state = {"connected": True, **call("ping", timeout=5)}
     except BridgeError as e:
         return {"connected": False, "note": str(e)}
+    if state.get("busy"):
+        state["note"] = BUSY
+    return state

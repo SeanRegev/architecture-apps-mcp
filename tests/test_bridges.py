@@ -180,6 +180,105 @@ def test_rhino_job_is_either_run_or_dropped(rhino_bridge):
     assert finished.give_up() == {"ok": True}                # done at the last moment: the real answer
 
 
+def test_rhino_in_the_middle_of_a_command_is_busy_not_disconnected(rhino_bridge, monkeypatch):
+    monkeypatch.setattr(sys.modules["arch_apps_rhino_bridge"], "PING_WAIT", 0.2)
+    rhino_bridge.busy = True
+    st = rhino.running()
+    assert st["connected"] is True and st["busy"] is True and "press Esc" in st["note"]
+    rhino_bridge.busy = False
+    st = rhino.running()
+    assert st["connected"] is True and st["document"] == "house.3dm" and "busy" not in st
+
+
+def test_rhino_with_no_file_open_is_connected(rhino_bridge, monkeypatch):
+    R = sys.modules["Rhino"]
+    opened = []
+
+    def open_doc(path):
+        opened.append(path)
+        R.RhinoDoc.ActiveDoc = types.SimpleNamespace(Name="house.3dm")
+
+    monkeypatch.setattr(R, "RhinoDoc", types.SimpleNamespace(ActiveDoc=None, Open=open_doc))
+    assert rhino.running() == {"connected": True, "rhino_version": "8.0", "document": None}
+    with pytest.raises(BridgeError, match="No file is open in Rhino"):
+        rhino.call("info")
+    with pytest.raises(BridgeError, match="Open a Rhino file first"):
+        rhino.call("open", path="/x/site.dwg")
+    assert rhino.call("open", path="/x/house.3dm")["ok"] is True and opened == ["/x/house.3dm"]
+
+
+def test_rhino_is_woken_up_but_never_inside_a_command(rhino_bridge, monkeypatch):
+    """Rhino in the background may not become idle: the bridge asks its main thread directly."""
+    R, in_command = sys.modules["Rhino"], [True]
+    R.RhinoApp.Idle.clear()                                  # no Idle at all
+    monkeypatch.setattr(R, "Commands", types.SimpleNamespace(
+        Command=types.SimpleNamespace(InCommand=lambda: in_command[0])), raising=False)
+    monkeypatch.setattr(sys.modules["System"], "Action", lambda f: f, raising=False)
+    R.RhinoApp.InvokeOnUiThread = lambda f: f()
+    with pytest.raises(BridgeError, match="dropped"):
+        rhino.call("info", timeout=0.3)                      # the user is drawing: hands off
+    in_command[0] = False
+    assert rhino.call("info", timeout=5)["objects"] == 7
+    R.RhinoApp.Idle += rhino_bridge.idle                     # so the fixture can take it off again
+
+
+@pytest.fixture
+def rhino_script(rhino_bridge, monkeypatch, tmp_path):
+    """The bridge script as Rhino runs it: a port of its own and a plugin list."""
+    mod, R = sys.modules["arch_apps_rhino_bridge"], sys.modules["Rhino"]
+    monkeypatch.setattr(mod, "PORT", 47896)
+    monkeypatch.setattr(mod, "HOME", str(tmp_path))
+    R.RhinoApp.ExeVersion = 8
+    loaded = []
+    monkeypatch.setattr(sys.modules["System"], "Guid", lambda g: g, raising=False)
+    monkeypatch.setattr(R, "PlugIns", types.SimpleNamespace(PlugIn=types.SimpleNamespace(
+        Find=lambda g: "plugin" if loaded else None, LoadPlugIn=loaded.append)), raising=False)
+    rhp = tmp_path / "ArchApps.rhp"
+    rhp.write_text("x")
+    (tmp_path / "rhino").mkdir()
+    (tmp_path / "rhino" / "plugin.json").write_text(json.dumps({"8": str(rhp)}))
+    yield mod, loaded, str(rhp)
+    b = sys.modules["scriptcontext"].sticky.get(mod.KEY)
+    if b:
+        b.stop()
+
+
+def test_rhino_connecting_twice_never_disconnects(rhino_script, capsys):
+    mod, loaded, rhp = rhino_script
+    sticky = sys.modules["scriptcontext"].sticky
+    mod.start()
+    first = sticky[mod.KEY]
+    assert loaded == [rhp] and "by itself" in capsys.readouterr().out   # added to Rhino for good
+    mod.start()
+    assert sticky[mod.KEY] is first and first.alive and "already connected" in capsys.readouterr().out
+    import runpy
+    runpy.run_path(str(ADDONS / "rhino" / "net48" / "arch_apps_rhino_stop.py"))
+    assert sticky[mod.KEY] is None and first.alive is False
+    mod.start()
+    assert sticky[mod.KEY].alive and loaded == [rhp]
+
+
+def test_rhino_second_window_says_so(rhino_script, monkeypatch, capsys):
+    mod, loaded, _ = rhino_script
+    monkeypatch.setattr(mod, "PORT", 47899)                  # the first window's bridge has it
+    mod.start()
+    assert "another Rhino window" in capsys.readouterr().out and loaded == []
+
+
+def test_rhino_plugin_that_cant_be_added_doesnt_stop_the_connection(rhino_script, tmp_path):
+    mod, loaded, _ = rhino_script
+    (tmp_path / "rhino" / "plugin.json").write_text("{}")
+    assert mod.add_plugin() is False
+    (tmp_path / "rhino" / "plugin.json").unlink()
+    mod.start()
+    assert sys.modules["scriptcontext"].sticky[mod.KEY].alive and loaded == []
+
+
+def test_rhino_not_connected_never_asks_for_a_python_file(monkeypatch):
+    for text in (rhino.NOT_RUNNING, rhino.BUSY):
+        assert ".py" not in text and "ArchApps in" not in text and "RunPythonScript" not in text
+
+
 def test_rhino_not_running(monkeypatch):
     monkeypatch.setattr(rhino, "PORT", 47898)
     assert rhino.running()["connected"] is False
@@ -350,7 +449,7 @@ def test_revit_not_running(monkeypatch):
 
 
 def test_bridge_scripts_stay_python2_compatible():
-    for f in ("rhino/net48/arch_apps_rhino_bridge.py",):
+    for f in ("rhino/net48/arch_apps_rhino_bridge.py", "rhino/net48/arch_apps_rhino_stop.py"):
         src = (ADDONS / f).read_text(encoding="utf-8")
         compile(src, f, "exec")
         assert ' f"' not in src and " f'" not in src and "nonlocal" not in src and "->" not in src
@@ -655,6 +754,7 @@ def fake_addons(tmp_path, monkeypatch):
     (a / "rhino" / "net48").mkdir(parents=True)
     (a / "rhino" / "net48" / "ArchApps.rhp").write_bytes(b"rhp48")
     (a / "rhino" / "net48" / "arch_apps_rhino_bridge.py").write_text("# bridge")
+    (a / "rhino" / "net48" / "arch_apps_rhino_stop.py").write_text("# stop")
     (a / "rhino" / "net7.0").mkdir()
     (a / "rhino" / "net7.0" / "ArchApps.rhp").write_bytes(b"rhp7")
     for fw in ("net48", "net8"):
@@ -683,6 +783,7 @@ def test_install_windows(fake_addons, monkeypatch):
     assert set(apps) == {"rhino 8", "revit 2024", "revit 2026"}, res
     rp = t / "AppData" / "McNeel" / "Rhinoceros" / "packages" / "8.0" / "ArchApps" / installer.__version__
     assert (rp / "ArchApps.rhp").read_bytes() == b"rhp7" and "name: ArchApps" in (rp / "manifest.yml").read_text()
+    assert (rp.parent / "manifest.txt").read_text() == installer.__version__      # the version Rhino loads
     for year, fw in ((2024, "net48"), (2026, "net8")):
         xml = (t / "AppData" / "Autodesk" / "Revit" / "Addins" / str(year) / "ArchApps.addin").read_text()
         dll = Path(xml.split("<Assembly>")[1].split("</Assembly>")[0])
@@ -707,7 +808,30 @@ def test_install_mac(fake_addons, monkeypatch):
     (base / "7.0").mkdir(parents=True)
     res = installer.install_all()
     assert [r["app"] for r in res] == ["rhino 7"]
-    assert (base / "packages" / "7.0" / "ArchApps" / installer.__version__ / "ArchApps.rhp").exists()
+    plugin = base / "MacPlugIns" / "ArchApps.rhp"            # a folder: Rhino 7 only looks in the shared one
+    assert (plugin / "ArchApps.rhp").read_bytes() == b"rhp48"
+    assert (plugin / "arch_apps_rhino_bridge.py").exists() and (plugin / "arch_apps_rhino_stop.py").exists()
+    assert json.loads((util.HOME / "rhino" / "plugin.json").read_text()) == {"7": str(plugin / "ArchApps.rhp")}
+    assert "Cmd+Q" in res[0]["status"] and installer.install_all()[0]["status"] == "ready"
+
+
+def test_install_mac_rhino8_only(fake_addons, monkeypatch):
+    t = fake_addons
+    monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
+    monkeypatch.setattr(installer, "_user_home", lambda: t / "home")
+    base = t / "home" / "Library" / "Application Support" / "McNeel" / "Rhinoceros"
+    old = base / "packages" / "8.0" / "ArchApps" / "0.7.5"   # where earlier versions put it
+    old.mkdir(parents=True)
+    other = base / "packages" / "8.0" / "Lunchbox"
+    other.mkdir()
+    (base / "8.0").mkdir()
+    installer.install_all()
+    plugin = base / "8.0" / "MacPlugIns" / "ArchApps.rhp"
+    assert (plugin / "ArchApps.rhp").read_bytes() == b"rhp7"
+    assert not old.exists() and other.exists() and not (base / "MacPlugIns").exists()
+    (base / "7.0").mkdir()                                   # Rhino 7 added later: one shared copy
+    installer.install_all()
+    assert not plugin.exists() and (base / "MacPlugIns" / "ArchApps.rhp" / "ArchApps.rhp").exists()
 
 
 def test_rhino8_gets_net7_build(fake_addons):
@@ -727,9 +851,9 @@ def test_rhino_install_mac_paths_for_both(fake_addons, monkeypatch):
     (base / "8.0").mkdir(parents=True)
     res = installer.install_all()
     assert {r["app"] for r in res} == {"rhino 7", "rhino 8"}, res
-    v = installer.__version__
-    assert (base / "packages" / "8.0" / "ArchApps" / v / "ArchApps.rhp").read_bytes() == b"rhp7"
-    assert (base / "packages" / "7.0" / "ArchApps" / v / "ArchApps.rhp").read_bytes() == b"rhp48"
+    assert len({r["path"] for r in res}) == 1                # one copy, so Rhino 8 doesn't find it twice
+    assert (base / "MacPlugIns" / "ArchApps.rhp" / "ArchApps.rhp").read_bytes() == b"rhp48"
+    assert not (base / "8.0" / "MacPlugIns").exists() and not (base / "packages").exists()
 
 
 def test_missing_net7_build_falls_back_to_net48(fake_addons, monkeypatch):
@@ -741,7 +865,7 @@ def test_missing_net7_build_falls_back_to_net48(fake_addons, monkeypatch):
     base = t / "home" / "Library" / "Application Support" / "McNeel" / "Rhinoceros"
     (base / "8.0").mkdir(parents=True)
     installer.install_all()
-    assert (base / "packages" / "8.0" / "ArchApps" / installer.__version__ / "ArchApps.rhp").read_bytes() == b"rhp48"
+    assert (base / "8.0" / "MacPlugIns" / "ArchApps.rhp" / "ArchApps.rhp").read_bytes() == b"rhp48"
 
 
 def test_install_before_build_is_harmless(tmp_path, monkeypatch):

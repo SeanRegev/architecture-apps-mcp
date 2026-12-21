@@ -82,4 +82,4 @@ result = n
 - Export for AutoCAD: select what is needed (`rs.SelectObjects`), then `_-Export "path.dwg" _Enter`. Paths use forward slashes and quotes.
 - `rs.DeleteObject(s)`, `_Delete`, `_Purge` are blocked until the user agrees and you pass `allow_delete=true`. Prefer hiding or moving to a `_to-check` layer.
 - Grasshopper: the bridge does not edit definitions. Describe the definition step by step, or build the geometry directly in Rhino.
-- If Rhino isn't connected, `rhino_*` tools say so. Usually Rhino was open before Claude started: ask the user to reopen Rhino once (see `connect-apps`).
+- If Rhino isn't connected, `rhino_*` tools say so. Usually Rhino was open before Claude's plugin was in place: ask the user once to quit Rhino completely (Mac: Cmd+Q) and open it again. `busy` means it is connected but in the middle of a command: ask them to finish it or press Esc. Never keep asking for a Python file or a command (see `app_guide("setup")`).

@@ -157,8 +157,8 @@ If it doesn't connect, tell Claude: it checks the connection, repairs its setup 
 
 Open Rhino. The command line shows **"ArchApps bridge is running"**. That's it.
 
-- Type `ArchApps` in the command line to switch the connection off, and again to switch it on.
-- Not connecting? Close Rhino and open it again.
+- Type `ArchAppsOff` in the command line to disconnect, and `ArchApps` to connect again.
+- Not connecting? Quit Rhino completely (Mac: Cmd+Q, closing the window isn't enough) and open it again.
 
 </details>
 
@@ -268,7 +268,7 @@ The connection carries its own instructions, so Claude always works the same way
 > [!WARNING]
 > The delete block is a pattern check, not a sandbox. Scripts run inside your apps with your own permissions, so an unusual script could get past it. Keep backups of important projects.
 >
-> The Rhino and Revit add-ons accept connections only from this computer, but any program on it could use them. Turn them off when you don't need them: type `ArchApps` in Rhino, or set `ARCH_APPS_NO_AUTO_INSTALL=1` and remove `ArchApps.addin` from Revit's add-ins folder.
+> The Rhino and Revit add-ons accept connections only from this computer, but any program on it could use them. Turn them off when you don't need them: type `ArchAppsOff` in Rhino, or set `ARCH_APPS_NO_AUTO_INSTALL=1` and remove `ArchApps.addin` from Revit's add-ins folder.
 
 ---
 
@@ -302,7 +302,7 @@ flowchart LR
 | Claude opens an app but can't connect | Wait a moment (Revit can take two minutes), then ask again. Otherwise see the Rhino/Revit steps above. |
 | An app "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "Busy" or "didn't answer" | A command or dialog is waiting in the app. Press Esc or answer the dialog. |
-| Rhino or Revit not connected | Close the app and open it again. In Rhino you can also type `ArchApps`. |
+| Rhino or Revit not connected | Quit the app completely (Mac: Cmd+Q, closing the window isn't enough) and open it again. |
 | Revit never connects | You may have clicked *Do Not Load*. Reopen Revit and click **Always Load**. |
 | Installed Rhino or Revit later | Ask Claude to "install the add-ons again", then reopen the app. |
 | Mac: "blocked Claude from controlling" | System Settings → Privacy & Security → Automation. |

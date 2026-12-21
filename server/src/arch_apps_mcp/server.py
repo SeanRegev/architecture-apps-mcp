@@ -154,7 +154,7 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
         if app == "autocad":
             autocad.open_file(file)
         elif app == "rhino":
-            rhino.call("open", path=str(Path(file).expanduser()))
+            _open_in_rhino(file)
         elif app == "revit":
             revit.call("open", {"path": str(Path(file).expanduser())}, timeout=600)
         else:
@@ -322,13 +322,23 @@ def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool 
     return Image(data=Path(data["path"]).read_bytes(), format="png")
 
 
+def _open_in_rhino(path: str) -> dict:
+    """Open a 3dm. Anything else is imported into the open model, which changes it: not in look-only mode."""
+    if util.read_only() and not path.lower().endswith(".3dm"):
+        raise BridgeError(
+            "This connection is in look-only mode, and Rhino would add this file to the model that is "
+            "open, which changes it. Only .3dm files can be opened in Rhino in this mode."
+        )
+    return rhino.call("open", path=str(Path(path).expanduser()))
+
+
 @tool
 def rhino_open(path: str) -> dict:
     """Open a file in Rhino (3dm) or import it into the current document (dwg, dxf, and others)."""
     if not Path(path).expanduser().is_file():
         raise BridgeError(f"File not found: {path}")
     log("rhino", "open", path)
-    return rhino.call("open", path=str(Path(path).expanduser()))
+    return _open_in_rhino(path)
 
 
 # ---------------------------------------------------------------- Revit

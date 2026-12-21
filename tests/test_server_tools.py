@@ -214,6 +214,22 @@ def test_read_only_mode_blocks_changes_but_not_looking(apps, monkeypatch):
     assert [c[1][0] for c in calls] == ["set_parameters", "run"]
 
 
+def test_read_only_mode_blocks_importing_into_the_open_rhino_model(apps, tmp_path, monkeypatch):
+    calls, _ = apps
+    monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
+    dwg, model = tmp_path / "אתר.dwg", tmp_path / "house.3DM"
+    dwg.write_text("x")
+    model.write_text("x")
+    with pytest.raises(BridgeError, match="look-only"):
+        server.rhino_open(str(dwg))
+    with pytest.raises(BridgeError, match="look-only"):
+        server.open_app("rhino", str(dwg))
+    assert calls == []                                       # nothing reached Rhino
+    server.rhino_open(str(model))                            # opening a model only looks
+    server.open_app("rhino", str(model))
+    assert [c[1] for c in calls] == [("open",), ("open",)]
+
+
 def test_rhino_tools(apps, tmp_path):
     calls, _ = apps
     server.rhino_info()

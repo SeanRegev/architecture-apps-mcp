@@ -149,14 +149,14 @@ def test_open_app_starts_the_app_and_waits(apps, monkeypatch):
     assert with_connect == [launcher.WAIT["indesign"]]
 
 
-def test_open_app_autocad_on_a_mac_finishes_setup_and_gives_the_one_line(apps, monkeypatch):
+def test_open_app_autocad_on_a_mac_finishes_setup_and_asks_for_nothing(apps, monkeypatch):
     _, connected = apps
     connected["autocad"] = False
     monkeypatch.setattr(autocad, "IS_WIN", False)
     answers = iter([[{"status": "AutoCAD wasn't found"}], [{"status": "installed"}]])
     monkeypatch.setattr(installer, "install_autocad_mac", lambda: next(answers))
     out = server.open_app("autocad")
-    assert out["setup"] == [{"status": "installed"}] and "type claude and press Enter" in out["status"]
+    assert out["setup"] == [{"status": "installed"}] and "connects by itself" in out["status"]
 
 
 def test_install_addons_and_backup(apps, tmp_path):
@@ -220,9 +220,9 @@ def test_read_only_mode_blocks_importing_into_the_open_rhino_model(apps, tmp_pat
     dwg, model = tmp_path / "אתר.dwg", tmp_path / "house.3DM"
     dwg.write_text("x")
     model.write_text("x")
-    with pytest.raises(BridgeError, match="look-only"):
+    with pytest.raises(BridgeError, match="Look only"):
         server.rhino_open(str(dwg))
-    with pytest.raises(BridgeError, match="look-only"):
+    with pytest.raises(BridgeError, match="Look only"):
         server.open_app("rhino", str(dwg))
     assert calls == []                                       # nothing reached Rhino
     server.rhino_open(str(model))                            # opening a model only looks

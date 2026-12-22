@@ -262,7 +262,7 @@ def test_rhino_second_window_says_so(rhino_script, monkeypatch, capsys):
     mod, loaded, _ = rhino_script
     monkeypatch.setattr(mod, "PORT", 47899)                  # the first window's bridge has it
     mod.start()
-    assert "another Rhino window" in capsys.readouterr().out and loaded == []
+    assert "another Rhino is open" in capsys.readouterr().out and loaded == []
 
 
 def test_rhino_plugin_that_cant_be_added_doesnt_stop_the_connection(rhino_script, tmp_path):

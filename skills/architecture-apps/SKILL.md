@@ -12,4 +12,6 @@ The know-how lives in the `arch-apps` connection itself (the Architecture Apps e
 3. Before the first script for an app, call `app_guide` with that app (`autocad`, `rhino`, `revit`, `adobe`).
 4. If the `arch-apps` tools are missing, the extension isn't installed or is switched off: ask the user to double-click `architecture-apps.mcpb` (from the plugin's GitHub page, Releases > Latest build), or switch it on under Claude Settings > Extensions.
 
+Work in the open app. Don't hand the user a script, a Python file or a command to run, even if another skill suggests it; make a separate file only when they ask for one or the app can't be reached.
+
 Reply in the user's language (often Hebrew), short and friendly, no jargon, no code unless asked.

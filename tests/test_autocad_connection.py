@@ -24,6 +24,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(glow, "ensure_running", lambda: False)  # no helper processes in tests
     monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
+    monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
@@ -125,7 +126,7 @@ def test_handed_back_mid_task_says_why(monkeypatch):
         time.sleep(0.2)
         (d / "live.txt").unlink()
     threading.Thread(target=vanish, daemon=True).start()
-    with pytest.raises(BridgeError, match=r"handed back to the user before this step ran \(key pressed\).*type claude"):
+    with pytest.raises(BridgeError, match=r"handed back to the user before this step ran \(key pressed\).*took AutoCAD back"):
         autocad_mac.run("(princ)", timeout=5)
 
 
@@ -291,6 +292,7 @@ def test_rulebook():
     core = (guides / "core.md").read_text(encoding="utf-8")
     assert "## The AutoCAD connection: rules" in core
     for rule in ("Check, never guess", "Never** write commands or instructions in capitals",
+                 "## No technical steps", "Never ask for the same thing twice", "last resort",
                  "Never** ask the user to use APPLOAD, the terminal", "autocad_check_connection",
                  "Click in AutoCAD, type claude and press Enter.", "blue frame", "autocad_end_live"):
         assert rule in core, rule

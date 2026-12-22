@@ -374,9 +374,9 @@ def start():
     try:
         sc.sticky[KEY] = Bridge()
     except Exception as ex:
-        print("ArchApps could not connect. Is another Rhino window open? Close it, then type ArchApps. (%s)" % ex)
+        print("Claude could not connect to this Rhino window. If another Rhino is open, close both and open your file again.")
         return
-    print("ArchApps bridge is running. Claude can now work with this Rhino.")
+    print("Claude is connected to this Rhino.")
     if add_plugin():
         print("From now on Rhino connects to Claude by itself.")
 

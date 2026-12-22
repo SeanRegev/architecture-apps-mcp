@@ -49,7 +49,7 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 
 | App | Windows | Mac | Setup needed |
 |---|:---:|:---:|---|
-| **AutoCAD** | ✅ Live | ✅ Live mode | None on Windows. Mac: type `claude` in AutoCAD when Claude asks. Full AutoCAD only, not LT |
+| **AutoCAD** | ✅ Live | ✅ Live mode | None on Windows. Mac: Claude connects by itself. Full AutoCAD only, not LT |
 | **Rhino 7 / 8** | ✅ Live | ✅ Live | None. Connects by itself when Rhino opens |
 | **Revit 2023–2026** | ✅ Live | ❌ Revit is Windows-only | None. Click **Always Load** once |
 | **Illustrator** | ✅ Live | ✅ Live | None |
@@ -85,7 +85,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
-| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 600, that is 10 minutes). Raise it if you often have to type `claude` again between Claude's steps. |
+| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 600). At the default, AutoCAD comes back after about a minute once Claude can connect by itself. |
 | **Blue frame while Claude works** | On by default. A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button. |
 
 <details>
@@ -132,9 +132,9 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Windows:** open AutoCAD with a drawing, and make sure no command is running (press Esc). Open AutoCAD normally, not "as administrator".
 
-**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. When Claude has work to do in AutoCAD, it asks you: click in AutoCAD, type `claude` and press Enter. Claude then reads the drawing, makes changes you watch appear, and takes pictures.
+**Mac:** AutoCAD for Mac doesn't let other programs control it, so Claude lets itself in: when it has work to do, a small drawing called *Claude is connecting* opens and closes by itself, and Claude works in the drawing you were in. You don't type anything. (If that ever fails, Claude asks you to type `claude` in AutoCAD.) Claude then reads the drawing, makes changes you watch appear, and takes pictures.
 
-While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself after 10 minutes without work from Claude (a setting). Every step Claude takes resets that wait, and so does a health check Claude runs every 30 seconds between steps, so AutoCAD stays with Claude during long jobs on big projects. The checks stop two hours after Claude's last step, so AutoCAD is never locked for good.
+While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself a few minutes after Claude's last step.
 
 To take over yourself at any moment:
 - press **Esc** or any key in AutoCAD, or
@@ -155,7 +155,7 @@ If it doesn't connect, tell Claude: it checks the connection, repairs its setup 
 
 <br>
 
-Open Rhino. The command line shows **"ArchApps bridge is running"**. That's it.
+Open Rhino. The command line shows **"Claude is connected to this Rhino"**. That's it.
 
 - Type `ArchAppsOff` in the command line to disconnect, and `ArchApps` to connect again.
 - Not connecting? Quit Rhino completely (Mac: Cmd+Q, closing the window isn't enough) and open it again.

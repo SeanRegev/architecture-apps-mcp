@@ -173,9 +173,8 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
                 break
             time.sleep(3)
         out["setup"] = setup
-        out["status"] = ("started. When the drawing is open and you have AutoCAD work to do, ask the user "
-                         "in one line: \"Click in AutoCAD, type claude and press Enter.\" If that doesn't "
-                         "work, call autocad_check_connection.")
+        out["status"] = ("started. When a drawing is open, just call the AutoCAD tool you need: Claude "
+                         "connects by itself. Don't ask the user to type anything unless a tool says so.")
         return out
     ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
     if ok:
@@ -205,7 +204,7 @@ def backup_file(path: str) -> dict:
 @tool(read_only=True)
 def autocad_info() -> dict:
     """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts.
-    On a Mac this needs live mode (the user types claude in AutoCAD)."""
+    On a Mac Claude connects by itself when needed."""
     return autocad.info()
 
 
@@ -237,7 +236,7 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
 def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int = 60) -> dict:
     """Run AutoLISP in the active drawing and return the value of the last form, plus a
     `changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.
-    Mac: needs live mode (the user types claude in AutoCAD); plain AutoLISP only, no
+    Mac: connects by itself when needed; plain AutoLISP only, no
     vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
@@ -249,7 +248,7 @@ def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int
 def autocad_capture_view(zoom_extents: bool = False) -> Image:
     """Take a picture of AutoCAD's drawing area so you can look at the drawing.
     zoom_extents=true shows the whole drawing for the picture, then puts the user's view back.
-    Mac: needs live mode, and a screen picture (macOS asks once to allow Screen Recording)."""
+    Mac: a screen picture (macOS asks once to allow Screen Recording)."""
     return Image(data=autocad.capture(zoom_extents), format="png")
 
 
@@ -326,7 +325,7 @@ def _open_in_rhino(path: str) -> dict:
     """Open a 3dm. Anything else is imported into the open model, which changes it: not in look-only mode."""
     if util.read_only() and not path.lower().endswith(".3dm"):
         raise BridgeError(
-            "This connection is in look-only mode, and Rhino would add this file to the model that is "
+            "Look only is switched on, and Rhino would add this file to the model that is "
             "open, which changes it. Only .3dm files can be opened in Rhino in this mode."
         )
     return rhino.call("open", path=str(Path(path).expanduser()))

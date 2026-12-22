@@ -209,6 +209,11 @@ def connect(app: str, seconds: float = 120.0) -> dict:
             launcher.launch(app)
         except Exception:  # no copy is the not_installed case above, so this is a real failure to open
             return _app_state("needs_you", STEP_DIDNT_OPEN.format(label=LABELS[app]))
+    if app == "autocad" and not autocad.IS_WIN and st["state"] == "needs_you":
+        try:
+            autocad_mac.ensure_live()  # connects by itself; if it can't, the state says what to do
+        except Exception:
+            pass
     end = time.time() + seconds
     while True:
         st = _state(app)

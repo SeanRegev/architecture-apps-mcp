@@ -71,8 +71,8 @@ def guard(app: str, code: str, allow_delete: bool, writes: bool = True) -> None:
     """Block changes in read-only mode and block deletions unless explicitly allowed."""
     if read_only() and (writes or "Transaction(" in code):
         raise BridgeError(
-            "This connection is in read-only mode (ARCH_APPS_READ_ONLY is set), so nothing "
-            "can be changed in the app. Use the info/query tools instead."
+            "Look only is switched on in Claude's settings for Architecture Apps, so nothing can be "
+            "changed in the app. Reading and pictures still work."
         )
     if allow_delete:
         return

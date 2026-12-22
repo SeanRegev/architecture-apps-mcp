@@ -120,7 +120,7 @@ def install_rhino() -> list[dict]:
         else:
             dest, rhp = base / "packages" / ver / "ArchApps" / __version__, rhino_build_for(ver)
         if not rhp.exists():
-            out.append({"app": f"rhino {major}", "status": "plugin not built yet; start the bridge by hand"})
+            out.append({"app": f"rhino {major}", "status": "this version of Claude's tools has no Rhino connection"})
             continue
         files = _rhino_files(rhp)
         tag = _hash(*files)
@@ -140,7 +140,7 @@ def install_rhino() -> list[dict]:
             marker.write_text(tag)
             out.append({"app": f"rhino {major}", "path": str(dest), "status": "ready" if ready else _REOPEN})
         except OSError as e:
-            out.append({"app": f"rhino {major}", "status": f"update waiting: quit Rhino and restart Claude ({e})"})
+            out.append({"app": f"rhino {major}", "status": f"update waiting: ask the user to quit Rhino, then call install_addons ({e})"})
     # The bridge reads this when it is started by hand, to add the plugin to Rhino for good.
     (home("rhino") / "plugin.json").write_text(json.dumps(plugins), encoding="utf-8")
     return out
@@ -328,6 +328,7 @@ def install_autocad_mac() -> list[dict]:
     from . import autocad_mac
     autocad_mac.write_settings()
     stop_app = install_stop_app()
+    install_helper_drawing()
     block, out = autocad_block(), []
     for d in dirs:
         version = _autocad_version(d)
@@ -350,6 +351,28 @@ def install_autocad_mac() -> list[dict]:
         except OSError as e:
             out.append({"app": version.lower(), "status": f"could not install ({e})"})
     return out
+
+
+def install_helper_drawing() -> Path | None:
+    """The empty drawing Claude opens to connect by itself: a copy of one of AutoCAD's own templates
+    (a template is an ordinary drawing with another ending)."""
+    from .autocad_mac import HELPER
+    from .util import home
+    target = home("autocad") / HELPER
+    if target.exists():
+        return target
+    try:
+        apps = [a for a in Path("/Applications/Autodesk").glob("AutoCAD*") if " LT" not in a.name]
+        found = [f for root in [*_autodesk_roots(), *apps] for f in root.rglob("*.dwt")
+                 if f.name.lower() in ("acadiso.dwt", "acad.dwt")]
+        if not found:
+            return None
+        # The oldest version's template opens in every newer one; metric before imperial.
+        src = min(found, key=lambda f: (_autocad_version(f), f.name.lower() != "acadiso.dwt", str(f)))
+        shutil.copyfile(src, target)  # not its permissions: a read-only drawing would bring up a question
+        return target
+    except OSError:
+        return None
 
 
 STOP_APP_NAME = "Stop Claude in AutoCAD.app"

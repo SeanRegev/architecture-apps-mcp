@@ -1,5 +1,6 @@
 ;; >>> ArchApps for Claude (added automatically; it is replaced on updates, edit outside these lines)
-;; Type claude in AutoCAD to let Claude work in this drawing live. Press Esc (or any key) to stop.
+;; Claude connects by itself: it opens a tiny helper drawing, which closes at once and connects in
+;; the drawing the user was in (see aa-ring). Fallback: type claude. Press Esc (or any key) to stop.
 ;; Uses only AutoLISP that AutoCAD for Mac supports (no vla-/vlax-/vlr- functions).
 (setq *aa-dir* "{DIR}")
 
@@ -163,6 +164,49 @@
   (princ)
 )
 
-(princ "\nClaude is ready: type claude to let it work in this drawing.")
+;; Connecting without the user. Claude writes knock.txt and opens the helper drawing. AutoCAD loads
+;; this file with every drawing, so the helper starts archapps_knock.scr, which closes the helper and
+;; goes on in the user's drawing. Every step checks which drawing it is in: only the helper is ever closed.
+(defun aa-helper-p () (= (strcase (getvar "DWGNAME")) "CLAUDE IS CONNECTING.DWG"))
+
+(defun aa-knocked-p () (if (findfile (strcat *aa-dir* "knock.txt")) T))
+
+(defun aa-ring (/ scr)
+  (if (and (aa-helper-p) (aa-knocked-p) (setq scr (findfile "archapps_knock.scr")))
+    (progn (aa-log "knock: helper opened") (command "_.SCRIPT" scr))
+  )
+  (princ)
+)
+
+(defun aa-close-helper ()
+  (if (aa-helper-p)
+    (progn
+      (aa-log "knock: closing helper")
+      ;; An unsaved change would bring up a question; the helper is ours, so save it.
+      (if (/= 0 (getvar "DBMOD")) (command "_.QSAVE"))
+      (command "_.CLOSE")
+    )
+  )
+  (princ)
+)
+
+(defun aa-connect ()
+  (if (and (aa-knocked-p) (not (aa-helper-p)))
+    (progn
+      (vl-file-delete (strcat *aa-dir* "knock.txt"))
+      ;; Never type into a command the user is in the middle of (1 = command, 2 = transparent one).
+      (if (= 0 (logand 3 (getvar "CMDACTIVE")))
+        (c:CLAUDE)
+        (progn (aa-log "knock: user is in a command") (aa-write "knock-busy.txt" "1"))
+      )
+    )
+  )
+  (princ)
+)
+
+;; Only the helper gets a startup action, so the user's own S::STARTUP is never touched.
+(if (aa-helper-p) (defun-q S::STARTUP () (aa-ring)))
+
+(princ "\nClaude is ready to work with you in this drawing.")
 (princ)
 ;; <<< ArchApps for Claude

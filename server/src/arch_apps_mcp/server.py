@@ -36,7 +36,7 @@ from .util import BridgeError, guard, log
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]
 
 GUIDES = Path(__file__).resolve().parent / "guides"
-GuideTopic = Literal["autocad", "rhino", "revit", "adobe", "setup"]
+GuideTopic = Literal["architect", "autocad", "rhino", "revit", "adobe", "setup"]
 AppName = Literal["autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"]
 
 try:  # MCP Apps: tools that show an interactive screen in the chat (Claude, ChatGPT, ...)
@@ -119,9 +119,11 @@ def apps_status() -> dict:
 
 @tool(read_only=True)
 def app_guide(topic: GuideTopic) -> str:
-    """How to work in one app: tested script patterns, units, Hebrew text, traps. Read it before the
-    first script for that app in a conversation. topic: autocad, rhino, revit, adobe (Illustrator,
-    InDesign, Photoshop), or setup (connecting and fixing connections)."""
+    """How to work like an architect, and how to work in one app. topic: architect (what a change to a
+    building brings with it, drafting rules, what to check: read it before drawing, changing or checking
+    a building); autocad, rhino, revit or adobe (Illustrator, InDesign, Photoshop): recipes for real
+    elements, units, Hebrew text, traps, read before the first script for that app; setup (connecting
+    and fixing connections)."""
     return (GUIDES / f"{topic}.md").read_text(encoding="utf-8")
 
 

@@ -56,6 +56,108 @@ doc.Export(folder, doc.Title + ".ifc", opt)
 result = os.path.join(folder, doc.Title + ".ifc")
 ```
 
+## Building natively
+
+Revit already works the way an architect thinks: use its walls, doors, rooms, tags and views, with the **types and families that are loaded in this project**. Never draw detail lines or a generic model where a real element exists, and never load or invent a type without asking. Name things the way the project does.
+
+```python
+# what this project uses: wall, door and window types with how often, levels, title blocks, plan views
+import collections
+def types(cat):
+    n = collections.Counter()
+    for e in DB.FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType():
+        t = doc.GetElement(e.GetTypeId())
+        if t is not None:
+            n[DB.Element.Name.GetValue(t)] += 1
+    return dict(n)
+B = DB.BuiltInCategory
+result = {"walls": types(B.OST_Walls), "doors": types(B.OST_Doors), "windows": types(B.OST_Windows),
+          "levels": [(l.Name, round(l.Elevation * 30.48, 1)) for l in DB.FilteredElementCollector(doc).OfClass(DB.Level)],
+          "title_blocks": [DB.Element.Name.GetValue(t) for t in DB.FilteredElementCollector(doc)
+                           .OfCategory(B.OST_TitleBlocks).WhereElementIsElementType()],
+          "plans": [v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan) if not v.IsTemplate]}
+```
+
+```python
+# a 5 m wall with a door in it   (transaction_name="Wall with door")
+cm = 1 / 30.48
+def by_name(collector, name):
+    return next((e for e in collector if DB.Element.Name.GetValue(e) == name), None)
+level = by_name(DB.FilteredElementCollector(doc).OfClass(DB.Level), "Level 1")
+wt = by_name(DB.FilteredElementCollector(doc).OfClass(DB.WallType), "Interior - 10cm")
+door = by_name(DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Doors).WhereElementIsElementType(), "90 x 210")
+if not (level and wt and door):
+    result = "use the names from the project"
+else:
+    line = DB.Line.CreateBound(DB.XYZ(0, 0, level.Elevation), DB.XYZ(500 * cm, 0, level.Elevation))
+    wall = DB.Wall.Create(doc, line, wt.Id, level.Id, 280 * cm, 0, False, False)
+    if not door.IsActive:
+        door.Activate()
+    doc.Regenerate()
+    d = doc.Create.NewFamilyInstance(DB.XYZ(145 * cm, 0, level.Elevation), door, wall, level,
+                                     DB.Structure.StructuralType.NonStructural)
+    result = {"wall": str(wall.Id), "door": str(d.Id)}   # wrong swing: d.flipFacing() or d.flipHand()
+```
+
+```python
+# move a wall 30 cm: doors, joins, rooms and dimensions follow   (transaction_name="Move wall")
+wall = doc.GetElement(DB.ElementId(123456))      # the id from revit_query
+before = len(list(doc.GetWarnings()))
+DB.ElementTransformUtils.MoveElement(doc, wall.Id, DB.XYZ(30 / 30.48, 0, 0))
+doc.Regenerate()
+result = {"new_warnings": [w.GetDescriptionText() for w in list(doc.GetWarnings())[before:]]}
+```
+
+```python
+# rooms in every closed space of a level, each with a tag in the plan   (transaction_name="Rooms")
+view = doc.ActiveView
+level = view.GenLevel
+ids = list(doc.Create.NewRooms2(level))
+tagged = 0
+for i in ids:
+    room = doc.GetElement(i)
+    p = room.Location.Point
+    tag = doc.Create.NewRoomTag(DB.LinkElementId(i), DB.UV(p.X, p.Y), view.Id)
+    tagged += 1 if tag else 0
+result = {"rooms": len(ids), "tagged": tagged}
+```
+
+```python
+# a dimension between two parallel walls, face to face   (transaction_name="Dimension")
+a, b = doc.GetElement(DB.ElementId(111)), doc.GetElement(DB.ElementId(222))
+la, lb = a.Location.Curve, b.Location.Curve
+pa = la.Evaluate(0.5, True)
+pb = lb.Project(pa).XYZPoint
+def facing(wall, towards):                       # the face that looks at the other wall
+    faces = list(DB.HostObjectUtils.GetSideFaces(wall, DB.ShellLayerType.Exterior)) + \
+            list(DB.HostObjectUtils.GetSideFaces(wall, DB.ShellLayerType.Interior))
+    return min(faces, key=lambda r: wall.GetGeometryObjectFromReference(r).Project(towards).Distance)
+refs = DB.ReferenceArray()
+refs.Append(facing(a, pb))
+refs.Append(facing(b, pa))
+d = doc.Create.NewDimension(doc.ActiveView, DB.Line.CreateBound(pa, pb), refs)
+result = d.ValueString
+```
+
+```python
+# a sheet with a plan on it   (transaction_name="Sheet")
+tb = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType().FirstElementId()
+view = next((v for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan) if v.Name == "Level 1" and not v.IsTemplate), None)
+if view is None:
+    result = "no plan with that name"
+else:
+    sheet = DB.ViewSheet.Create(doc, tb)
+    sheet.SheetNumber, sheet.Name = "A-101", "Level 1"
+    if DB.Viewport.CanAddViewToSheet(doc, sheet.Id, view.Id):
+        o = sheet.Outline
+        DB.Viewport.Create(doc, sheet.Id, view.Id, DB.XYZ((o.Min.U + o.Max.U) / 2, (o.Min.V + o.Max.V) / 2, 0))
+        result = "on the sheet"
+    else:
+        result = "this plan is already on another sheet"   # then duplicate the view, if the user wants
+```
+
+After every change read the new warnings (as in *move a wall*): overlapping walls, rooms that aren't enclosed and doors that cut nothing are mistakes to fix before you report. Moving a wall in plan also changes sections, elevations and schedules by itself; walls on other floors, and anything that isn't joined or hosted, need their own change.
+
 ## Traps
 
 - Internal units are feet. Convert: length `ft * 30.48` = cm; area `sqft * 0.092903` = m2. Or read `AsValueString()` for the value as shown in Revit.

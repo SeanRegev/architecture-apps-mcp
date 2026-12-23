@@ -310,6 +310,10 @@ OPS = {"ping": op_status, "status": op_status, "info": op_info, "query": op_quer
 def handle(raw, uiapp):
     try:
         req = json.loads(raw)
+        if req.get("start_by") and time.time() > float(req["start_by"]):
+            # Claude stopped waiting and may have sent it again: running it now could repeat a change.
+            return json.dumps({"ok": False, "error": "Revit was busy and did not get to the request in time. "
+                                                     "It was dropped; nothing was changed."})
         op = OPS.get(req.get("op"))
         if op is None:
             raise Exception("Unknown request: %s" % req.get("op"))

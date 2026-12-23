@@ -225,7 +225,7 @@ def test_glow_alive_file_is_touched_once_a_second(tmp_path):
     a.touch(100.5)
     assert a.path.read_text() == first
     a.touch(101.2)
-    assert a.path.read_text() == "101.2"
+    assert a.path.read_text() == f"101.2 {glow.BUILD}"
     glow._Alive(tmp_path / "missing").touch(5.0)                    # no folder: no crash
 
 

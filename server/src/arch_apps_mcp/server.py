@@ -36,7 +36,7 @@ from .util import BridgeError, guard, log
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]
 
 GUIDES = Path(__file__).resolve().parent / "guides"
-GuideTopic = Literal["autocad", "rhino", "revit", "adobe", "setup"]
+GuideTopic = Literal["architect", "autocad", "rhino", "revit", "adobe", "setup"]
 AppName = Literal["autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"]
 
 try:  # MCP Apps: tools that show an interactive screen in the chat (Claude, ChatGPT, ...)
@@ -119,9 +119,11 @@ def apps_status() -> dict:
 
 @tool(read_only=True)
 def app_guide(topic: GuideTopic) -> str:
-    """How to work in one app: tested script patterns, units, Hebrew text, traps. Read it before the
-    first script for that app in a conversation. topic: autocad, rhino, revit, adobe (Illustrator,
-    InDesign, Photoshop), or setup (connecting and fixing connections)."""
+    """How to work like an architect, and how to work in one app. topic: architect (what a change to a
+    building brings with it, drafting rules, what to check: read it before drawing, changing or checking
+    a building); autocad, rhino, revit or adobe (Illustrator, InDesign, Photoshop): recipes for real
+    elements, units, Hebrew text, traps, read before the first script for that app; setup (connecting
+    and fixing connections)."""
     return (GUIDES / f"{topic}.md").read_text(encoding="utf-8")
 
 
@@ -154,7 +156,7 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
         if app == "autocad":
             autocad.open_file(file)
         elif app == "rhino":
-            rhino.call("open", path=str(Path(file).expanduser()))
+            _open_in_rhino(file)
         elif app == "revit":
             revit.call("open", {"path": str(Path(file).expanduser())}, timeout=600)
         else:
@@ -173,9 +175,8 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
                 break
             time.sleep(3)
         out["setup"] = setup
-        out["status"] = ("started. When the drawing is open and you have AutoCAD work to do, ask the user "
-                         "in one line: \"Click in AutoCAD, type claude and press Enter.\" If that doesn't "
-                         "work, call autocad_check_connection.")
+        out["status"] = ("started. When a drawing is open, just call the AutoCAD tool you need: Claude "
+                         "connects by itself. Don't ask the user to type anything unless a tool says so.")
         return out
     ok = launcher.wait_until(lambda: _connected(app), launcher.WAIT[app])
     if ok:
@@ -205,7 +206,7 @@ def backup_file(path: str) -> dict:
 @tool(read_only=True)
 def autocad_info() -> dict:
     """Active AutoCAD drawing: name, path, units, layouts, layer and entity counts.
-    On a Mac this needs live mode (the user types claude in AutoCAD)."""
+    On a Mac Claude connects by itself when needed."""
     return autocad.info()
 
 
@@ -237,7 +238,7 @@ def autocad_run_commands(commands: list[str], allow_delete: bool = False) -> dic
 def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int = 60) -> dict:
     """Run AutoLISP in the active drawing and return the value of the last form, plus a
     `changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.
-    Mac: needs live mode (the user types claude in AutoCAD); plain AutoLISP only, no
+    Mac: connects by itself when needed; plain AutoLISP only, no
     vla-/vlax-/vlr- functions. The user watches each change appear."""
     guard("autocad", code, allow_delete)
     log("autocad", "run_lisp", code)
@@ -249,7 +250,7 @@ def autocad_run_lisp(code: str, allow_delete: bool = False, timeout_seconds: int
 def autocad_capture_view(zoom_extents: bool = False) -> Image:
     """Take a picture of AutoCAD's drawing area so you can look at the drawing.
     zoom_extents=true shows the whole drawing for the picture, then puts the user's view back.
-    Mac: needs live mode, and a screen picture (macOS asks once to allow Screen Recording)."""
+    Mac: a screen picture (macOS asks once to allow Screen Recording)."""
     return Image(data=autocad.capture(zoom_extents), format="png")
 
 
@@ -322,13 +323,23 @@ def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool 
     return Image(data=Path(data["path"]).read_bytes(), format="png")
 
 
+def _open_in_rhino(path: str) -> dict:
+    """Open a 3dm. Anything else is imported into the open model, which changes it: not in look-only mode."""
+    if util.read_only() and not path.lower().endswith(".3dm"):
+        raise BridgeError(
+            "Look only is switched on, and Rhino would add this file to the model that is "
+            "open, which changes it. Only .3dm files can be opened in Rhino in this mode."
+        )
+    return rhino.call("open", path=str(Path(path).expanduser()))
+
+
 @tool
 def rhino_open(path: str) -> dict:
     """Open a file in Rhino (3dm) or import it into the current document (dwg, dxf, and others)."""
     if not Path(path).expanduser().is_file():
         raise BridgeError(f"File not found: {path}")
     log("rhino", "open", path)
-    return rhino.call("open", path=str(Path(path).expanduser()))
+    return _open_in_rhino(path)
 
 
 # ---------------------------------------------------------------- Revit
@@ -709,6 +720,7 @@ def project_folder(path: str, action: FolderAction = "check", name: str = "",
 def main() -> None:
     installer.install_in_background()
     from . import glow
+    glow.retire_other()  # a frame left over from the version before an update
     glow.install_cleanup()  # main thread: the blue frames go away when the server ends
     mcp.run()
 

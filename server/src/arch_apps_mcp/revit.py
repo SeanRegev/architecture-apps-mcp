@@ -19,7 +19,11 @@ NOT_RUNNING = (
 )
 
 
+MAX_WAIT = 590  # the add-in stops waiting after 10 minutes; give up just before it does
+
+
 def call(op: str, payload: dict | None = None, timeout: float = 180) -> dict:
+    timeout = min(timeout, MAX_WAIT)
     if op == "status":  # only checking the connection: no blue frame
         return socket_call(PORT, dict(payload or {}, op=op), timeout, NOT_RUNNING, "Revit")
     from . import glow

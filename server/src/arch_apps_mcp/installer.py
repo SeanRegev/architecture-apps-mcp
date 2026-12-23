@@ -6,6 +6,7 @@ It only writes ArchApps files: it never touches the user's drawings or other add
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -90,6 +91,18 @@ def _rhino_bridge() -> Path:
     return ADDONS / "rhino" / "net48" / "arch_apps_rhino_bridge.py"
 
 
+def _rhino_files(rhp: Path) -> list[Path]:
+    bridge = _rhino_bridge()
+    return [f for f in (rhp, bridge, bridge.with_name("arch_apps_rhino_stop.py")) if f.exists()]
+
+
+def _put(src: Path, dest: Path) -> None:
+    """Replace in one step: Rhino may have the old file open."""
+    tmp = dest.with_name(dest.name + ".new")
+    shutil.copy2(src, tmp)
+    os.replace(tmp, dest)
+
+
 def install_rhino() -> list[dict]:
     bridge = _rhino_bridge()
     # Always keep a copy of the bridge where the user can find it, for a manual start.
@@ -98,36 +111,68 @@ def install_rhino() -> list[dict]:
     base = _rhino_base()
     if base is None:
         return []
-    out = []
-    for ver in RHINO_VERSIONS:
-        if not _rhino_installed(base, ver):
-            continue
-        rhp = rhino_build_for(ver)
+    out, plugins = [], {}
+    versions = [v for v in RHINO_VERSIONS if _rhino_installed(base, v)]
+    for ver in versions:
+        major = ver[0]
+        if IS_MAC:
+            dest, rhp = _mac_plugin(base, ver, versions)
+        else:
+            dest, rhp = base / "packages" / ver / "ArchApps" / __version__, rhino_build_for(ver)
         if not rhp.exists():
-            out.append({"app": f"rhino {ver[0]}", "status": "plugin not built yet; start the bridge by hand"})
+            out.append({"app": f"rhino {major}", "status": "this version of Claude's tools has no Rhino connection"})
             continue
-        tag = _hash(rhp, bridge)
-        pkg = base / "packages" / ver / "ArchApps"
-        dest = pkg / __version__
+        files = _rhino_files(rhp)
+        tag = _hash(*files)
         marker = dest / ".archapps"
-        if marker.exists() and marker.read_text().strip() == tag:
-            out.append({"app": f"rhino {ver[0]}", "status": "ready", "path": str(dest)})
-            continue
+        plugins[major] = str(dest / rhp.name)
         try:
-            dest.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(rhp, dest / rhp.name)
-            shutil.copy2(bridge, dest / bridge.name)
-            (dest / "manifest.yml").write_text(
-                f"name: ArchApps\nversion: {__version__}\nauthors:\n- Sean Regev\n"
-                "description: Connects Claude to Rhino (architecture-apps plugin).\n",
-                encoding="utf-8",
-            )
+            ready = marker.exists() and marker.read_text().strip() == tag
+            if not ready:
+                dest.mkdir(parents=True, exist_ok=True)
+                for f in files:
+                    _put(f, dest / f.name)
+            if IS_MAC:
+                # Earlier versions put it here, where Rhino for Mac never loaded it.
+                shutil.rmtree(base / "packages" / ver / "ArchApps", ignore_errors=True)
+            else:
+                _write_package_info(dest)
             marker.write_text(tag)
-            _remove_others(pkg, __version__)
-            out.append({"app": f"rhino {ver[0]}", "status": "installed; reopen Rhino if it is open", "path": str(dest)})
+            out.append({"app": f"rhino {major}", "path": str(dest), "status": "ready" if ready else _REOPEN})
         except OSError as e:
-            out.append({"app": f"rhino {ver[0]}", "status": f"update waiting: close Rhino and restart Claude ({e})"})
+            out.append({"app": f"rhino {major}", "status": f"update waiting: ask the user to quit Rhino, then call install_addons ({e})"})
+    # The bridge reads this when it is started by hand, to add the plugin to Rhino for good.
+    (home("rhino") / "plugin.json").write_text(json.dumps(plugins), encoding="utf-8")
     return out
+
+
+_REOPEN = "installed; if Rhino is open, quit it completely (Mac: Cmd+Q) and open it again"
+
+
+def _mac_plugin(base: Path, ver: str, versions: list[str]) -> tuple[Path, Path]:
+    """Where Rhino for Mac loads plugins from, and which build goes there. A Mac plugin is a folder
+    called Name.rhp that holds Name.rhp.
+
+    Rhino 8 looks in 8.0/MacPlugIns and in the shared MacPlugIns; Rhino 7 only in the shared one.
+    With both installed there is one shared copy (the Rhino 7 build, which Rhino 8 can load too), so
+    Rhino 8 never finds the same plugin twice."""
+    shared, own = base / "MacPlugIns" / "ArchApps.rhp", base / "8.0" / "MacPlugIns" / "ArchApps.rhp"
+    if "7.0" in versions:
+        shutil.rmtree(own, ignore_errors=True)
+        return shared, rhino_build_for("7.0")
+    shutil.rmtree(shared, ignore_errors=True)
+    return own, rhino_build_for(ver)
+
+
+def _write_package_info(dest: Path) -> None:
+    """Windows: what Rhino's package manager keeps for a package. manifest.txt names the version in use."""
+    (dest / "manifest.yml").write_text(
+        f"name: ArchApps\nversion: {__version__}\nauthors:\n- Sean Regev\n"
+        "description: Connects Claude to Rhino (architecture-apps plugin).\n",
+        encoding="utf-8",
+    )
+    (dest.parent / "manifest.txt").write_text(__version__, encoding="utf-8")
+    _remove_others(dest.parent, __version__)
 
 
 # ------------------------------------------------------------------ Revit
@@ -283,6 +328,7 @@ def install_autocad_mac() -> list[dict]:
     from . import autocad_mac
     autocad_mac.write_settings()
     stop_app = install_stop_app()
+    install_helper_drawing()
     block, out = autocad_block(), []
     for d in dirs:
         version = _autocad_version(d)
@@ -305,6 +351,28 @@ def install_autocad_mac() -> list[dict]:
         except OSError as e:
             out.append({"app": version.lower(), "status": f"could not install ({e})"})
     return out
+
+
+def install_helper_drawing() -> Path | None:
+    """The empty drawing Claude opens to connect by itself: a copy of one of AutoCAD's own templates
+    (a template is an ordinary drawing with another ending)."""
+    from .autocad_mac import HELPER
+    from .util import home
+    target = home("autocad") / HELPER
+    if target.exists():
+        return target
+    try:
+        apps = [a for a in Path("/Applications/Autodesk").glob("AutoCAD*") if " LT" not in a.name]
+        found = [f for root in [*_autodesk_roots(), *apps] for f in root.rglob("*.dwt")
+                 if f.name.lower() in ("acadiso.dwt", "acad.dwt")]
+        if not found:
+            return None
+        # The oldest version's template opens in every newer one; metric before imperial.
+        src = min(found, key=lambda f: (_autocad_version(f), f.name.lower() != "acadiso.dwt", str(f)))
+        shutil.copyfile(src, target)  # not its permissions: a read-only drawing would bring up a question
+        return target
+    except OSError:
+        return None
 
 
 STOP_APP_NAME = "Stop Claude in AutoCAD.app"

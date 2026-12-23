@@ -256,7 +256,7 @@ def test_glow_helper_started_once(monkeypatch):
     cmd, kw = spawned[0]
     assert cmd[1:4] == ["-m", "arch_apps_mcp.glow", "--home"] and kw["start_new_session"]
     assert g.ensure_running() is False and len(spawned) == 1          # not again right away
-    (util.home("glow") / g.ALIVE_FILE).write_text("1")
+    (util.home("glow") / g.ALIVE_FILE).write_text(f"1 {g.BUILD}")
     monkeypatch.setattr(g, "_last_spawn", 0.0)
     assert g.ensure_running() and len(spawned) == 1                   # already running
     monkeypatch.setenv("ARCH_APPS_GLOW", "false")

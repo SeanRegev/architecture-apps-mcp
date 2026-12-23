@@ -122,7 +122,9 @@ def heartbeat_age() -> float | None:
 
 
 def job_running() -> bool:
-    return any(folder().glob("job-*.busy"))
+    from . import glow
+    live = folder() / "live.txt"
+    return any(not glow.job_over(j, live) for j in folder().glob("job-*.busy"))
 
 
 def is_live() -> bool:

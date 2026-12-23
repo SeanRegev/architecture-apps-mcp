@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import adobe, autocad, autocad_mac, installer, launcher, revit, rhino, util
+from . import adobe, autocad, autocad_mac, glow, installer, launcher, revit, rhino, util
 from .util import BridgeError
 
 LABELS = launcher.LABELS
@@ -78,7 +78,7 @@ def _mac_live() -> bool:
         age = None
     if age is not None and age < autocad_mac.HEARTBEAT_SECONDS:
         return True
-    return any(d.glob("job-*.busy"))
+    return any(not glow.job_over(j, d / "live.txt") for j in d.glob("job-*.busy"))
 
 
 def _acad_doc_name() -> str:

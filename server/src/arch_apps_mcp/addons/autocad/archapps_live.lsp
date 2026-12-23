@@ -71,6 +71,8 @@
       (vl-file-rename (strcat *aa-dir* "job-" id ".tmp") (strcat *aa-dir* "job-" id ".result.txt"))
     )
   )
+  ;; Whatever happened to Claude meanwhile, the step is over: the blue frame must not stay.
+  (vl-file-delete (strcat *aa-dir* "job-" id ".busy"))
 )
 
 ;; Live mode ends by itself after a short time without work from Claude (default 600 s;
@@ -124,7 +126,7 @@
 (defun aa-tick-work (/ id why)
   (aa-write "live.txt" (strcat "2 " (rtos (getvar "DATE") 2 8)))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
-  (if (and id (/= id "") (/= id *aa-last*))
+  (if (and id (/= id "") (/= id *aa-last*) (findfile (strcat *aa-dir* "job-" id ".lsp")))
     (progn (setq *aa-last* id) (aa-run id) (setq *aa-last-work* (getvar "DATE")) (redraw))
   )
   (cond

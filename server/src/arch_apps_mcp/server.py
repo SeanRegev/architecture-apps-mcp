@@ -720,6 +720,7 @@ def project_folder(path: str, action: FolderAction = "check", name: str = "",
 def main() -> None:
     installer.install_in_background()
     from . import glow
+    glow.retire_other()  # a frame left over from the version before an update
     glow.install_cleanup()  # main thread: the blue frames go away when the server ends
     mcp.run()
 

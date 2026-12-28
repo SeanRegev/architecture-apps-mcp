@@ -92,6 +92,9 @@ def _why(connector: AppConnector, action: str, e: Exception) -> str:
     return str(e)
 
 
+ASK_PATIENTLY = 60.0  # seconds: an app can still be busy right after saving a big model
+
+
 class _ActiveDocuments:
     """Which document each app has in front. Every app is asked once, also when it can't answer."""
 
@@ -110,7 +113,7 @@ class _ActiveDocuments:
     @staticmethod
     def _ask(connector: AppConnector) -> str | _NoPicture:
         try:
-            return connector.active_document() or ""
+            return connector.active_document(ASK_PATIENTLY) or ""
         except Exception as e:  # noqa: BLE001 - never fail: the version is already saved
             why = _why(connector, "active document", e)
             return _NoPicture(f"{connector.label} couldn't be asked which document is active: {why}")

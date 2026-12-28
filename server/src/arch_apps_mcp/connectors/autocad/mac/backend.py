@@ -61,10 +61,10 @@ class MacAutocad(Backend):
         drawing = self._drawing()
         return [drawing] if drawing else []
 
-    def active_document(self) -> str | None:
+    def active_document(self, seconds: float) -> str | None:
         if not live.is_live():
             return None
-        drawing = self._drawing()
+        drawing = self._drawing(seconds)
         return drawing.path if drawing else None
 
     def save(self, paths: list[str]) -> list[Saved]:
@@ -83,9 +83,9 @@ class MacAutocad(Backend):
             raise BridgeError(NO_PICTURE)
         return self.capture(zoom_extents=False)
 
-    def _drawing(self) -> Document | None:
+    def _drawing(self, seconds: float = ASK_SECONDS) -> Document | None:
         """The drawing Claude is in; None when it was never saved to a file."""
-        answer = self.run_lisp(scripts.STATE, ASK_SECONDS)["result"]
+        answer = self.run_lisp(scripts.STATE, seconds)["result"]
         prefix, name, unsaved, has_file = _fields(answer, 4)
         if not name or has_file == 0:
             return None

@@ -72,8 +72,8 @@ class RevitConnector(AppConnector):
         return [Document(d["path"], bool(d.get("unsaved")), bool(d.get("active")))
                 for d in found if isinstance(d, dict) and d.get("path")]
 
-    def active_document(self) -> str | None:
-        return self._run(scripts.ACTIVE_PATH, ASK_SECONDS) or None
+    def active_document(self, seconds: float = ASK_SECONDS) -> str | None:
+        return self._run(scripts.ACTIVE_PATH, seconds) or None
 
     def save(self, paths: list[str]) -> list[Saved]:
         answers = self._run(scripts.SAVE.replace("PATHS", python_value(paths)), WORK_SECONDS) or []

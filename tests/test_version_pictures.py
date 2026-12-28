@@ -291,3 +291,10 @@ def test_pictures_survive_undo(proj, history):
     # v3's pictures are still stored and reachable by its id
     assert vp.picture_bytes(str(proj), v3["id"], "plan.dwg") == png(21, 11)
     assert (proj / ".archgit" / "pictures" / v3["id"] / "index.json").is_file()
+
+
+def test_an_app_gets_time_to_answer_right_after_saving(monkeypatch):
+    app = FakeConnector("draw")
+    asked = []
+    monkeypatch.setattr(app, "active_document", lambda seconds: asked.append(seconds) or "/villa/plan.dwg")
+    assert vp._ActiveDocuments().of(app) == "/villa/plan.dwg" and asked[0] >= 60

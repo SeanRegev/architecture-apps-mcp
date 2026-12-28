@@ -73,8 +73,8 @@ class RhinoConnector(AppConnector):
         docs, _ = self._list()
         return [Document(d["path"], d["unsaved"], d["active"]) for d in docs]
 
-    def active_document(self) -> str | None:
-        path = self._patient_call("info", ASK_SECONDS).get("path")
+    def active_document(self, seconds: float = ASK_SECONDS) -> str | None:
+        path = self._patient_call("info", seconds).get("path")
         return path if path and path != NEVER_SAVED else None
 
     def save(self, paths: list[str]) -> list[Saved]:

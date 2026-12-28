@@ -115,10 +115,10 @@ class AdobeConnector(AppConnector):
         found = self.run_script(scripts.list_documents(self.dialect), ASK_SECONDS)
         return [Document(**d) for d in found or []]
 
-    def active_document(self) -> str | None:
+    def active_document(self, seconds: float = ASK_SECONDS) -> str | None:
         if not self.is_running():
             return None
-        return self.run_script(scripts.ACTIVE_PATH, ASK_SECONDS) or None
+        return self.run_script(scripts.ACTIVE_PATH, seconds) or None
 
     def save(self, paths: list[str]) -> list[Saved]:
         results = self.run_script(scripts.save_documents(self.dialect, paths), WORK_SECONDS)

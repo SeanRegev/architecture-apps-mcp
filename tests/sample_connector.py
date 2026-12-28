@@ -27,7 +27,7 @@ class SampleConnector(AppConnector):
     def documents(self):
         return [Document(p, unsaved, p == self.front) for p, unsaved in self.open.items()]
 
-    def active_document(self):
+    def active_document(self, seconds=10):
         return self.front
 
     def save(self, paths):

@@ -11,7 +11,7 @@ from ... import glow
 from ...app_windows import AUTOCAD
 from ...core import system
 from ...core.errors import BridgeError
-from ..base import AppConnector, Document, Health, Reloaded, Saved, Toolbox, ToReload
+from ..base import ASK_SECONDS, AppConnector, Document, Health, Reloaded, Saved, Toolbox, ToReload
 from . import setup, tools
 from .backend import Backend
 from .mac.backend import MacAutocad
@@ -61,6 +61,11 @@ class AutocadConnector(AppConnector):
     def reachable(self) -> bool:
         return self._app.reachable()
 
+    def start(self, file: str = "", version: str = "") -> str:
+        if file:
+            _only_drawings(Path(file))
+        return super().start(file, version)
+
     def is_running(self) -> bool:
         return self._app.is_running()
 
@@ -75,8 +80,8 @@ class AutocadConnector(AppConnector):
     def documents(self) -> list[Document]:
         return self._app.documents()
 
-    def active_document(self) -> str | None:
-        return self._app.active_document()
+    def active_document(self, seconds: float = ASK_SECONDS) -> str | None:
+        return self._app.active_document(seconds)
 
     def save(self, paths: list[str]) -> list[Saved]:
         return self._app.save(paths)
@@ -89,8 +94,7 @@ class AutocadConnector(AppConnector):
             file = Path(path).expanduser()
             if not file.is_file():
                 raise BridgeError(f"File not found: {file}")
-            if file.suffix.lower() not in DRAWINGS:
-                raise BridgeError(f"AutoCAD can only open drawings here ({', '.join(DRAWINGS)}), not {file.name}.")
+            _only_drawings(file)
             self._app.open_file(file)
             return {"opened": str(file)}
 
@@ -157,3 +161,8 @@ class AutocadConnector(AppConnector):
 
     def install_addon(self) -> list[dict]:
         return setup.install()
+
+
+def _only_drawings(file: Path) -> None:
+    if file.suffix.lower() not in DRAWINGS:
+        raise BridgeError(f"AutoCAD can only open drawings here ({', '.join(DRAWINGS)}), not {file.name}.")

@@ -92,7 +92,7 @@ class FakeConnector(AppConnector):
         return self._do("documents", lambda: [Document(d.path, d.unsaved, d is self.front)
                                               for d in self.docs if d.path])
 
-    def active_document(self):
+    def active_document(self, seconds=10):
         return self._do("active_document", lambda: (self.running and self.front and self.front.path) or None)
 
     def save(self, paths):

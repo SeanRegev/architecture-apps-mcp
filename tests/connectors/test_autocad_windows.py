@@ -314,3 +314,5 @@ def test_only_drawings_are_opened(tmp_path, name):
     (tmp_path / name).write_text("x")
     with pytest.raises(BridgeError, match="can only open drawings"):
         AutocadConnector().open_file(str(tmp_path / name))
+    with pytest.raises(BridgeError, match="can only open drawings"):  # nor when AutoCAD is still closed
+        AutocadConnector().start(str(tmp_path / name))

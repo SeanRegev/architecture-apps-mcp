@@ -132,8 +132,9 @@ class AppConnector(ABC):
         """The open documents that have a file."""
 
     @abstractmethod
-    def active_document(self) -> str | None:
-        """File path of the document in front; None when there is none or it was never saved."""
+    def active_document(self, seconds: float = ASK_SECONDS) -> str | None:
+        """File path of the document in front; None when there is none or it was never saved.
+        seconds: how long the app gets to answer."""
 
     @abstractmethod
     def save(self, paths: list[str]) -> list[Saved]:

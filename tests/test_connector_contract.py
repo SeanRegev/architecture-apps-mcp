@@ -116,8 +116,8 @@ def test_start_opens_the_newest_copy_or_the_wanted_version(app, computer, monkey
                         lambda program, version="": [f"App {version}"] if version else ["App new", "App old"])
     monkeypatch.setattr(app, "running_copy", lambda: None)
     monkeypatch.setattr(programs, "start", lambda target, file="": started.append((target, file)))
-    assert app.start("plan.x") == "App new" and app.start(version="7") == "App 7"
-    assert started == [("App new", "plan.x"), ("App 7", "")]
+    assert app.start("plan.dwg") == "App new" and app.start(version="7") == "App 7"
+    assert started == [("App new", "plan.dwg"), ("App 7", "")]
 
 
 # ------------------------------------------------------------------ the contract itself

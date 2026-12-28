@@ -131,7 +131,7 @@ class WindowsAutocad(Backend):
         return [Document(_path(d), unsaved=not d.Saved, active=_path(d) == front)
                 for d in _drawings(app) if _path(d)]
 
-    def active_document(self) -> str | None:
+    def active_document(self, seconds: float) -> str | None:
         return _path(front_drawing()) or None
 
     def save(self, paths: list[str]) -> list[Saved]:

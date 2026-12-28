@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ...app_windows import RHINO
 from ...core import activity, files, settings
 from ...core.errors import BridgeError
-from ...app_windows import RHINO
 from ...core.programs import Program
 from ..base import (
     ASK_SECONDS,

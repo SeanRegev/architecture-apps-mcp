@@ -1,7 +1,8 @@
 """AppConnector: what every app must be able to do, and what it gets for free.
 
-To add an app: write a class like this in its own folder, add it to registry.py, write its
-guide, and say in app_windows.py how to recognise its window. tests/test_connector_contract.py then checks it together with all the others.
+To add an app, follow docs/adding-a-connector.md: a class like this in its own folder, a line in
+registry.py, its window in app_windows.py, and its guide. tests/test_connector_contract.py then checks
+it together with all the others.
 
     class SketchUpConnector(AppConnector):
         name = "sketchup"

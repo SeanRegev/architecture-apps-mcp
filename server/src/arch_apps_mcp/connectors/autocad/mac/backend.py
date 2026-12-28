@@ -152,6 +152,12 @@ class MacAutocad(Backend):
     def hand_back(self) -> dict:
         return self._live.hand_back()
 
+    def finished(self) -> bool:
+        return self._live.release()
+
+    def is_let_in(self) -> bool:
+        return live.is_live()
+
     def running_copy(self) -> str | None:
         return app.running_copy()
 

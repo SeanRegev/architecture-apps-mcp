@@ -81,6 +81,12 @@ class Backend(ABC):
     def connect(self) -> None:  # noqa: B027 - on Windows there is nothing to do
         """Let Claude into the AutoCAD that is open."""
 
+    def finished(self) -> bool:
+        return False
+
+    def is_let_in(self) -> bool:
+        return False
+
     def after_start(self) -> dict | None:
         return None
 

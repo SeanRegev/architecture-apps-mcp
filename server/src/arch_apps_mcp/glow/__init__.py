@@ -21,7 +21,7 @@ without work. A helper left over from another version is replaced, so an update 
 Switch it off with ARCH_APPS_GLOW=false ("Blue frame while Claude works" setting).
 
 The parts:
-    apps.py             the apps that can get a frame, and how to spot their windows
+    apps.py             which apps get a frame here (their facts are in ../app_windows.py)
     markers.py          the small files that say who is working, and what they mean
     helper_process.py   starting, replacing and recognising the helper
     __main__.py         the helper itself; draws with screen_mac.py or screen_windows.py

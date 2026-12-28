@@ -212,7 +212,7 @@ def job_over(job: Path, live: Path) -> bool:
 def should_show(home: Path, app: str, plat: apps.Platform, now: float | None = None) -> bool:
     """Should this app have a frame right now?"""
     now = time.time() if now is None else now
-    live_folder = apps.APPS[app].live_folder(plat)
+    live_folder = apps.live_folder(app, plat)
     if live_folder:
         return _live_app_works(home / live_folder, now)
     return _claude_works(home / FOLDER, app, now)
@@ -246,7 +246,7 @@ def _claude_works(glow_folder: Path, app: str, now: float) -> bool:
 
 def press_stop(home: Path, app: str, plat: apps.Platform) -> None:
     """What the Stop button does."""
-    live_folder = apps.APPS[app].live_folder(plat)
+    live_folder = apps.live_folder(app, plat)
     stop = home / live_folder / "stop.txt" if live_folder else home / FOLDER / f"stop-{app}.txt"
     stop.parent.mkdir(parents=True, exist_ok=True)
     stop.write_text("button\n", encoding="utf-8")

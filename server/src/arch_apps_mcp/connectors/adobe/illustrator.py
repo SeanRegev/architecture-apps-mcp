@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from string import Template
 
+from ...app_windows import ILLUSTRATOR
 from ...core.programs import Program
 from .base import AdobeConnector
 from .scripts import Dialect
@@ -33,13 +34,13 @@ return {document:d.name, artboard:d.artboards[idx].name, artboard_number:idx+1, 
 
 class IllustratorConnector(AdobeConnector):
     name = "illustrator"
-    label = "Illustrator"
+    label = ILLUSTRATOR.label
     program = Program(
         windows=(r"{pf}\Adobe\Adobe Illustrator *\Support Files\Contents\Windows\Illustrator.exe",),
         mac=("/Applications/Adobe Illustrator */Adobe Illustrator*.app",),
         start_seconds=90,
-        windows_exe="Illustrator.exe",
-        mac_window_names=("adobe illustrator",),
+        windows_exe=ILLUSTRATOR.exe,
+        mac_window_names=ILLUSTRATOR.mac,
     )
     progid = "Illustrator.Application"
     bundle = "com.adobe.illustrator"

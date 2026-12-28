@@ -1,7 +1,8 @@
 """AppConnector: what every app must be able to do, and what it gets for free.
 
-To add an app: write a class like this in its own folder, add it to registry.py, and write its
-guide. tests/test_connector_contract.py then checks it together with all the others.
+To add an app, follow docs/adding-a-connector.md: a class like this in its own folder, a line in
+registry.py, its window in app_windows.py, and its guide. tests/test_connector_contract.py then checks
+it together with all the others.
 
     class SketchUpConnector(AppConnector):
         name = "sketchup"
@@ -184,6 +185,15 @@ class AppConnector(ABC):
     def hand_back(self) -> dict:
         """Claude is done: give the app back to the user. -> what happened, in plain words."""
         return {}
+
+    def finished(self) -> bool:
+        """Claude is done with everything: give the app back unless it is working right now. True if it
+        was given back. Never opens or fronts the app and never shows the blue frame."""
+        return False
+
+    def is_let_in(self) -> bool:
+        """For apps the user has to let Claude into: is Claude in now? Only looks, like status()."""
+        return False
 
     def health(self) -> Health:
         """Quick look for the desktop app. Only looks, like status()."""

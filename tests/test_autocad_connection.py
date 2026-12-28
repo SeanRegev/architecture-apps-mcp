@@ -165,7 +165,7 @@ def support(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "install_autocad_mac", lambda: repaired.append(1) or [{"status": "installed"}])
 
     def install(dir_text=None):
-        block = installer.autocad_block()
+        block = installer.autocad_block(sup)
         if dir_text:  # the block holds the folder with forward slashes, on every system
             mine = str(folder()).replace("\\", "/").rstrip("/") + "/"
             assert mine in block
@@ -197,6 +197,13 @@ def test_check_repairs_wrong_folder_or_old_setup(support):
     assert support.repaired and "pointed at another folder" in out["problem"]
     assert out["tell_user"].startswith("Close the drawing in AutoCAD and open it again")
     assert out["setup"][0]["same_folder"] is False
+
+
+def test_check_repairs_while_connected_without_reopening(support):
+    (folder() / "live.txt").write_text("2 46000.5")          # it works; only the installed files are old
+    out = autocad.check_connection()
+    assert support.repaired and out["status"].startswith("Connected")
+    assert out["tell_user"] is None and "problem" not in out
 
 
 def test_check_drawing_opened_with_the_old_version(support):

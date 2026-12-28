@@ -255,7 +255,7 @@ def _process_pattern(app: str) -> str:
     return f"^{path}( [-/]|$)" if program else f"^{path}"
 
 
-def _look_for_app() -> tuple[str | None, bool]:
+def look_for_app() -> tuple[str | None, bool]:
     """(the AutoCAD that is open now, or None; whether macOS could tell)."""
     from . import launcher
     sure = True
@@ -272,7 +272,7 @@ def _look_for_app() -> tuple[str | None, bool]:
 
 def running_app() -> str | None:
     """The AutoCAD that is open now. With several versions installed, never start another one."""
-    return _look_for_app()[0]
+    return look_for_app()[0]
 
 
 @contextlib.contextmanager
@@ -418,7 +418,7 @@ def ensure_live() -> None:
     with _knock_lock:
         if is_live():
             return
-        app, sure = _look_for_app()
+        app, sure = look_for_app()
         if app is None and sure:
             raise BridgeError(NOT_OPEN)
         if app is None:
@@ -434,7 +434,7 @@ def state() -> dict:
         return {"connected": True, "mode": "live mode (Mac)"}
     from . import launcher
     if launcher.find("autocad"):
-        app, sure = _look_for_app()
+        app, sure = look_for_app()
         if app is None and sure:
             return {"connected": False, "mode": "Mac", "note": NOT_OPEN}
         if app and can_knock():
@@ -707,7 +707,6 @@ def _setup_state() -> list[dict]:
     """Each AutoCAD settings folder: is Claude's part installed, and does it use Claude's folder?"""
     from . import installer
     want = str(folder()).rstrip("/") + "/"
-    block, files = installer.autocad_block(), installer.autocad_files()
 
     def read(f: Path) -> str:
         try:
@@ -717,6 +716,7 @@ def _setup_state() -> list[dict]:
 
     out = []
     for d in installer._autocad_support_dirs():
+        block, files = installer.autocad_block(d), installer.autocad_files(d)
         text = read(d / "acaddoc.lsp")
         m = re.search(r'\(setq \*aa-dir\* "([^"]*)"\)', text)
         out.append({
@@ -761,10 +761,8 @@ def _check_connection(repair: bool) -> dict:
         from . import installer
         out["repair"] = installer.install_autocad_mac()
         out["problem"] = ("Claude's part in AutoCAD was missing, outdated or pointed at another folder. "
-                          "It has been repaired; drawings that were already open still use the old one.")
-        out["tell_user"] = REOPEN
-        if live:
-            return out
+                          "It has been repaired.")
+        out["tell_user"] = REOPEN  # only if Claude can't get into the open drawing below
     if live:
         try:
             first = (folder() / "live.txt").read_text(encoding="utf-8").split(" ", 1)[0]
@@ -776,6 +774,7 @@ def _check_connection(repair: bool) -> dict:
             return out
         out["status"] = "Connected: Claude can work in AutoCAD now."
         out["tell_user"] = None
+        out.pop("problem", None)
         return out
     if user_took_over():
         out["status"] = "The user took AutoCAD back a moment ago."
@@ -784,7 +783,7 @@ def _check_connection(repair: bool) -> dict:
         return out
     from . import launcher
     if launcher.find("autocad"):
-        app, sure = _look_for_app()
+        app, sure = look_for_app()
         if app is None and sure:
             out["problem"], out["tell_user"], out["next"] = "AutoCAD isn't open.", None, NOT_OPEN
             return out

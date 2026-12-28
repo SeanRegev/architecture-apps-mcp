@@ -247,36 +247,43 @@ def install_revit() -> list[dict]:
 BEGIN, END = ";; >>> ArchApps for Claude", ";; <<< ArchApps for Claude"
 
 
-AUTOCAD_LSP = "archapps_claude.lsp"  # our block as its own file (archapps_knock.scr loads it by this name)
+AUTOCAD_LSP = "archapps_claude.lsp"  # our block as its own file (archapps_knock.scr loads it)
 LOADED_LINE = '(aa-step "script loaded in drawing")'
 
 
-def _autocad_block() -> tuple[str, str]:
-    """(our block for acaddoc.lsp, its version). The version changes with any change to the text or to
-    Claude's folder: a drawing that holds another one loads the new block when Claude connects."""
+def _lisp_folder(d: Path) -> str:
+    """A folder as it goes inside an AutoLISP text: forward slashes, and one at the end."""
+    return (str(d).rstrip("/") + "/").replace("\\", "/").replace('"', '\\"')
+
+
+def _autocad_block(support: Path) -> tuple[str, str]:
+    """(our block for this Support folder's acaddoc.lsp, its version). The version changes with any change
+    to the text or to a folder in it: a drawing that holds another one loads the new block when Claude
+    connects."""
     text = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
-    folder = str(home("autocad")).rstrip("/") + "/"
-    text = text.replace("{DIR}", folder.replace("\\", "/").replace('"', '\\"')).strip() + "\n"
+    text = text.replace("{DIR}", _lisp_folder(home("autocad"))).replace("{SUPPORT}", _lisp_folder(support))
+    text = text.strip() + "\n"
     version = hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
     return text.replace("{VERSION}", version), version
 
 
-def autocad_block() -> str:
-    return _autocad_block()[0]
+def autocad_block(support: Path) -> str:
+    return _autocad_block(support)[0]
 
 
-def autocad_files() -> dict[str, str]:
-    """Claude's own files in AutoCAD's Support folder: name -> text."""
-    block, version = _autocad_block()
+def autocad_files(support: Path) -> dict[str, str]:
+    """Claude's own files in this AutoCAD Support folder: name -> text."""
+    block, version = _autocad_block(support)
     files = {AUTOCAD_LSP: block + LOADED_LINE + "\n"}
     for scr in sorted((ADDONS / "autocad").glob("archapps_*.scr")):
-        files[scr.name] = scr.read_text(encoding="utf-8").replace("{VERSION}", version)
+        text = scr.read_text(encoding="utf-8")
+        files[scr.name] = text.replace("{VERSION}", version).replace("{SUPPORT}", _lisp_folder(support))
     return files
 
 
 def write_autocad_files(d: Path) -> bool:
     """Put Claude's part into one Support folder. True if acaddoc.lsp changed."""
-    for name, text in autocad_files().items():
+    for name, text in autocad_files(d).items():
         f = d / name
         if not f.exists() or f.read_text(encoding="utf-8", errors="replace") != text:
             tmp = d / (name + ".new")  # in one step: AutoCAD may be reading it
@@ -284,7 +291,7 @@ def write_autocad_files(d: Path) -> bool:
             os.replace(tmp, f)
     f = d / "acaddoc.lsp"
     old = f.read_text(encoding="utf-8") if f.exists() else ""
-    new = merge_block(old, autocad_block())
+    new = merge_block(old, autocad_block(d))
     if new == old:
         return False
     if old and BEGIN not in old:
@@ -356,6 +363,9 @@ def _autocad_version(d: Path) -> str:
     return "autocad"
 
 
+_AUTOCAD_INSTALLED = "installed; nothing to reopen, open drawings are updated when Claude connects"
+
+
 def install_autocad_mac() -> list[dict]:
     if not IS_MAC or not (ADDONS / "autocad" / "archapps_live.lsp").exists():
         return []
@@ -378,7 +388,7 @@ def install_autocad_mac() -> list[dict]:
             if not write_autocad_files(d):
                 out.append({"app": version.lower(), "status": "ready", "path": str(f)})
                 continue
-            out.append({"app": version.lower(), "status": "installed; reopen drawings that are open", "path": str(f),
+            out.append({"app": version.lower(), "status": _AUTOCAD_INSTALLED, "path": str(f),
                         "stop_app": stop_app})
         except OSError as e:
             out.append({"app": version.lower(), "status": f"could not install ({e})"})

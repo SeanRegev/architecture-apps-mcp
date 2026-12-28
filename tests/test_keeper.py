@@ -216,6 +216,15 @@ def test_process_open_mac_uses_pgrep(fake_apps, monkeypatch):
     assert REAL_PROCESS_OPEN("rhino") is True
 
 
+@pytest.mark.parametrize("code,is_open", [(0, True), (1, False), (3, True)])   # 3: macOS can't tell
+def test_process_open_autocad_on_a_mac(fake_apps, monkeypatch, code, is_open):
+    import subprocess as sp
+    monkeypatch.setattr(launcher, "IS_WIN", False)
+    monkeypatch.setattr(launcher, "find", lambda app, version="": ["/Applications/Autodesk/AutoCAD 2026.app"])
+    monkeypatch.setattr(sp, "run", lambda *a, **k: type("R", (), {"returncode": code})())
+    assert REAL_PROCESS_OPEN("autocad") is is_open
+
+
 def test_process_open_false_without_copy_or_on_error(fake_apps, monkeypatch):
     import subprocess as sp
     monkeypatch.setattr(launcher, "find", lambda app, version="": [])

@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -187,12 +186,8 @@ def _autocad_surely_closed_on_mac() -> bool:
     """True only when this is a Mac and AutoCAD is known not to run (live mode off)."""
     if sys.platform != "darwin":
         return False
-    try:
-        r = subprocess.run(["pgrep", "-f", r"AutoCAD [0-9]{4}\.app/Contents/MacOS"],
-                           capture_output=True, text=True, timeout=5)
-        return r.returncode == 1  # 1 = no such process; anything else = can't tell
-    except (OSError, subprocess.SubprocessError):
-        return False
+    app, sure = mac.look_for_app()
+    return app is None and sure
 
 
 def _reachable(app: str) -> bool:

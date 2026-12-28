@@ -1,3 +1,4 @@
 (progn (if aa-close-helper (aa-close-helper)) (princ))
-(progn (if (and (not (equal *aa-version* "{VERSION}")) (findfile "archapps_claude.lsp")) (load (findfile "archapps_claude.lsp") "")) (princ))
+(progn (setq *aa-file* "{SUPPORT}archapps_claude.lsp") (princ))
+(progn (if (and (not (equal *aa-version* "{VERSION}")) *aa-file* (findfile *aa-file*)) (load *aa-file* "")) (princ))
 (progn (if aa-connect (aa-connect)) (princ))

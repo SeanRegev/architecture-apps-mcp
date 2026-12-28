@@ -3,6 +3,8 @@
 ;; the drawing the user was in (see aa-ring). Fallback: type claude. Press Esc (or any key) to stop.
 ;; Uses only AutoLISP that AutoCAD for Mac supports (no vla-/vlax-/vlr- functions).
 (setq *aa-dir* "{DIR}")
+;; Claude's own files are always named with their full folder: by name alone AutoCAD would first look next
+;; to the drawing, and run a file with the same name that came with somebody's project.
 
 (defun aa-write (name text / f)
   (if (setq f (open (strcat *aa-dir* name) "w"))
@@ -105,7 +107,7 @@
   (aa-write "stopped.txt" why)
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (setq *aa-stopping* T)
-  (if (setq scr (findfile "archapps_stop.scr"))
+  (if (setq scr (findfile "{SUPPORT}archapps_stop.scr"))
     (command "_.SCRIPT" scr)
     (aa-stopped)
   )
@@ -159,7 +161,7 @@
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (vl-file-delete (strcat *aa-dir* "stopped.txt"))
   (if (setq f (open (strcat *aa-dir* "live.log") "w")) (close f))
-  (if (setq scr (findfile "archapps_live.scr"))
+  (if (setq scr (findfile "{SUPPORT}archapps_live.scr"))
     (progn
       (aa-log (strcat "started in " (getvar "DWGNAME")))
       (setvar "CMDECHO" 0)
@@ -188,7 +190,7 @@
   (if (aa-helper-p)
     (progn
       (aa-step "helper opened")
-      (if (setq scr (findfile "archapps_knock.scr"))
+      (if (setq scr (findfile "{SUPPORT}archapps_knock.scr"))
         (command "_.SCRIPT" scr)
         (aa-step "part of the setup is missing")
       )

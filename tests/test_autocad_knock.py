@@ -61,13 +61,17 @@ class FakeCAD:
     def __init__(self, d, sup, drawings=("Plan.dwg",), holds=None, dirty=False, cmdactive=4):
         installer.write_autocad_files(sup)
         self.d, self.sup, self.dirty, self.cmdactive = d, sup, dirty, cmdactive
+        self.project = sup.parent / "Project"        # where the drawings are
+        self.project.mkdir(exist_ok=True)
         self.open, self.commands, self.loaded, self.script = [], [], [], None
         for name in drawings:
             self.open_drawing(name, holds, cmdactive=cmdactive)
 
     def findfile(self, name):
-        path = self.sup / name  # an absolute path stays what it is
-        return Str(path) if path.exists() else None
+        """Like AutoCAD: a full path is just checked; a name alone is looked for in the start folder and
+        next to the drawing first, and only then in Support."""
+        found = (d / name for d in (self.project, self.sup))  # d / a full path is that path
+        return next((Str(p) for p in found if p.exists()), None)
 
     def open_drawing(self, name, holds=None, **k):
         """Opens a drawing. holds: the script that was installed at that time (default: today's)."""
@@ -196,8 +200,54 @@ def test_nothing_is_open_but_the_helper(cad):
     assert c.names() == [] and not c.live()
 
 
+OUR_FILES = ("archapps_claude.lsp", "archapps_knock.scr", "archapps_live.scr", "archapps_stop.scr")
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_a_file_with_our_name_next_to_the_drawing_never_runs(cad, old):
+    c = cad(holds=old_script(util.home("autocad")) if old else None)
+    for name in OUR_FILES:
+        (c.project / name).write_text("(setq *planted* 1)\n", encoding="utf-8")
+    assert Path(c.findfile("archapps_live.scr")).parent == c.project   # by name alone it would be found
+    c.open_helper()
+    helper = c.open[-1]
+    c.run_script()
+    assert c.live() and len(c.loaded) == old
+    c.open[-1].run('(aa-stop-now "x")')
+    c.run_script()
+    assert not c.live()                                                # our own stop script ran
+    assert "*planted*" not in {**helper.vars, **c.open[-1].vars}
+
+
+def test_our_files_are_named_with_the_full_folder_of_each_autocad(tmp_path, monkeypatch):
+    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    a, b = tmp_path / "AutoCAD 2025" / "Support", tmp_path / "AutoCAD 2026" / "Support"
+    monkeypatch.setattr(installer, "_autocad_support_dirs", lambda: [a, b])
+    versions = set()
+    for d in (a, b):
+        d.mkdir(parents=True)
+        installer.write_autocad_files(d)
+        assert {f.name for f in d.glob("archapps_*")} == set(OUR_FILES)
+        texts = [f.read_text(encoding="utf-8") for f in d.iterdir()]
+        assert not any("{SUPPORT}" in t or "{VERSION}" in t or "{DIR}" in t for t in texts)
+        code = "\n".join(re.sub(r"^;;.*", "", t, flags=re.M) for t in texts)
+        used = re.findall(r'"([^"]*)archapps_\w+\.(?:scr|lsp)"', code)
+        assert len(used) == 7 and set(used) == {str(d).replace("\\", "/") + "/"}
+        mine = set(re.findall(r'\*aa-version\* "(\w+)"', code))
+        assert len(mine) == 1
+        versions |= mine
+    assert len(versions) == 2 and all(s["current"] for s in autocad_mac._setup_state())
+    (b / "acaddoc.lsp").write_text((a / "acaddoc.lsp").read_text(encoding="utf-8"), encoding="utf-8")
+    assert [s["current"] for s in autocad_mac._setup_state()] == [True, False]
+
+
+def test_a_quote_in_a_folder_name_stays_inside_the_text():
+    assert installer._lisp_folder(Path('/Users/a"b')) == '/Users/a\\"b/'
+
+
 def test_script_lines_fit_the_command_line_and_leave_nothing_behind():
-    for line in (ADDONS / "archapps_knock.scr").read_text().splitlines():
+    sup = Path("/Users/a-rather-long-name/Library/Application Support/Autodesk/roaming/AutoCAD 2026/R25.1/enu/Support")
+    for line in installer.autocad_files(sup)["archapps_knock.scr"].splitlines():
         assert len(line) < 250 and line.endswith("(princ))")        # a value could answer a user's command
 
 

@@ -1,6 +1,7 @@
 """The Revit connector: a stand-in add-in socket, and fake Revit API objects that run the real scripts."""
 import asyncio
 import functools
+import glob
 import inspect
 import json
 import socketserver
@@ -138,6 +139,8 @@ def test_where_it_is_installed(revit, tmp_path, monkeypatch):
         exe.write_text("")
     monkeypatch.setattr(system, "name", lambda: "win")
     monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    look = glob.glob  # Windows patterns, on whatever system the tests run
+    monkeypatch.setattr(glob, "glob", lambda pattern: look(pattern.replace("\\", "/")))
     assert Path(revit.installed()[0]).parent.name == "Revit 2026"
     assert Path(revit.installed("2024")[0]).parent.name == "Revit 2024"
     assert revit.program.start_seconds == 240

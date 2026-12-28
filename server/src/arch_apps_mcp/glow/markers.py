@@ -28,7 +28,7 @@ def _linger() -> float:
 
 
 LINGER = _linger()              # seconds the frame stays after Claude's last call (bridges thinking)
-MAC_CHECK_BUSY_PREFIX = "job-check-"  # AutoCAD on a Mac: busy files of health checks (see autocad_mac)
+MAC_CHECK_BUSY_PREFIX = "job-check-"  # AutoCAD on a Mac: busy files of health checks (see connectors/autocad/mac)
 BUSY_MAX = 10 * 60.0            # a busy marker without an owner older than this is left over
 JOB_MAX = 15 * 60.0             # AutoCAD on a Mac: a job busy file older than this is left over
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop

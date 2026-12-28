@@ -323,18 +323,15 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 36 tools
-    launcher.py        finds and opens the apps on Windows and Mac
+    server.py          starts everything
+    tools/             the general tools, the project tools, and how every tool is registered
+    connectors/        one folder per app (how to reach it, its tools, its setup), and the list of apps
+    core/              shared basics: delete guard, activity log, backups, finding and starting programs
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
-    installer.py       puts the Rhino and Revit add-ons in place on start
-    autocad.py         COM automation (Windows)
-    autocad_mac.py     live mode for AutoCAD for Mac
+    keeper.py          commands for the desktop app
     glow/              the blue frame around each app while Claude works in it (Mac and Windows)
-    rhino.py, revit.py clients for the add-ons (local socket)
-    adobe.py           ExtendScript through COM or AppleScript
     versions/          project versions ("git for architects"): one hidden history per project folder, its
                        storage, timeline and pictures, and keeping open documents in step with it
-    util.py            delete guard, activity log, backups
     addons/            built add-ons, ready to install
       rhino/           ArchApps.rhp + the bridge script it starts
       revit/           add-in for net48 (2023-24) and net8 (2025-26), handler, Python stdlib

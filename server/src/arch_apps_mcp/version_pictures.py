@@ -89,7 +89,7 @@ def _active_path(app: str) -> str:
         return str(rhino.call("info", timeout=20).get("path") or "")
     if app == "autocad":
         if not autocad.IS_WIN and not autocad.mac.is_live():
-            raise util.BridgeError("AutoCAD on a Mac needs live mode for a picture (live mode is off)")
+            raise util.BridgeError("Claude isn't in AutoCAD right now, so there is no picture of the drawing")
         return str(autocad.info().get("path") or "")
     if app == "revit":
         return str(revit.call("info").get("path") or "")

@@ -90,6 +90,8 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str 
 def _before_change(app: str) -> dict | None:
     """Save a version of the active document before the AI's first change to it (if it's in a
     project). Never blocks the change: any problem means no automatic version."""
+    if app == "autocad" and not autocad.IS_WIN:
+        autocad.mac.ensure_live()  # connect first: the drawing's name is only known from inside AutoCAD
     try:
         return apps_sync.version_before_change(app)
     except Exception:  # noqa: BLE001 - versioning must never stop the user's work

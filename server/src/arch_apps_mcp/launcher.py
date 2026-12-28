@@ -83,6 +83,14 @@ def find(app: str, version: str = "") -> list[str]:
     return found
 
 
+def open_copy(app: str) -> str | None:
+    """AutoCAD on a Mac: the copy that is open now, so another installed version isn't started."""
+    if IS_WIN or app != "autocad":
+        return None
+    from . import autocad_mac
+    return autocad_mac.running_app()
+
+
 def launch(app: str, file: str = "", version: str = "") -> str:
     copies = find(app, version)
     if not copies:
@@ -90,7 +98,7 @@ def launch(app: str, file: str = "", version: str = "") -> str:
             raise BridgeError("Revit only exists on Windows.")
         want = f" {version}" if version else ""
         raise BridgeError(f"{LABELS[app]}{want} doesn't seem to be installed on this computer.")
-    target = copies[0]
+    target = copies[0] if version else open_copy(app) or copies[0]
     args = [str(Path(file).expanduser())] if file else []
     if IS_WIN:
         flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP

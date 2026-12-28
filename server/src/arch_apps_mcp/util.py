@@ -67,9 +67,14 @@ _DESTRUCTIVE = {
 }
 
 
+# Look only: Revit code that runs without a transaction can still save the file or start its own.
+_REVIT_WRITES = (r"Transaction\w*\s*\(|\.\s*(Save|SaveAs|SaveAsCloudModel|SaveFamily|SynchronizeWithCentral|"
+                 r"ReloadLatest|LoadFamily|Commit)\s*\(")
+
+
 def guard(app: str, code: str, allow_delete: bool, writes: bool = True) -> None:
     """Block changes in read-only mode and block deletions unless explicitly allowed."""
-    if read_only() and (writes or "Transaction(" in code):
+    if read_only() and (writes or re.search(_REVIT_WRITES, code)):
         raise BridgeError(
             "Look only is switched on in Claude's settings for Architecture Apps, so nothing can be "
             "changed in the app. Reading and pictures still work."

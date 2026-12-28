@@ -15,22 +15,9 @@ try:  # mcp 2.x
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP, Image
 
-from . import (
-    adobe,
-    apps_sync,
-    autocad,
-    installer,
-    launcher,
-    project,
-    revit,
-    rhino,
-    storage,
-    storage_pack,
-    storage_thin,
-    timeline,
-    version_pictures,
-)
-from . import project_folder as folders
+from . import adobe, autocad, installer, launcher, revit, rhino
+from .versions import pictures, project, storage, storage_pack, storage_thin, sync, timeline
+from .versions import folder as folders
 from .core import files, settings
 from .core.activity import log
 from .core.errors import BridgeError
@@ -98,7 +85,7 @@ def _before_change(app: str) -> dict | None:
     if app == "autocad" and not autocad.IS_WIN:
         autocad.mac.ensure_live()  # connect first: the drawing's name is only known from inside AutoCAD
     try:
-        return apps_sync.version_before_change(app)
+        return sync.version_before_change(app)
     except Exception:  # noqa: BLE001 - versioning must never stop the user's work
         return None
 
@@ -532,14 +519,14 @@ def project_save(path: str, message: str, files: list[str] | None = None, start_
         folder = _project_folder(path)
         started = project.init(folder, start_project.strip())
         root = started.get("root", folder)
-        apps = apps_sync.save_documents(root, files)
+        apps = sync.save_documents(root, files)
         try:
             saved = project.commit(path, message, files)
         except project.ProjectError as e:
             return {"started": started, "saved": None, "apps": apps,
                     "note": f"The project was started, but no version was saved yet: {e}"}
         return {"started": started, "saved": saved, "apps": apps, "pictures": _pictures_for(root, saved)}
-    apps = apps_sync.save_documents(root, files)
+    apps = sync.save_documents(root, files)
     saved = project.commit(path, message, files)
     out = {**saved, "apps": apps, "pictures": _pictures_for(root, saved)}
     try:
@@ -553,7 +540,7 @@ def _pictures_for(root: str, saved: dict) -> dict:
     """Pictures of the open documents that changed in a just-saved version (never fails the save)."""
     changed = sorted(set(saved.get("added", [])) | set(saved.get("changed", [])))
     try:
-        return version_pictures.capture_for_version(root, saved["id"], changed)
+        return pictures.capture_for_version(root, saved["id"], changed)
     except Exception as e:  # noqa: BLE001 - the version is saved; a picture is a bonus
         return {"pictures": [], "skipped": [{"file": f, "reason": str(e)} for f in changed]}
 
@@ -604,7 +591,7 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
         if put_aside:  # files put aside on the way go back to the last version on disk: reload them too
             st = project.status(path)
             aside = [f for k in ("added", "changed", "deleted") for f in st.get(k, [])]
-        open_unsaved = apps_sync.unsaved_documents(root)
+        open_unsaved = sync.unsaved_documents(root)
         if open_unsaved:
             names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)
             raise BridgeError(
@@ -616,7 +603,7 @@ def project_versions(path: str, action: VersionAction, version: str = "", name: 
     if root is not None and action in _CHANGES_FILES:
         touched = sorted(set(_files_touched(result)) | set(aside))
         if touched:
-            result = {**result, "apps": apps_sync.reload_documents(root, touched)}
+            result = {**result, "apps": sync.reload_documents(root, touched)}
     return result
 
 
@@ -684,7 +671,7 @@ def project_timeline(path: str, limit: int = 60) -> dict:
 def project_picture(path: str, version: str = "HEAD", file: str = "") -> Image:
     """The picture saved with a version (of `file`, or its first picture), e.g. to show the user
     what the drawing looked like then. version: id, option, approval or HEAD~N."""
-    return Image(data=version_pictures.picture_bytes(path, version, file), format="png")
+    return Image(data=pictures.picture_bytes(path, version, file), format="png")
 
 
 FolderAction = Literal["check", "plan", "apply", "undo"]
@@ -714,7 +701,7 @@ def project_folder(path: str, action: FolderAction = "check", name: str = "",
         if action == "undo":
             return folders.undo_plan(plan_id)
         plan = folders.load_plan(plan_id)
-        open_unsaved = [d for d in apps_sync.unsaved_documents(plan["source"])
+        open_unsaved = [d for d in sync.unsaved_documents(plan["source"])
                         if d["path"] in set(plan["move"]) | {c["file"] for c in plan["copy"]}]
         if open_unsaved:
             names = ", ".join(f"{d['path']} ({d['app']})" for d in open_unsaved)

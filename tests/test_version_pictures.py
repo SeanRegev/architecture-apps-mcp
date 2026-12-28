@@ -1,4 +1,4 @@
-"""Tests for the pictures saved with versions (version_pictures.py), on a real temporary project
+"""Tests for the pictures saved with versions (versions/pictures.py), on a real temporary project
 with fake apps."""
 from __future__ import annotations
 
@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino
-from arch_apps_mcp import version_pictures as vp
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp import adobe, autocad, revit, rhino
+from arch_apps_mcp.versions import project, sync
+from arch_apps_mcp.versions import pictures as vp
+from arch_apps_mcp.versions.project import ProjectError
 from arch_apps_mcp.core.errors import BridgeError
 
 
@@ -47,7 +48,7 @@ class Apps:
         self.fail_capture: dict[str, Exception] = {}
         self.shots: dict[str, bytes] = {}
         self.calls: list[tuple] = []
-        monkeypatch.setattr(apps_sync, "open_documents", self.open_documents)
+        monkeypatch.setattr(sync, "open_documents", self.open_documents)
         monkeypatch.setattr(rhino, "call", self.rhino_call)
         monkeypatch.setattr(revit, "call", self.revit_call)
         monkeypatch.setattr(autocad, "IS_WIN", True)
@@ -179,7 +180,7 @@ def test_app_errors_are_skipped(proj, apps):
 def test_open_documents_failure_skips_everything(proj, apps, monkeypatch):
     def boom(root):
         raise RuntimeError("bridge down")
-    monkeypatch.setattr(apps_sync, "open_documents", boom)
+    monkeypatch.setattr(sync, "open_documents", boom)
     saved = save(proj, "plan.dwg", b"dwg-2", "x")
     r = vp.capture_for_version(str(proj), saved["id"], ["plan.dwg"])
     assert r == {"pictures": [], "skipped": [

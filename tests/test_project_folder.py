@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from arch_apps_mcp import project
+from arch_apps_mcp.versions import project
 from arch_apps_mcp.core import settings
-from arch_apps_mcp import project_folder as pf
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp.versions import folder as pf
+from arch_apps_mcp.versions.project import ProjectError
 
 
 @pytest.fixture

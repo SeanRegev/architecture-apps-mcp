@@ -1,6 +1,6 @@
-"""Black-box tests of the version_pictures contract (version_pictures.py docstrings, Phase 2C).
+"""Black-box tests of the pictures contract (versions/pictures.py docstrings, Phase 2C).
 
-A real temporary project; apps_sync.open_documents and the apps' capture calls are faked and
+A real temporary project; sync.open_documents and the apps' capture calls are faked and
 answer with tiny valid PNGs of a known size, so every stored picture can be checked byte for byte.
 """
 import json
@@ -14,9 +14,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, version_pictures as vp  # noqa: E402
+from arch_apps_mcp import adobe, autocad, revit, rhino  # noqa: E402
+from arch_apps_mcp.versions import pictures as vp, project, sync  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
-from arch_apps_mcp.project import ProjectError  # noqa: E402
+from arch_apps_mcp.versions.project import ProjectError  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 
@@ -110,7 +111,7 @@ def apps(proj, tmp_path, monkeypatch):
         failing(app)
         return st["pngs"].get(app) or png(max_size, max_size // 4, 40), {"document": "board.ai"}
 
-    monkeypatch.setattr(apps_sync, "open_documents", open_documents)
+    monkeypatch.setattr(sync, "open_documents", open_documents)
     monkeypatch.setattr(rhino, "call", rhino_call)
     monkeypatch.setattr(autocad, "capture", acad_capture)
     monkeypatch.setattr(autocad, "IS_WIN", True)

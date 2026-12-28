@@ -10,7 +10,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, autocad_mac, installer, launcher, revit, rhino, server  # noqa: E402
+from arch_apps_mcp import adobe, autocad, autocad_mac, installer, launcher, revit, rhino, server  # noqa: E402
+from arch_apps_mcp.versions import sync  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 from test_apps_sync import FakeRhino  # noqa: E402
@@ -33,7 +34,7 @@ def on_mac(monkeypatch):
 def test_connects_before_the_automatic_version(on_mac, monkeypatch):
     order = []
     monkeypatch.setattr(autocad_mac, "ensure_live", lambda: order.append("connect"))
-    monkeypatch.setattr(apps_sync, "version_before_change", lambda app: order.append("version") or {"auto_version": "a1"})
+    monkeypatch.setattr(sync, "version_before_change", lambda app: order.append("version") or {"auto_version": "a1"})
     monkeypatch.setattr(autocad, "run_lisp", lambda *a: order.append("change") or {"result": 1})
     assert server.autocad_run_lisp("(+ 1 1)")["auto_version"] == {"auto_version": "a1"}
     assert order == ["connect", "version", "change"]
@@ -68,21 +69,21 @@ def saving(on_mac, monkeypatch):
     monkeypatch.setattr(autocad_mac, "can_knock", lambda: True)
     monkeypatch.setattr(autocad_mac, "ensure_live", lambda: (log.append("in"), live.update(on=True)))
     monkeypatch.setattr(autocad_mac, "end_live", lambda: (log.append("out"), live.update(on=False)))
-    monkeypatch.setattr(apps_sync, "_save_documents", lambda root, files: log.append("save") or {"saved": []})
+    monkeypatch.setattr(sync, "_save_documents", lambda root, files: log.append("save") or {"saved": []})
     return live, log
 
 
 def test_saving_a_version_comes_in_saves_and_leaves(saving):
     live, log = saving
     autocad_mac._worked["at"] = time.time()   # Claude already worked in AutoCAD
-    apps_sync.save_documents("x")
+    sync.save_documents("x")
     assert log == ["in", "save", "out"] and not live["on"]
 
 
 def test_saving_leaves_a_connection_that_was_already_on(saving):
     live, log = saving
     live["on"] = True
-    apps_sync.save_documents("x")
+    sync.save_documents("x")
     assert log == ["save"] and live["on"]
 
 
@@ -95,7 +96,7 @@ def test_saving_leaves_a_connection_that_was_already_on(saving):
 ])
 def test_saving_only_comes_in_for_drawings_or_after_work_there(saving, files, worked, comes_in):
     autocad_mac._worked["at"] = time.time() if worked else 0.0
-    apps_sync.save_documents("x", files)
+    sync.save_documents("x", files)
     assert ("in" in saving[1]) == comes_in
 
 
@@ -104,10 +105,10 @@ def test_saving_goes_on_when_connecting_or_leaving_fails(saving, monkeypatch):
         raise BridgeError("no")
     autocad_mac._worked["at"] = time.time()
     monkeypatch.setattr(autocad_mac, "end_live", fail)
-    assert apps_sync.save_documents("x") == {"saved": []}
+    assert sync.save_documents("x") == {"saved": []}
     saving[0]["on"] = False
     monkeypatch.setattr(autocad_mac, "ensure_live", fail)
-    assert apps_sync.save_documents("x") == {"saved": []}
+    assert sync.save_documents("x") == {"saved": []}
 
 
 # ------------------------------------------------------------------ work in other apps leaves AutoCAD alone
@@ -131,7 +132,7 @@ def rhino_only(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "IS_WIN", False)
     monkeypatch.setattr(adobe, "IS_WIN", False)
     monkeypatch.setattr(adobe, "IS_MAC", True)
-    monkeypatch.setattr(apps_sync, "sys", types.SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(sync, "sys", types.SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(launcher, "find", lambda app, version="": [NEW])
     monkeypatch.setattr(installer, "LAST", [])
     monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})

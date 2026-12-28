@@ -10,7 +10,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import apps_sync, project, server, storage_pack, version_pictures  # noqa: E402
+from arch_apps_mcp import server  # noqa: E402
+from arch_apps_mcp.versions import pictures, project, storage_pack, sync  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
@@ -37,10 +38,10 @@ def engine(tmp_path, monkeypatch):
     for name in ENGINE:
         monkeypatch.setattr(project, name, rec(name))
     # Phase 2 app steps: no app open (the wiring is tested in test_phase2_wiring.py)
-    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(apps_sync, "unsaved_documents", lambda root, files=None: [])
-    monkeypatch.setattr(apps_sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(sync, "unsaved_documents", lambda root, files=None: [])
+    monkeypatch.setattr(sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     monkeypatch.setattr(storage_pack, "maybe_compact", lambda path, *a, **k: None)
     return calls, state
 

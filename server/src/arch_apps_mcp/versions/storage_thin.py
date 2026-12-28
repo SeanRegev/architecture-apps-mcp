@@ -47,7 +47,7 @@ from dulwich.pack import load_pack_index
 from dulwich.repo import Repo
 
 from . import project, storage_pack
-from .apps_sync import AUTO_AUTHOR, AUTO_MESSAGE
+from .sync import AUTO_AUTHOR, AUTO_MESSAGE
 from .project import ProjectError
 
 DEFAULT_POLICY = {"keep_all_days": 14, "daily_until_days": 90, "snapshot_days": 30}

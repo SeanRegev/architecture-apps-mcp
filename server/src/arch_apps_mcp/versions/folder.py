@@ -53,8 +53,8 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+from ..core import settings
 from . import project
-from .core import settings
 from .project import ProjectError
 
 LINKING_TYPES = (".dwg", ".dxf", ".3dm", ".indd", ".ai", ".rvt", ".rfa", ".psd", ".skp")

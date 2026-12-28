@@ -1,4 +1,4 @@
-"""Black-box tests of the project_folder contract (project_folder.py docstrings, Phase 2D).
+"""Black-box tests of the project_folder contract (versions/folder.py docstrings, Phase 2D).
 
 Real folders in a temporary home (Path.home, $HOME and settings.HOME point there). The dangerous
 promises first: risky folders are never ok, a plan never moves anything, files that may link to
@@ -15,10 +15,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import project  # noqa: E402
+from arch_apps_mcp.versions import project  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
-from arch_apps_mcp import project_folder as pf  # noqa: E402
-from arch_apps_mcp.project import ProjectError  # noqa: E402
+from arch_apps_mcp.versions import folder as pf  # noqa: E402
+from arch_apps_mcp.versions.project import ProjectError  # noqa: E402
 
 
 def blob(tag: str, n: int = 1) -> bytes:

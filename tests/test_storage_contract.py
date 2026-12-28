@@ -25,8 +25,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import (apps_sync, project, server, storage, storage_pack,  # noqa: E402
-                           storage_thin, version_pictures)
+from arch_apps_mcp import server  # noqa: E402
+from arch_apps_mcp.versions import pictures, project, storage, storage_pack, storage_thin, sync  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
@@ -810,10 +810,10 @@ def wiring(tmp_path, monkeypatch):
                                                                  "kept_loose": [], "seconds": 0.1}))
     monkeypatch.setattr(storage_pack, "maybe_compact", rec("maybe_compact", None))
     monkeypatch.setattr(storage, "usage", rec("usage", {"history_bytes": 123}))
-    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(apps_sync, "unsaved_documents", lambda root, files=None: [])
-    monkeypatch.setattr(apps_sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(sync, "unsaved_documents", lambda root, files=None: [])
+    monkeypatch.setattr(sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     return calls
 
 
@@ -921,8 +921,8 @@ def test_tool_save_with_the_real_maybe_compact_never_fails(tmp_path, monkeypatch
     """Whatever state storage_pack is in (even unfinished), saving a version works."""
     monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
-    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     root = new_project(tmp_path)
     (root / "plan.dwg").write_bytes(b"plan")
     out = server.project_save(str(root), "first plan")

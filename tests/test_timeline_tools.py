@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "server" / "src"))
 
 from arch_apps_mcp import server  # noqa: E402
 from arch_apps_mcp.versions import pictures, project  # noqa: E402
+from fakes.connector import FakeConnector, install  # noqa: E402
 
 UI = "ui://arch-apps/timeline.html"
 MIME = "text/html;profile=mcp-app"
@@ -254,18 +255,11 @@ def test_project_picture_with_a_real_stored_picture(proj, monkeypatch):
     """End to end without faking picture_bytes: a picture stored for a version comes back."""
     root, first, _ = proj
     png = tiny_png(4, 4)
-    from arch_apps_mcp.versions import sync
-    monkeypatch.setattr(sync, "open_documents",
-                        lambda r: {"documents": [{"app": "rhino", "path": "plan.3dm"}]})
-    monkeypatch.setattr(pictures, "_capture", lambda app: png, raising=False)
-    monkeypatch.setattr(pictures, "_active_path", lambda app: str(root / "plan.3dm"),
-                        raising=False)
-    try:
-        made = pictures.capture_for_version(str(root), first["id"], ["plan.3dm"])
-    except Exception as e:  # pragma: no cover - depends on picture internals
-        pytest.skip(f"cannot store a test picture: {e}")
-    if not made.get("pictures"):
-        pytest.skip(f"no picture stored in this environment: {made}")
+    rhino = FakeConnector("rhino", "Rhino")
+    rhino.shot = png
+    rhino.add(root / "plan.3dm")
+    install(monkeypatch, rhino)
+    assert pictures.capture_for_version(str(root), first["id"], ["plan.3dm"])["pictures"]
     err, blocks, _ = _call("project_picture", {"path": str(root), "version": first["short"]})
     assert not err, blocks
     img = next(b for b in blocks if b.get("type") == "image")

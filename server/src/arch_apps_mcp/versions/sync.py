@@ -8,115 +8,80 @@
 2B  Before the AI's first change to a drawing since the last version, a version is saved
     automatically ("Before Claude's changes"). This replaces the old `_backup` copies.
 
-How the apps are reached: only through the existing bridges, no new add-in commands needed:
-  Rhino    rhino.call("python", code=...)   (RhinoCommon: doc.Path, doc.Modified, doc.Save...)
-  AutoCAD  Windows: COM via autocad._app()/_doc() (Documents, FullName, Saved, Save, Close, Open)
-           Mac: autocad.run_lisp in live mode (DWGPREFIX/DWGNAME, DBMOD, _.QSAVE); reload by
-           autocad.open_file. When live mode is off, Mac AutoCAD is "skipped" with a plain reason.
-  Revit    revit.call("run", {"code": ..., "transaction": ""}) (IronPython: doc.PathName,
-           doc.IsModified, doc.Save(); reload = close + uiapp.OpenAndActivateDocument)
-  Adobe    adobe.run_jsx(app, ...)  (app.documents[i].fullName, .saved, .save(), .revert() / close
-           + open). Apps: illustrator, indesign, photoshop.
+The apps are reached only through their connectors (connectors/base.py); no app is named here.
 An app that isn't running is skipped silently (not listed). An app that is running but can't be
 asked (bridge not installed, timeout, live mode off) goes in "skipped" with a short plain reason;
 it never raises. Only documents whose file is inside the project root count. Unsaved documents
 that have never been saved to a file are ignored.
 
 CONTRACT. Paths in results are relative to the project root with forward slashes, like project.py.
-`app` values: "rhino", "autocad", "revit", "illustrator", "indesign", "photoshop".
-Every function returns plain JSON-safe values.
+`app` values: the connectors' names (registry.names()). Apps are asked, and results listed, in the
+order of the registry. Every function returns plain JSON-safe values.
 
 IMPLEMENTATION NOTES
   Safety first: a document with unsaved changes is never closed or reopened (that would lose the
   user's work); reload reports it as "failed" instead. Where an app can't reload a document
-  safely (Revit's active document, AutoCAD on Mac, a Rhino document that isn't in front) the
-  result is "failed" with the one line to tell the user.
+  safely the result is "failed" with the one line to tell the user.
   Every question to an app runs in a worker thread with a time limit (ASK_SECONDS to look,
   WORK_SECONDS to save or reopen), so an app that is open but stuck can't hang the tool.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
-import sys
-import threading
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import adobe, autocad, revit, rhino
-from .. import autocad_mac as mac
+from ..connectors import registry
+from ..connectors.base import ASK_SECONDS, WORK_SECONDS, AppConnector, CantAsk, Reloaded, ToReload
+from ..core import activity
+from ..core.errors import BridgeError
+from ..core.timing import TimeLimit, run_with_limit
 from . import project
 
-APPS = ("rhino", "autocad", "revit", "illustrator", "indesign", "photoshop")
 AUTO_MESSAGE = "Before Claude's changes"
 AUTO_AUTHOR = "Claude (automatic)"
 AUTO_FILE = "auto_versions.json"  # in <root>/.archgit
 
-ASK_SECONDS = 10.0    # an open app gets this long to say which documents it has
-WORK_SECONDS = 120.0  # ... and this long to save or reopen them (big drawings take a while)
-_GRACE = 2.0          # extra time over the bridges' own time limits before a call is given up on
-
-LABELS = {"rhino": "Rhino", "autocad": "AutoCAD", "revit": "Revit", "illustrator": "Illustrator",
-          "indesign": "InDesign", "photoshop": "Photoshop"}
-ADOBE = ("illustrator", "indesign", "photoshop")
+_GRACE = 2.0  # extra time over the connectors' own time limits before a call is given up on
 
 
-class _Skip(Exception):
-    """The app is open but can't be asked right now; the message is the plain reason."""
+@dataclass(frozen=True)
+class _OpenFile:
+    """A document of the project that is open in an app."""
+
+    path: str      # relative to the project
+    app_path: str  # as the app spells it
+    unsaved: bool
 
 
-class _Timeout(Exception):
-    pass
+@dataclass
+class _Scan:
+    """What is open: the project's documents per app, and the apps that couldn't be asked."""
+
+    root: Path | None
+    found: list[tuple[AppConnector, list[_OpenFile]]] = field(default_factory=list)
+    skipped: list[dict] = field(default_factory=list)
 
 
-# ------------------------------------------------------------------ small helpers
-def _timed(fn, seconds: float):
-    """Run fn() with a time limit. A stuck app call is left behind in its own thread."""
-    box: dict = {}
-
-    def run():
-        try:
-            box["value"] = fn()
-        except BaseException as e:  # noqa: BLE001 - handed to the caller below
-            box["error"] = e
-
-    t = threading.Thread(target=run, name="apps-sync", daemon=True)
-    t.start()
-    t.join(seconds)
-    if t.is_alive():
-        raise _Timeout()
-    if "error" in box:
-        raise box["error"]
-    return box.get("value")
-
-
-def _reason(app: str, e: BaseException, seconds: float | None = None) -> str:
-    label = LABELS[app]
-    seconds = ASK_SECONDS if seconds is None else seconds
-    if isinstance(e, _Timeout):
+# ------------------------------------------------------------------ problems, in words for the user
+def _problem(connector: AppConnector, action: str, e: Exception, seconds: float) -> str:
+    """Why the app didn't do it. An error nobody planned for is also written to the activity log."""
+    label = connector.label
+    if isinstance(e, TimeLimit):
         return (f"{label} didn't answer within {int(seconds)} seconds. It may be busy or showing a "
                 f"dialog; ask the user to look at {label}.")
-    if isinstance(e, _Skip):
+    if isinstance(e, CantAsk):
         return str(e)
+    if not isinstance(e, BridgeError):
+        activity.error(connector.name, action, e)
     text = str(e).strip() or type(e).__name__
-    if text.startswith(label):
-        return text
-    return f"{label} didn't answer: {text}"
+    return text if text.startswith(label) else f"{label} didn't answer: {text}"
 
 
-def _js(value) -> str:
-    """A JSON literal: valid in JavaScript, and a string literal for Python's json.loads."""
-    return json.dumps(value)
-
-
-def _py_json(value) -> str:
-    """Python source that evaluates (inside Rhino or Revit) to `value`."""
-    return "json.loads(" + json.dumps(json.dumps(value)) + ")"
-
-
-def _lisp_str(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
+# ------------------------------------------------------------------ paths
 def _norm(p: str) -> str:
     return os.path.normcase(p).lower()
 
@@ -178,604 +143,126 @@ def _wanted(root: Path, rel: str, files) -> bool:
     return False
 
 
-# ------------------------------------------------------------------ is the app there?
-def _not_running_note(note: str | None, not_running: str) -> bool:
-    return not note or note.strip() == not_running.strip()
-
-
-def _autocad_surely_closed_on_mac() -> bool:
-    """True only when this is a Mac and AutoCAD is known not to run (live mode off)."""
-    if sys.platform != "darwin":
-        return False
-    app, sure = mac.look_for_app()
-    return app is None and sure
-
-
-def _reachable(app: str) -> bool:
-    """False: not running (skip silently). Raises _Skip: running but can't be asked."""
-    if app == "rhino":
-        st = rhino.running()
-        if not st.get("connected"):
-            if _not_running_note(st.get("note"), rhino.NOT_RUNNING):
-                return False
-            raise _Skip(st["note"])
-        return True
-    if app == "revit":
-        st = revit.running()
-        if not st.get("connected"):
-            if _not_running_note(st.get("note"), revit.NOT_RUNNING):
-                return False
-            raise _Skip(st["note"])
-        return True
-    if app == "autocad":
-        if autocad.IS_WIN:
-            return bool(autocad.running().get("connected"))
-        if mac.is_live():
-            return True
-        if _autocad_surely_closed_on_mac():
-            return False
-        raise _Skip("Claude can't see the drawing that is open in AutoCAD right now. If it belongs to "
-                    "this project, ask the user to save it first.")
-    return bool(adobe.is_running(app))
-
-
-# ------------------------------------------------------------------ Rhino
-_RH_DOCS = """
-import Rhino
-try:
-    _docs = list(Rhino.RhinoDoc.OpenDocuments())
-except Exception:
-    _docs = [Rhino.RhinoDoc.ActiveDoc]
-_act = Rhino.RhinoDoc.ActiveDoc
-"""
-
-_RH_LIST = _RH_DOCS + """
-_mac = False
-try:
-    _mac = bool(Rhino.Runtime.HostUtils.RunningOnOSX)
-except Exception:
-    pass
-_out = []
-for _d in _docs:
-    if _d is None or not _d.Path:
-        continue
-    _out.append({"path": _d.Path, "unsaved": bool(_d.Modified), "serial": int(_d.RuntimeSerialNumber),
-                 "active": _act is not None and _d.RuntimeSerialNumber == _act.RuntimeSerialNumber})
-result = {"docs": _out, "mac": _mac}
-"""
-
-_RH_SAVE = """
-import json
-""" + _RH_DOCS + """
-_want = PATHS
-_out = []
-for _d in _docs:
-    if _d is None or not _d.Path or _d.Path not in _want:
-        continue
-    try:
-        if hasattr(_d, "Save"):
-            _ok = _d.Save()
-        else:
-            _ok = _d.WriteFile(_d.Path, Rhino.FileIO.FileWriteOptions())
-            if _ok:
-                _d.Modified = False
-        _out.append({"path": _d.Path, "ok": bool(_ok), "error": "" if _ok else "Rhino didn't save it."})
-    except Exception as _e:
-        _out.append({"path": _d.Path, "ok": False, "error": "%s" % _e})
-result = _out
-"""
-
-
-def _rhino_list() -> tuple[list[dict], bool]:
-    data = rhino.call("python", timeout=ASK_SECONDS, wait=ASK_SECONDS, code=_RH_LIST)
-    res = (data or {}).get("result") or {}
-    if isinstance(res, list):  # tolerate a plain list of documents
-        return res, False
-    return list(res.get("docs") or []), bool(res.get("mac"))
-
-
-def _rhino_save(paths: list[str]) -> list[dict]:
-    code = _RH_SAVE.replace("PATHS", _py_json(paths))
-    data = rhino.call("python", timeout=WORK_SECONDS, wait=WORK_SECONDS, code=code)
-    return list((data or {}).get("result") or [])
-
-
-def _rhino_reload(items: list[dict]) -> list[dict]:
-    docs, on_mac = _rhino_list()
-    by_path = {d["path"]: d for d in docs}
-    out = []
-    for t in items:
-        d = by_path.get(t["path"])
-        if d is None:
-            continue
-        if d.get("unsaved"):
-            out.append({"path": t["path"], "status": "failed", "why": "unsaved"})
-            continue
-        if not d.get("active", True) or (on_mac and not t["exists"]):
-            out.append({"path": t["path"], "status": "failed",
-                        "why": "reopen" if t["exists"] else "close"})
-            continue
+# ------------------------------------------------------------------ what is open
+def _scan(root: str, files: list[str] | None = None) -> _Scan:
+    """Ask every app which documents of the project it has open (only those in `files` when given)."""
+    scan = _Scan(_resolve(root))
+    if scan.root is None:
+        return scan
+    for connector in registry.CONNECTORS:
         try:
-            if t["exists"]:
-                rhino.call("open", timeout=WORK_SECONDS, wait=WORK_SECONDS, path=t["path"])
-            else:
-                rhino.call("command", timeout=WORK_SECONDS, wait=WORK_SECONDS, command="_-New _None _Enter")
-            after = {x["path"]: x for x in _rhino_list()[0]}
-        except Exception as e:  # noqa: BLE001
-            out.append({"path": t["path"], "status": "failed", "error": _reason("rhino", e, WORK_SECONDS)})
-            continue
-        now = after.get(t["path"])
-        if not t["exists"]:
-            ok = now is None
-            out.append({"path": t["path"], "status": "closed" if ok else "failed", "why": "close"})
-        else:
-            ok = now is not None and now.get("serial") != d.get("serial")
-            out.append({"path": t["path"], "status": "reloaded" if ok else "failed", "why": "reopen"})
-    return out
-
-
-def _rhino_active() -> str | None:
-    p = (rhino.call("info", timeout=ASK_SECONDS, wait=ASK_SECONDS) or {}).get("path")
-    return p if p and p != "(not saved yet)" else None
-
-
-# ------------------------------------------------------------------ Revit
-_RV_DOCS = """
-import json
-_uid = uiapp.ActiveUIDocument
-_act = _uid.Document if _uid is not None else None
-def _docs():
-    return [_x for _x in uiapp.Application.Documents
-            if not _x.IsLinked and not _x.IsFamilyDocument and _x.PathName]
-"""
-
-_RV_LIST = _RV_DOCS + """
-result = [{"path": _d.PathName, "unsaved": bool(_d.IsModified),
-           "active": _act is not None and _d.Equals(_act)} for _d in _docs()]
-"""
-
-_RV_SAVE = _RV_DOCS + """
-_out = []
-for _d in _docs():
-    if _d.PathName not in PATHS:
-        continue
-    try:
-        if _d.IsReadOnly:
-            raise Exception("it is open read-only")
-        _d.Save()
-        _out.append({"path": _d.PathName, "ok": True})
-    except Exception as _e:
-        _out.append({"path": _d.PathName, "ok": False, "error": str(_e)})
-result = _out
-"""
-
-_RV_RELOAD = _RV_DOCS + """
-_out = []
-_moved = False
-for _t in ITEMS:
-    _d = None
-    for _x in _docs():
-        if _x.PathName == _t["path"]:
-            _d = _x
-            break
-    if _d is None:
-        continue
-    if _d.IsModified:
-        _out.append({"path": _t["path"], "status": "failed", "why": "unsaved"})
-        continue
-    if _act is not None and _d.Equals(_act):
-        _out.append({"path": _t["path"], "status": "failed", "why": "reopen" if _t["exists"] else "close"})
-        continue
-    try:
-        _d.Close(False)
-        if _t["exists"]:
-            uiapp.OpenAndActivateDocument(_t["path"])
-            _moved = True
-            _out.append({"path": _t["path"], "status": "reloaded"})
-        else:
-            _out.append({"path": _t["path"], "status": "closed"})
-    except Exception as _e:
-        _out.append({"path": _t["path"], "status": "failed", "error": str(_e)})
-if _moved and _act is not None and _act.PathName:
-    try:
-        uiapp.OpenAndActivateDocument(_act.PathName)
-    except Exception:
-        pass
-result = _out
-"""
-
-
-def _revit_run(code: str, seconds: float):
-    data = revit.call("run", {"code": code, "transaction": ""}, timeout=seconds)
-    return (data or {}).get("result")
-
-
-def _revit_list() -> list[dict]:
-    return list(_revit_run(_RV_LIST, ASK_SECONDS) or [])
-
-
-def _revit_save(paths: list[str]) -> list[dict]:
-    return list(_revit_run(_RV_SAVE.replace("PATHS", _py_json(paths)), WORK_SECONDS) or [])
-
-
-def _revit_reload(items: list[dict]) -> list[dict]:
-    return list(_revit_run(_RV_RELOAD.replace("ITEMS", _py_json(items)), WORK_SECONDS) or [])
-
-
-def _revit_active() -> str | None:
-    return _revit_run("result = doc.PathName if doc is not None else ''", ASK_SECONDS) or None
-
-
-# ------------------------------------------------------------------ AutoCAD
-def _acad_docs(app) -> list:
-    docs = app.Documents
-    n = int(autocad._retry(lambda: docs.Count))
-    return [autocad._retry(lambda i=i: docs.Item(i)) for i in range(n)]
-
-
-def _acad_active_name(app) -> str:
-    try:
-        return str(autocad._retry(lambda: app.ActiveDocument.FullName) or "")
-    except Exception:  # noqa: BLE001 - no drawing open
-        return ""
-
-
-_MAC_STATE = '(list (getvar "DWGPREFIX") (getvar "DWGNAME") (getvar "DBMOD") (getvar "DWGTITLED"))'
-
-
-def _mac_state() -> dict | None:
-    v = autocad.run_lisp(_MAC_STATE, ASK_SECONDS).get("result")
-    v = (list(v) if isinstance(v, list) else []) + [None] * 4
-    prefix, name, dbmod, titled = v[:4]
-    if not name or titled == 0:
-        return None
-    return {"path": f"{prefix or ''}{name}", "unsaved": dbmod not in (0, None), "active": True}
-
-
-def _autocad_list() -> list[dict]:
-    if not autocad.IS_WIN:
-        st = _mac_state()
-        return [st] if st else []
-    app = autocad._app()
-    act = _acad_active_name(app)
-    out = []
-    for d in _acad_docs(app):
-        p = str(d.FullName or "")
-        if p:
-            out.append({"path": p, "unsaved": not bool(d.Saved), "active": p == act})
-    return out
-
-
-def _autocad_save(paths: list[str]) -> list[dict]:
-    if not autocad.IS_WIN:
-        out = []
-        for p in paths:
-            code = (f'(if (= (strcat (getvar "DWGPREFIX") (getvar "DWGNAME")) {_lisp_str(p)}) '
-                    '(progn (command "_.QSAVE") (getvar "DBMOD")) -1)')
-            v = autocad.run_lisp(code, WORK_SECONDS).get("result")
-            if v == 0:
-                out.append({"path": p, "ok": True})
-            elif v == -1:
-                out.append({"path": p, "ok": False, "error": "it is no longer the drawing in front in AutoCAD"})
-            else:
-                out.append({"path": p, "ok": False, "error": "AutoCAD didn't save it (a message may be open)"})
-        return out
-    app = autocad._app()
-    out = []
-    for d in _acad_docs(app):
-        p = str(d.FullName or "")
-        if p not in paths:
-            continue
-        try:
-            if bool(getattr(d, "ReadOnly", False)):
-                raise RuntimeError("it is open read-only")
-            autocad._retry(d.Save)
-            ok = bool(d.Saved)
-            out.append({"path": p, "ok": ok, "error": "" if ok else "AutoCAD didn't save it"})
-        except Exception as e:  # noqa: BLE001
-            out.append({"path": p, "ok": False, "error": str(e)})
-    return out
-
-
-def _autocad_reload(items: list[dict]) -> list[dict]:
-    if not autocad.IS_WIN:
-        open_now = {d["path"]: d for d in _autocad_list()}
-        return [{"path": t["path"], "status": "failed",
-                 "why": "unsaved" if open_now[t["path"]]["unsaved"] else ("reopen" if t["exists"] else "close")}
-                for t in items if t["path"] in open_now]
-    app = autocad._app()
-    act = _acad_active_name(app)
-    out = []
-    for t in items:
-        d = next((x for x in _acad_docs(app) if str(x.FullName or "") == t["path"]), None)
-        if d is None:
-            continue
-        if not bool(d.Saved):
-            out.append({"path": t["path"], "status": "failed", "why": "unsaved"})
-            continue
-        try:
-            autocad._retry(lambda d=d: d.Close(False))
-            if t["exists"]:
-                autocad._retry(lambda: app.Documents.Open(t["path"]))
-                out.append({"path": t["path"], "status": "reloaded"})
-            else:
-                out.append({"path": t["path"], "status": "closed"})
-        except Exception as e:  # noqa: BLE001
-            out.append({"path": t["path"], "status": "failed", "error": str(e)})
-    if act:  # bring the drawing the user was on back to the front
-        try:
-            front = next((x for x in _acad_docs(app) if str(x.FullName or "") == act), None)
-            if front is not None and _acad_active_name(app) != act:
-                app.ActiveDocument = front
-        except Exception:  # noqa: BLE001
-            pass
-    return out
-
-
-def _autocad_active() -> str | None:
-    if not autocad.IS_WIN:
-        if not mac.is_live():
-            return None
-        st = _mac_state()
-        return st["path"] if st else None
-    return str(autocad._doc().FullName or "") or None
-
-
-# ------------------------------------------------------------------ Illustrator, InDesign, Photoshop
-_AD = {
-    "photoshop": {
-        "unsaved": "!d.saved",
-        "quiet": "var __k=app.displayDialogs;app.displayDialogs=DialogModes.NO;",
-        "loud": "app.displayDialogs=__k;",
-        "close": "d.close(SaveOptions.DONOTSAVECHANGES);",
-        "reopen": ("try{app.activeDocument=d;d.revert();}catch(e){d.close(SaveOptions.DONOTSAVECHANGES);"
-                   "app.open(new File(t.path));}"),
-        "front": "app.activeDocument=x;",
-    },
-    "illustrator": {
-        "unsaved": "!d.saved",
-        "quiet": "var __k=app.userInteractionLevel;app.userInteractionLevel=UserInteractionLevel.DONTDISPLAYALERTS;",
-        "loud": "app.userInteractionLevel=__k;",
-        "close": "d.close(SaveOptions.DONOTSAVECHANGES);",
-        "reopen": "d.close(SaveOptions.DONOTSAVECHANGES);app.open(new File(t.path));",
-        "front": "x.activate();",
-    },
-    "indesign": {
-        "unsaved": "d.modified",
-        "quiet": ("var __k=app.scriptPreferences.userInteractionLevel;"
-                  "app.scriptPreferences.userInteractionLevel=UserInteractionLevels.NEVER_INTERACT;"),
-        "loud": "app.scriptPreferences.userInteractionLevel=__k;",
-        "close": "d.close(SaveOptions.NO);",
-        "reopen": "d.close(SaveOptions.NO);app.open(new File(t.path));",
-        "front": "app.activeDocument=x;",
-    },
-}
-
-_JSX_PATH = "function __p(d){try{return d.fullName.fsName;}catch(e){return '';}}"
-
-_JSX_LIST = _JSX_PATH + """
-var a='';try{a=app.activeDocument.fullName.fsName;}catch(e){}
-var o=[];for(var i=0;i<app.documents.length;i++){var d=app.documents[i],p=__p(d);if(!p)continue;
-o.push({path:p,unsaved:!!(UNSAVED),active:p===a});}return o;"""
-
-_JSX_SAVE = _JSX_PATH + """
-var P=PATHS,o=[];QUIET
-try{for(var i=0;i<app.documents.length;i++){var d=app.documents[i],p=__p(d),hit=false;
-for(var j=0;j<P.length;j++)if(P[j]===p)hit=true;if(!p||!hit)continue;
-try{d.save();var q=__p(d);
-if(q!==p)o.push({path:p,ok:false,error:'it was saved under another name: '+q});else o.push({path:p,ok:true});}
-catch(e){o.push({path:p,ok:false,error:String(e)});}}}finally{LOUD}
-return o;"""
-
-_JSX_RELOAD = _JSX_PATH + """
-var T=ITEMS,o=[],act='';try{act=app.activeDocument.fullName.fsName;}catch(e){}
-QUIET
-try{for(var j=0;j<T.length;j++){var t=T[j],d=null;
-for(var i=0;i<app.documents.length;i++)if(__p(app.documents[i])===t.path){d=app.documents[i];break;}
-if(d===null)continue;
-if(UNSAVED){o.push({path:t.path,status:'failed',why:'unsaved'});continue;}
-try{if(t.exists){REOPEN o.push({path:t.path,status:'reloaded'});}
-else{CLOSE o.push({path:t.path,status:'closed'});}}
-catch(e){o.push({path:t.path,status:'failed',error:String(e)});}}}finally{LOUD}
-try{if(act){for(var k=0;k<app.documents.length;k++){var x=app.documents[k];if(__p(x)===act){FRONT break;}}}}catch(e){}
-return o;"""
-
-
-def _jsx(app: str, template: str, **values) -> str:
-    spec = _AD[app]
-    out = template
-    for key in ("unsaved", "quiet", "loud", "close", "reopen", "front"):
-        out = out.replace(key.upper(), spec[key])
-    for key, v in values.items():
-        out = out.replace(key, _js(v))
-    return out
-
-
-def _adobe_list(app: str) -> list[dict]:
-    return list(adobe.run_jsx(app, _jsx(app, _JSX_LIST), ASK_SECONDS) or [])
-
-
-def _adobe_save(app: str, paths: list[str]) -> list[dict]:
-    return list(adobe.run_jsx(app, _jsx(app, _JSX_SAVE, PATHS=paths), WORK_SECONDS) or [])
-
-
-def _adobe_reload(app: str, items: list[dict]) -> list[dict]:
-    return list(adobe.run_jsx(app, _jsx(app, _JSX_RELOAD, ITEMS=items), WORK_SECONDS) or [])
-
-
-def _adobe_active(app: str) -> str | None:
-    if not adobe.is_running(app):
-        return None
-    return adobe.run_jsx(app, "try{return app.activeDocument.fullName.fsName;}catch(e){return '';}",
-                         ASK_SECONDS) or None
-
-
-# ------------------------------------------------------------------ one place for all apps
-def _list(app: str) -> list[dict]:
-    if app == "rhino":
-        return _rhino_list()[0]
-    if app == "revit":
-        return _revit_list()
-    if app == "autocad":
-        return _autocad_list()
-    return _adobe_list(app)
-
-
-def _save(app: str, paths: list[str]) -> list[dict]:
-    if app == "rhino":
-        return _rhino_save(paths)
-    if app == "revit":
-        return _revit_save(paths)
-    if app == "autocad":
-        return _autocad_save(paths)
-    return _adobe_save(app, paths)
-
-
-def _reload(app: str, items: list[dict]) -> list[dict]:
-    if app == "rhino":
-        return _rhino_reload(items)
-    if app == "revit":
-        return _revit_reload(items)
-    if app == "autocad":
-        return _autocad_reload(items)
-    return _adobe_reload(app, items)
-
-
-def _active(app: str) -> str | None:
-    if app == "rhino":
-        return _rhino_active()
-    if app == "revit":
-        return _revit_active()
-    if app == "autocad":
-        return _autocad_active()
-    return _adobe_active(app)
-
-
-def _scan(root: str, files=None) -> tuple[Path | None, list[dict], list[dict]]:
-    """-> (resolved root, [{"app", "path" (relative), "app_path", "unsaved", ...}], skipped)."""
-    base = _resolve(root)
-    docs: list[dict] = []
-    skipped: list[dict] = []
-    if base is None:
-        return None, docs, skipped
-    for app in APPS:
-        try:
-            if not _timed(lambda app=app: _reachable(app), ASK_SECONDS + _GRACE):
+            if not run_with_limit(connector.reachable, ASK_SECONDS + _GRACE):
                 continue
-            found = _timed(lambda app=app: _list(app), ASK_SECONDS + _GRACE)
+            documents = run_with_limit(connector.documents, ASK_SECONDS + _GRACE)
         except Exception as e:  # noqa: BLE001 - any problem with one app only skips that app
-            skipped.append({"app": app, "reason": _reason(app, e)})
+            reason = _problem(connector, "documents", e, ASK_SECONDS)
+            scan.skipped.append({"app": connector.name, "reason": reason})
             continue
-        seen = set()
-        for d in found or []:
-            if not isinstance(d, dict):
-                continue
-            rel = _rel(base, d.get("path"))
-            if rel is None or (app, rel) in seen or not _wanted(base, rel, files):
-                continue
-            seen.add((app, rel))
-            docs.append({"app": app, "path": rel, "app_path": d["path"], "unsaved": bool(d.get("unsaved"))})
-    return base, docs, skipped
+        inside: dict[str, _OpenFile] = {}  # an app can have the same file open twice: the first counts
+        for d in documents:
+            rel = _rel(scan.root, d.path)
+            if rel is not None and rel not in inside and _wanted(scan.root, rel, files):
+                inside[rel] = _OpenFile(rel, d.path, d.unsaved)
+        if inside:
+            scan.found.append((connector, list(inside.values())))
+    return scan
 
 
 # ------------------------------------------------------------------ the contract
 def open_documents(root: str) -> dict:
     """Documents open in any app whose file is inside the project `root`.
     -> {"documents": [{"app", "path", "unsaved": bool}], "skipped": [{"app", "reason"}]}"""
-    _, docs, skipped = _scan(root)
-    return {"documents": [{"app": d["app"], "path": d["path"], "unsaved": d["unsaved"]} for d in docs],
-            "skipped": skipped}
+    scan = _scan(root)
+    return {"documents": [{"app": connector.name, "path": d.path, "unsaved": d.unsaved}
+                          for connector, docs in scan.found for d in docs],
+            "skipped": scan.skipped}
 
 
 def save_documents(root: str, files: list[str] | None = None) -> dict:
     """Save the open documents of the project that have unsaved changes (only those in `files`
     when given). -> {"saved": [{"app", "path"}], "failed": [{"app", "path", "reason"}],
     "skipped": [{"app", "reason"}]}"""
-    connected = _connect_autocad_on_mac(files)
-    try:
+    with contextlib.ExitStack() as stack:
+        for connector in registry.CONNECTORS:
+            stack.enter_context(_saving(connector, files))
         return _save_documents(root, files)
-    finally:
-        if connected:  # Claude only came in to save: AutoCAD is the user's again at once
-            try:
-                mac.end_live()
-            except Exception:  # noqa: BLE001 - it also ends by itself after a short while
-                pass
 
 
-def _connect_autocad_on_mac(files) -> bool:
-    """Before saving: let Claude into an open AutoCAD by itself, so unsaved work there is kept too.
-    Connecting brings AutoCAD to the front, so only when the save is about AutoCAD: a .dwg is named,
-    or Claude worked there a short while ago. Otherwise AutoCAD is reported as skipped.
-    True if this connected it (it was off before)."""
-    if autocad.IS_WIN or (files is not None and not any(_may_hold_dwg(f) for f in files)):
-        return False
-    if not (mac.claude_worked_here() or any(Path(str(f)).suffix.lower() == ".dwg" for f in files or [])):
-        return False
+@contextlib.contextmanager
+def _saving(connector: AppConnector, files: list[str] | None) -> Iterator[None]:
+    """connector.saving(files), where a problem in one app never stops the saving in the others."""
     try:
-        if mac.is_live() or not mac.can_knock():
-            return False
-        mac.ensure_live()
-        return True
-    except Exception:  # noqa: BLE001 - then AutoCAD is reported as skipped, with the reason
-        return False
-
-
-def _may_hold_dwg(f) -> bool:
-    return Path(str(f)).suffix.lower() in ("", ".dwg")
+        around = connector.saving(files)
+        around.__enter__()
+    except Exception as e:  # noqa: BLE001 - then the app is reported as skipped, if it can't be asked
+        activity.error(connector.name, "before saving", e)
+        yield
+        return
+    try:
+        yield
+    finally:
+        try:
+            around.__exit__(None, None, None)
+        except Exception as e:  # noqa: BLE001 - the documents are saved already
+            activity.error(connector.name, "after saving", e)
 
 
 def _save_documents(root: str, files: list[str] | None) -> dict:
-    _, docs, skipped = _scan(root, files)
-    saved: list[dict] = []
-    failed: list[dict] = []
-    for app in APPS:
-        todo = [d for d in docs if d["app"] == app and d["unsaved"]]
-        if not todo:
+    scan = _scan(root, files)
+    out: dict = {"saved": [], "failed": [], "skipped": scan.skipped}
+    for connector, docs in scan.found:
+        todo = {d.app_path: d.path for d in docs if d.unsaved}
+        if todo:
+            _save_in(connector, todo, out)
+    return out
+
+
+def _save_in(connector: AppConnector, todo: dict[str, str], out: dict) -> None:
+    """Save one app's documents (todo: the app's path -> relative path) and add the results to `out`."""
+    app, label = connector.name, connector.label
+
+    def failed(rel: str, reason: str) -> None:
+        out["failed"].append({"app": app, "path": rel, "reason": reason})
+
+    try:
+        answers = run_with_limit(lambda: connector.save(list(todo)), WORK_SECONDS + _GRACE)
+    except Exception as e:  # noqa: BLE001 - it only fails this app's documents
+        reason = _problem(connector, "save", e, WORK_SECONDS)
+        for rel in todo.values():
+            failed(rel, reason)
+        return
+    waiting = dict(todo)
+    for answer in answers:
+        rel = waiting.pop(answer.path, None)
+        if rel is None:
             continue
-        by_app_path = {d["app_path"]: d["path"] for d in todo}
-        try:
-            answers = _timed(lambda app=app: _save(app, list(by_app_path)), WORK_SECONDS + _GRACE)
-        except Exception as e:  # noqa: BLE001
-            reason = _reason(app, e, WORK_SECONDS)
-            failed += [{"app": app, "path": rel, "reason": reason} for rel in by_app_path.values()]
-            continue
-        done = set()
-        for a in answers or []:
-            rel = by_app_path.get(a.get("path")) if isinstance(a, dict) else None
-            if rel is None or rel in done:
-                continue
-            done.add(rel)
-            if a.get("ok"):
-                saved.append({"app": app, "path": rel})
-            else:
-                failed.append({"app": app, "path": rel, "reason": (
-                    f"{LABELS[app]} couldn't save {rel}: {str(a.get('error') or 'no reason given').rstrip('.')}. "
-                    "Ask the user to save it there.")})
-        for rel in by_app_path.values():
-            if rel not in done:
-                failed.append({"app": app, "path": rel, "reason": (
-                    f"{LABELS[app]} no longer has {rel} open as it was, so it wasn't saved. "
-                    "Ask the user to check it there.")})
-    return {"saved": saved, "failed": failed, "skipped": skipped}
+        if answer.ok:
+            out["saved"].append({"app": app, "path": rel})
+        else:
+            failed(rel, f"{label} couldn't save {rel}: {(answer.error or 'no reason given').rstrip('.')}. "
+                        "Ask the user to save it there.")
+    for rel in waiting.values():
+        failed(rel, f"{label} no longer has {rel} open as it was, so it wasn't saved. "
+                    "Ask the user to check it there.")
 
 
 def unsaved_documents(root: str, files: list[str] | None = None) -> list[dict]:
     """Open documents of the project with unsaved changes (only those in `files` when given).
     -> [{"app", "path"}]"""
-    _, docs, _ = _scan(root, files)
-    return [{"app": d["app"], "path": d["path"]} for d in docs if d["unsaved"]]
+    return [{"app": connector.name, "path": d.path}
+            for connector, docs in _scan(root, files).found for d in docs if d.unsaved]
 
 
-def _reload_reason(app: str, rel: str, why: str | None, error: str | None) -> str:
-    label = LABELS[app]
-    if why == "unsaved":
+def _reload_reason(label: str, rel: str, answer: Reloaded) -> str:
+    """What the user has to do about a document that still shows the old content."""
+    if answer.why == "unsaved":
         return (f"{rel} has unsaved changes in {label}, so it was left as it is (nothing was lost). "
                 f"It doesn't show the restored version: ask the user to close it in {label} without "
                 "saving and open it again, or to save it if they want to keep those changes.")
-    if why == "close":
+    if answer.why == "close":
         return f"{rel} isn't in this version any more: ask the user to close it in {label} without saving."
-    if error:
-        return (f"{label} couldn't reopen {rel} ({error}). Close and reopen {rel} in {label} to see the "
+    if answer.error:
+        return (f"{label} couldn't reopen {rel} ({answer.error}). Close and reopen {rel} in {label} to see the "
                 "restored version.")
     return f"Close and reopen {rel} in {label} to see the restored version."
 
@@ -789,34 +276,34 @@ def reload_documents(root: str, files: list[str]) -> dict:
     out: dict = {"reloaded": [], "closed": [], "failed": [], "skipped": []}
     if not files:
         return out
-    base, docs, out["skipped"] = _scan(root, list(files))
-    if base is None:
-        return out
-    for app in APPS:
-        todo = [d for d in docs if d["app"] == app]
-        if not todo:
-            continue
-        by_app_path = {d["app_path"]: d["path"] for d in todo}
-        items = [{"path": d["app_path"], "exists": (base / d["path"]).is_file()} for d in todo]
-        try:
-            answers = _timed(lambda app=app: _reload(app, items), WORK_SECONDS * max(1, len(items)) + ASK_SECONDS * 2 + _GRACE)
-        except Exception as e:  # noqa: BLE001
-            reason = _reason(app, e, WORK_SECONDS)
-            out["failed"] += [{"app": app, "path": rel, "reason": f"{reason} {rel} wasn't reopened: close "
-                               f"and reopen it in {LABELS[app]} to see the restored version."}
-                              for rel in by_app_path.values()]
-            continue
-        for a in answers or []:
-            rel = by_app_path.get(a.get("path")) if isinstance(a, dict) else None
-            if rel is None:
-                continue
-            status = a.get("status")
-            if status in ("reloaded", "closed"):
-                out[status].append({"app": app, "path": rel})
-            else:
-                out["failed"].append({"app": app, "path": rel,
-                                      "reason": _reload_reason(app, rel, a.get("why"), a.get("error"))})
+    scan = _scan(root, list(files))
+    out["skipped"] = scan.skipped
+    for connector, docs in scan.found:
+        _reload_in(connector, scan.root, docs, out)
     return out
+
+
+def _reload_in(connector: AppConnector, root: Path, docs: list[_OpenFile], out: dict) -> None:
+    """Reload one app's documents and add the results to `out`."""
+    app, label = connector.name, connector.label
+    by_app_path = {d.app_path: d.path for d in docs}
+    items = [ToReload(d.app_path, (root / d.path).is_file()) for d in docs]
+    limit = WORK_SECONDS * len(items) + ASK_SECONDS * 2 + _GRACE
+    try:
+        answers = run_with_limit(lambda: connector.reload(items), limit)
+    except Exception as e:  # noqa: BLE001 - it only fails this app's documents
+        reason = _problem(connector, "reload", e, WORK_SECONDS)
+        out["failed"] += [{"app": app, "path": d.path, "reason": f"{reason} {d.path} wasn't reopened: close "
+                           f"and reopen it in {label} to see the restored version."} for d in docs]
+        return
+    for answer in answers:
+        rel = by_app_path.get(answer.path)
+        if rel is None:
+            continue
+        if answer.status == "failed":
+            out["failed"].append({"app": app, "path": rel, "reason": _reload_reason(label, rel, answer)})
+        else:
+            out[answer.status].append({"app": app, "path": rel})
 
 
 # ------------------------------------------------------------------ 2B: a version before the AI's change
@@ -867,31 +354,34 @@ def version_before_change(app: str) -> dict | None:
        done, app not reachable); else {"auto_version": short id, "file": relative path,
        "project": name}. Never raises: problems return None."""
     try:
-        key = str(app).strip().lower()
-        if key not in APPS:
-            return None
-        path = _timed(lambda: _active(key), ASK_SECONDS + _GRACE)
-        if not path or not isinstance(path, str):
-            return None
-        p = _resolve(path)
-        if p is None or not p.is_file():
-            return None
-        root_s = project.find_project(str(p))
-        if root_s is None:
-            return None
-        root = Path(root_s).resolve()
-        rel = _rel(root, str(p))
-        if rel is None:
-            return None
-        st = project.status(str(root))
-        if rel not in st["added"] and rel not in st["changed"]:
-            return None  # same as the last version (or ignored): nothing to keep
-        key = f"{st['branch']}@{_base_version(root)}"
-        done = _auto_read(root).get(key, [])
-        if rel in done:
-            return None
-        saved = project.commit(str(root), AUTO_MESSAGE, files=[rel], author=AUTO_AUTHOR)
-        _auto_write(root, key, [*done, rel])
-        return {"auto_version": saved["short"], "file": rel, "project": st["project"]}
-    except Exception:  # noqa: BLE001 - versioning must never stop the user's work
+        path = run_with_limit(registry.get(app).active_document, ASK_SECONDS + _GRACE)
+        return _keep_version_of(path) if path else None
+    except (BridgeError, TimeLimit):  # the app can't be asked, or the project can't be changed now
         return None
+    except Exception as e:  # noqa: BLE001 - versioning must never stop the user's work
+        activity.error(str(app), "automatic version", e)
+        return None
+
+
+def _keep_version_of(path: str) -> dict | None:
+    """The automatic version of one file on disk, when its project needs one."""
+    file = _resolve(path)
+    if file is None or not file.is_file():
+        return None
+    found = project.find_project(str(file))
+    if found is None:
+        return None
+    root = Path(found).resolve()
+    rel = _rel(root, str(file))
+    if rel is None:
+        return None
+    st = project.status(str(root))
+    if rel not in st["added"] and rel not in st["changed"]:
+        return None  # same as the last version (or ignored): nothing to keep
+    key = f"{st['branch']}@{_base_version(root)}"
+    done = _auto_read(root).get(key, [])
+    if rel in done:
+        return None
+    saved = project.commit(str(root), AUTO_MESSAGE, files=[rel], author=AUTO_AUTHOR)
+    _auto_write(root, key, [*done, rel])
+    return {"auto_version": saved["short"], "file": rel, "project": st["project"]}

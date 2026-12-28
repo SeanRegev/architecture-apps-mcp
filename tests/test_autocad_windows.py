@@ -10,9 +10,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad, glow, launcher  # noqa: E402
+from arch_apps_mcp import autocad, launcher  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
+from arch_apps_mcp.glow import apps, markers  # noqa: E402
+from glow_util import replace_ensure_running  # noqa: E402
 
 BUSY = -2147418111  # "call rejected": AutoCAD is busy for a moment
 
@@ -107,7 +109,7 @@ def acad(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", True)
     monkeypatch.setattr(autocad.time, "sleep", lambda s: None)
-    monkeypatch.setattr(glow, "platform", lambda: None)  # no frame in tests
+    monkeypatch.setattr(apps, "platform", lambda: None)  # no frame in tests
     state = {"app": FakeApp()}
 
     def get_active(progid):
@@ -200,11 +202,11 @@ def test_unknown_units_are_shown_as_the_number(acad, monkeypatch):
 
 def test_working_in_autocad_shows_the_frame_and_respects_stop(acad, monkeypatch):
     monkeypatch.setenv("ARCH_APPS_GLOW", "true")
-    monkeypatch.setattr(glow, "platform", lambda: "win")
-    monkeypatch.setattr(glow, "ensure_running", lambda: True)
+    monkeypatch.setattr(apps, "platform", lambda: "win")
+    replace_ensure_running(monkeypatch, lambda: True)
     autocad.info()
     assert (settings.home("glow") / "active-autocad.txt").exists()
-    glow.press_stop(settings.HOME, "autocad", "win")
+    markers.press_stop(settings.HOME, "autocad", "win")
     with pytest.raises(BridgeError, match="pressed Stop"):
         autocad.info()
 

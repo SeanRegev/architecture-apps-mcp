@@ -12,8 +12,9 @@ import time
 
 import pytest
 
-from arch_apps_mcp import adobe, autocad, autocad_mac, glow, installer, keeper, launcher, rhino, revit
+from arch_apps_mcp import adobe, autocad, autocad_mac, installer, keeper, launcher, rhino, revit
 from arch_apps_mcp.core import errors, settings
+from glow_util import replace_ensure_running
 
 ALL_APPS = {"autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"}
 NOT_CONNECTED = {"connected": False, "note": "not reachable"}
@@ -134,7 +135,7 @@ def test_adobe_round_trip_runs_trivial_script_without_glow(fake_apps, monkeypatc
     monkeypatch.setattr(keeper, "_adobe_answers", REAL_ADOBE_ANSWERS)
     monkeypatch.setattr(adobe, "IS_WIN", True)
     monkeypatch.setattr(adobe, "_run_windows", lambda spec, script: seen.append(script) or '{"ok":true,"result":1}')
-    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("the probe must not start the glow"))
+    replace_ensure_running(monkeypatch, lambda: pytest.fail("the probe must not start the glow"))
     assert REAL_ADOBE_ANSWERS("photoshop") is True
     assert seen and "__s" in seen[0]
 
@@ -378,14 +379,14 @@ def test_done_removes_active_marker_of_another_live_pid_and_keeps_busy(autocad_l
 
 
 def test_done_never_starts_glow_or_asks_is_live(autocad_live, monkeypatch, capsys):
-    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("done must not start the glow helper"))
+    replace_ensure_running(monkeypatch, lambda: pytest.fail("done must not start the glow helper"))
     monkeypatch.setattr(autocad_mac, "is_live", lambda: pytest.fail("done must not call is_live()"))
     threading.Timer(0.3, (autocad_live / "live.txt").unlink).start()
     assert run_keeper(capsys, "done") == {"ended_live": True, "released": True}
 
 
 def test_status_never_starts_glow_or_creates_folders(mac, monkeypatch, capsys):
-    monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("status must not start the glow helper"))
+    replace_ensure_running(monkeypatch, lambda: pytest.fail("status must not start the glow helper"))
     monkeypatch.setattr(keeper, "_process_open", lambda app: False)
     run_keeper(capsys, "status")
     assert not settings.HOME.exists()

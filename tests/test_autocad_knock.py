@@ -16,10 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from arch_apps_mcp import autocad, autocad_mac, glow, installer, keeper, launcher, server  # noqa: E402
+from arch_apps_mcp import autocad, autocad_mac, installer, keeper, launcher, server  # noqa: E402
 from arch_apps_mcp.core import safety, settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 from mini_lisp import Lisp, NoFunction, Str  # noqa: E402
+from glow_util import replace_ensure_running  # noqa: E402
 
 ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons" / "autocad"
 APP = "/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"
@@ -262,7 +263,7 @@ def mac(tmp_path, monkeypatch):
     installer.write_autocad_files(sup)
     monkeypatch.setattr(installer, "_autocad_support_dirs", lambda: [sup])
     monkeypatch.setattr(autocad, "IS_WIN", False)
-    monkeypatch.setattr(glow, "ensure_running", lambda: False)
+    replace_ensure_running(monkeypatch, lambda: False)
     monkeypatch.setattr(autocad_mac, "KNOCK_WAIT", 0.5)
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})

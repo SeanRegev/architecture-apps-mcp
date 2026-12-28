@@ -9,14 +9,14 @@ a few times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.ls
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
 A script keeps AutoCAD responsive between steps. It ends when Claude calls end_live()
 (stop.txt), after a while without jobs (idle.txt, default 10 minutes), or when the user
-presses a key. While it runs, a blue glow around AutoCAD shows it (glow.py).
+presses a key. While it runs, a blue glow around AutoCAD shows it (glow/).
 
 Every job resets that wait. Between Claude's steps a health check (a tiny job) runs every
 30 seconds, so live mode stays on while Claude works on a big project. The checks stop when
 Claude calls end_live(), when live mode ends (Esc, Stop), or two hours after Claude's last
 real step, so AutoCAD can never stay locked for good.
 
-The blue frame (glow.py) shows only while Claude really works in AutoCAD: while a real job runs,
+The blue frame (glow/) shows only while Claude really works in AutoCAD: while a real job runs,
 and for a few seconds after it ends. The live-mode heartbeat alone doesn't show it, and health
 checks never do. A health check's job id starts with "check-", so its busy file is
 job-check-<id>.busy; a real job's is job-<id>.busy. The last real job's end time is kept in

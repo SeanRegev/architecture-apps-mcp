@@ -566,3 +566,12 @@ def test_an_autocad_outside_the_usual_folder_is_not_called_closed(monkeypatch, c
     monkeypatch.setattr(autocad_mac.subprocess, "run",
                         lambda cmd, **k: subprocess.CompletedProcess(cmd, code, "", ""))
     assert autocad_mac.look_for_app() == (None, sure)
+
+
+def test_another_copy_outside_the_usual_folder_is_noticed(monkeypatch):
+    """2025 sits in the usual folder and is closed; the 2026 the user works in is somewhere else."""
+    monkeypatch.setattr(launcher, "find", lambda app, version="": [APP])
+    elsewhere = r"AutoCAD [0-9]{4}\.app/Contents/MacOS"
+    monkeypatch.setattr(autocad_mac.subprocess, "run",
+                        lambda cmd, **k: subprocess.CompletedProcess(cmd, 0 if cmd[-1] == elsewhere else 1, "", ""))
+    assert autocad_mac.look_for_app() == (None, False)

@@ -704,7 +704,7 @@ def save_documents(root: str, files: list[str] | None = None) -> dict:
 def _connect_autocad_on_mac(files) -> bool:
     """Before saving: let Claude into an open AutoCAD by itself, so unsaved work there is kept too.
     Connecting brings AutoCAD to the front, so only when the save is about AutoCAD: a .dwg is named,
-    or Claude already worked there. Otherwise AutoCAD is reported as skipped.
+    or Claude worked there a short while ago. Otherwise AutoCAD is reported as skipped.
     True if this connected it (it was off before)."""
     if autocad.IS_WIN or (files is not None and not any(_may_hold_dwg(f) for f in files)):
         return False

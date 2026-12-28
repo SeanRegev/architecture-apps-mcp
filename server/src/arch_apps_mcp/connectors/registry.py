@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 from ..core.errors import BridgeError
+from .adobe import IllustratorConnector, InDesignConnector, PhotoshopConnector
 from .base import AppConnector
+from .revit import RevitConnector
 from .rhino import RhinoConnector
 
 CONNECTORS: tuple[AppConnector, ...] = (
     RhinoConnector(),
+    RevitConnector(),
+    IllustratorConnector(),
+    InDesignConnector(),
+    PhotoshopConnector(),
 )
 
 
@@ -15,6 +21,7 @@ def names() -> tuple[str, ...]:
 
 
 def get(name: str) -> AppConnector:
+    """The connector with this name; BridgeError with the possible names when there is none."""
     key = str(name).strip().lower()
     for connector in CONNECTORS:
         if connector.name == key:

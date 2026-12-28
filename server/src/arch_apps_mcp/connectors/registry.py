@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from ..core.errors import BridgeError
 from .adobe import IllustratorConnector, InDesignConnector, PhotoshopConnector
+from .autocad import AutocadConnector
 from .base import AppConnector
 from .revit import RevitConnector
 from .rhino import RhinoConnector
 
 CONNECTORS: tuple[AppConnector, ...] = (
+    AutocadConnector(),
     RhinoConnector(),
     RevitConnector(),
     IllustratorConnector(),

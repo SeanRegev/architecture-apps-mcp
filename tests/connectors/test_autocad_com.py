@@ -289,3 +289,27 @@ def test_the_tools_refuse_before_anything_runs(app, acad, monkeypatch):
     with pytest.raises(BridgeError, match="Look only"):
         tools["autocad_run_lisp"]("(+ 1 1)", allow_delete=True)
     assert tools["autocad_info"]()["name"] == "plan.dwg"
+
+
+# ------------------------------------------------------------------ what needs the user's yes, and what may be opened
+@pytest.mark.parametrize("code", [
+    '(command "ERASE" "ALL" "")', '(command "_.erase" ss "")', '(command "PURGE" "A" "*" "N")', "(command-s \"E\" ss \"\")",
+    "_.ERASE ALL ", "E ALL ", "line 0,0 1,1\n_e last",
+])
+def test_deleting_needs_a_yes(code):
+    with pytest.raises(BridgeError):
+        AutocadConnector().check_script(code, allow_delete=False)
+    AutocadConnector().check_script(code, allow_delete=True)
+
+
+@pytest.mark.parametrize("code", ['(setq e (entget (entlast)))', '(command "_.LINE" "0,0" "1,1" "")',
+                                  '(command "-LAYER" "M" "eraser-shelf" "")', "(setq\n e (car lst))"])
+def test_ordinary_scripts_need_no_yes(code):
+    AutocadConnector().check_script(code, allow_delete=False)
+
+
+@pytest.mark.parametrize("name", ["setup.scr", "tool.lsp", "run.command", "plan.pdf"])
+def test_only_drawings_are_opened(tmp_path, name):
+    (tmp_path / name).write_text("x")
+    with pytest.raises(BridgeError, match="can only open drawings"):
+        AutocadConnector().open_file(str(tmp_path / name))

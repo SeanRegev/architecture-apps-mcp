@@ -18,6 +18,9 @@ from .program import PROGRAM
 from .windows import WindowsAutocad
 
 
+DRAWINGS = (".dwg", ".dxf", ".dwt", ".dws")  # AutoCAD would run other files, such as scripts
+
+
 class AutocadConnector(AppConnector):
     """AutoCAD (not LT) on Windows and Mac."""
 
@@ -26,7 +29,9 @@ class AutocadConnector(AppConnector):
     guide = "autocad"
     program = PROGRAM
     destructive = (
-        r"(^|[\s_.\-(])(erase|purge|laydel|overkill)\b",
+        r"(^|[\s_.\-(\"'])(erase|purge|laydel|overkill)\b",
+        r"\b(command(-s)?|vl-cmdf)\s+\"[_.]*e\"",       # E is AutoCAD's short name for ERASE
+        r"^[_.]*e\s+(all|last|previous|l|p)\b",
         r"\bentdel\b",
         r"\bvla-(delete|erase)\b",
         r"\.(Delete|Erase)\(",
@@ -83,6 +88,8 @@ class AutocadConnector(AppConnector):
             file = Path(path).expanduser()
             if not file.is_file():
                 raise BridgeError(f"File not found: {file}")
+            if file.suffix.lower() not in DRAWINGS:
+                raise BridgeError(f"AutoCAD can only open drawings here ({', '.join(DRAWINGS)}), not {file.name}.")
             self._app.open_file(file)
             return {"opened": str(file)}
 
@@ -130,7 +137,7 @@ class AutocadConnector(AppConnector):
         return self._app.saving(files)
 
     def one_call(self) -> contextlib.AbstractContextManager[None]:
-        """Around one tool call: connecting brings AutoCAD forward at most once in it."""
+        """Connecting brings AutoCAD forward at most once in one tool call."""
         return self._app.one_call()
 
     def hand_back(self) -> dict:

@@ -74,6 +74,7 @@ def _main_program(info: str) -> str:
 
 # ------------------------------------------------------------------ opening (brings AutoCAD forward)
 def open_file(file: Path) -> None:
+    """Without a known copy macOS picks the program for drawings: AutoCAD, wherever it is installed."""
     app = copy_to_use()
     subprocess.run(["open", "-a", app, str(file)] if app else ["open", str(file)], check=True)
 

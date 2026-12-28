@@ -173,6 +173,11 @@ class AppConnector(ABC):
         """Wraps "save the project's open documents" (files=None: all of them)."""
         yield
 
+    @contextlib.contextmanager
+    def one_call(self) -> Iterator[None]:
+        """Wraps every tool call Claude makes, for this app or another, for apps that keep count."""
+        yield
+
     def connect(self) -> None:
         """Let Claude into the app that is already open, for apps that need it. BridgeError if not."""
 

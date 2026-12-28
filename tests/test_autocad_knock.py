@@ -1,6 +1,7 @@
 """AutoCAD for Mac: Claude connects by itself (nobody types claude). The AutoCAD side is the real
 archapps_live.lsp, run by a tiny AutoLISP interpreter; the Mac side runs against a fake `open`."""
 import os
+import plistlib
 import re
 import sys
 import threading
@@ -12,168 +13,192 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 from arch_apps_mcp import autocad, autocad_mac, glow, installer, keeper, launcher, server, util  # noqa: E402
 from arch_apps_mcp.util import BridgeError  # noqa: E402
+from mini_lisp import Lisp, NoFunction, Str  # noqa: E402
 
 ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons" / "autocad"
 APP = "/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"
 
 
 # ------------------------------------------------------------ the AutoCAD side
-class Str(str):
-    """A text in AutoLISP code (a plain str is a symbol)."""
+class Drawing(Lisp):
+    """One open drawing. Like in AutoCAD, each has its own AutoLISP variables and functions."""
 
+    def __init__(self, cad, name, dirty=False, cmdactive=4):  # 4: a script is running
+        super().__init__(sysvars={"DWGNAME": Str(name), "DBMOD": int(dirty), "CMDACTIVE": cmdactive, "CMDECHO": 1,
+                                  "DATE": 2461403.5, "CDATE": 20261228.143015, "MILLISECS": 1000})
+        self.cad, self.name = cad, name
 
-def read_lisp(code: str) -> list:
-    tokens = re.findall(r';[^\n]*|"(?:\\.|[^"\\])*"|[()\']|[^\s()\'";]+', code)
-    tokens = [t for t in tokens if not t.startswith(";")]
-    pos = 0
+    def calls(self):
+        def opened(path, mode): return open(path, mode, encoding="utf-8") if mode != "r" or Path(path).exists() else None
+        return {**super().calls(),
+                "findfile": self.cad.findfile, "load": self.load, "open": opened, "close": lambda f: f.close(),
+                "read-line": lambda f: Str(f.readline().rstrip("\n")) or None, "redraw": lambda: None,
+                "princ": lambda text=None, f=None: f.write(text) and None if f else None,
+                "vl-file-delete": lambda p: Path(p).unlink(missing_ok=True)}
 
-    def one():
-        nonlocal pos
-        t = tokens[pos]
-        pos += 1
-        if t == "(":
-            out = []
-            while tokens[pos] != ")":
-                out.append(one())
-            pos += 1
-            return out
-        if t == "'":
-            return ["quote", one()]
-        if t[0] == '"':
-            return Str(t[1:-1])
-        try:
-            return float(t)
-        except ValueError:
-            return t.lower()
+    def load(self, path, onfailure=None):
+        self.cad.loaded.append((self.name, Path(path).name))
+        return self.run(Path(path).read_text(encoding="utf-8"))
 
-    forms = []
-    while pos < len(tokens):
-        forms.append(one())
-    return forms
+    def command(self, *c):
+        self.cad.commands.append((c[0], Path(c[1]).name) if len(c) > 1 else c)
+        if c[0] == "_.SCRIPT":
+            self.cad.script = Path(c[1])
+        elif c[0] == "_.QSAVE":
+            self.sysvars["DBMOD"] = 0
+        elif c[0] == "_.CLOSE":
+            assert self.sysvars["DBMOD"] == 0, "AutoCAD would ask about saving"
+            self.cad.open.remove(self)
 
 
 class FakeCAD:
-    """Drawings, and the commands the connecting code uses."""
+    """AutoCAD with its open drawings (the last one is in front), running the files Claude installs."""
 
-    def __init__(self, drawings, knocked=True, dirty=False, cmdactive=4):  # 4: a script is running
-        self.cmdactive = float(cmdactive)
-        self.open, self.files = list(drawings), {"knock.txt"} if knocked else set()
-        self.dirty, self.commands, self.claude_in, self.fns = dirty, [], [], {}
+    def __init__(self, d, sup, drawings=("Plan.dwg",), holds=None, dirty=False, cmdactive=4):
+        installer.write_autocad_files(sup)
+        self.d, self.sup, self.dirty, self.cmdactive = d, sup, dirty, cmdactive
+        self.open, self.commands, self.loaded, self.script = [], [], [], None
+        for name in drawings:
+            self.open_drawing(name, holds, cmdactive=cmdactive)
 
-    def load(self):
-        """AutoCAD loads acaddoc.lsp into the drawing that was just opened."""
-        self.fns = {}
-        self.vars = {"t": True, "nil": None}
-        for form in read_lisp((ADDONS / "archapps_live.lsp").read_text(encoding="utf-8")):
-            self.eval(form)
-        self.vars["*aa-dir*"] = ""
-        del self.fns["c:claude"], self.fns["aa-log"], self.fns["aa-write"]    # stand-ins in eval
+    def findfile(self, name):
+        path = self.sup / name  # an absolute path stays what it is
+        return Str(path) if path.exists() else None
 
-    def eval(self, x):
-        if isinstance(x, (Str, float)):
-            return x
-        if isinstance(x, str):
-            return self.vars.get(x)
-        op, args = x[0], x[1:]
-        if op in ("defun", "defun-q"):
-            self.fns[args[0]] = args[2:]
-            return args[0]
-        if op == "if":
-            return self.eval(args[1]) if self.eval(args[0]) else (self.eval(args[2]) if len(args) > 2 else None)
-        if op == "and":
-            return all(self.eval(a) for a in args) or None
-        if op == "setq":
-            for k, v in zip(args[::2], args[1::2]):
-                self.vars[k] = self.eval(v)
-            return self.vars[args[-2]]
-        if op == "c:claude":
-            return self.claude_in.append(self.open[-1])
-        if op == "aa-log":
-            return None
-        if op in self.fns:
-            return self.body(self.fns[op])
-        vals = [self.eval(a) for a in args]
-        return {
-            "progn": lambda: vals[-1], "not": lambda: not vals[0] or None, "=": lambda: vals[0] == vals[1] or None,
-            "/=": lambda: vals[0] != vals[1] or None, "strcat": lambda: Str("".join(vals)),
-            "logand": lambda: float(int(vals[0]) & int(vals[1])), "aa-write": lambda: self.files.add(vals[0]),
-            "strcase": lambda: Str(vals[0].upper()), "princ": lambda: None,
-            "findfile": lambda: vals[0] if vals[0] in self.files or vals[0].endswith(".scr") else None,
-            "vl-file-delete": lambda: self.files.discard(vals[0]),
-            "getvar": lambda: {"DWGNAME": Str(self.open[-1]), "DBMOD": 1.0 if self.dirty else 0.0,
-                                "CMDACTIVE": self.cmdactive}[vals[0]],
-            "command": lambda: self.command(*vals),
-        }[op]()
-
-    def body(self, forms):
-        out = None
-        for f in forms:
-            out = self.eval(f)
-        return out
-
-    def command(self, *c):
-        self.commands.append(c)
-        if c[0] == "_.QSAVE":
-            self.dirty = False
-        if c[0] == "_.CLOSE":
-            assert not self.dirty, "AutoCAD would ask about saving"
-            self.open.pop()
+    def open_drawing(self, name, holds=None, **k):
+        """Opens a drawing. holds: the script that was installed at that time (default: today's)."""
+        dwg = Drawing(self, name, **k)
+        self.open.append(dwg)
+        dwg.run((self.sup / "acaddoc.lsp").read_text(encoding="utf-8") if holds is None else holds)
+        if "s::startup" in dwg.fns:
+            dwg.apply(dwg.fns["s::startup"], [])
 
     def open_helper(self):
-        self.open.append(autocad_mac.HELPER)
-        self.load()
-        if "s::startup" in self.fns:
-            self.body(self.fns["s::startup"])
+        self.open_drawing(autocad_mac.HELPER, dirty=self.dirty)
 
     def run_script(self):
-        for line in (ADDONS / "archapps_knock.scr").read_text().splitlines():
-            for form in read_lisp(line):
-                self.eval(form)
+        """Each line goes to the drawing in front; an error, or no drawing at all, ends the script."""
+        while self.script:
+            script, self.script = self.script, None
+            for line in script.read_text(encoding="utf-8").splitlines():
+                if self.script or not self.open or not line.startswith("("):
+                    break  # another script took over, nothing is open, or the live loop waits (DELAY)
+                try:
+                    self.open[-1].run(line)
+                except NoFunction:
+                    return
+
+    def names(self):
+        return [x.name for x in self.open]
+
+    def steps(self):
+        return [line.split(" ", 1)[1] for line in autocad_mac.knock_log(200)]
+
+    def live(self):
+        return (self.d / "live.txt").exists()
+
+
+@pytest.fixture
+def cad(tmp_path, monkeypatch):
+    monkeypatch.setattr(util, "HOME", tmp_path / "Sean Regev" / "ArchApps")  # a space, as on many Macs
+    sup = tmp_path / "Application Support"
+    sup.mkdir()
+    d = util.home("autocad")
+    (d / "knock.txt").write_text("1")
+    return lambda drawings=("Plan.dwg",), **k: FakeCAD(d, sup, drawings, **k)
+
+
+def old_script(folder) -> str:
+    text = (ROOT / "tests" / "fixtures" / "archapps_live_0_7_5.lsp").read_text(encoding="utf-8")
+    return text.replace("{DIR}", str(folder).replace("\\", "/") + "/")
 
 
 @pytest.mark.parametrize("dirty", [False, True])
-def test_helper_closes_and_claude_connects_in_the_users_drawing(dirty):
-    cad = FakeCAD(["Site.dwg", "Plan.dwg"], dirty=dirty)
-    cad.open_helper()
-    assert cad.commands == [("_.SCRIPT", "archapps_knock.scr")]
-    cad.run_script()
-    assert cad.open == ["Site.dwg", "Plan.dwg"] and cad.claude_in == ["Plan.dwg"]
-    assert "knock.txt" not in cad.files
+def test_helper_closes_and_claude_connects_in_the_users_drawing(cad, dirty):
+    c = cad(["Site.dwg", "Plan.dwg"], dirty=dirty)
+    c.open_helper()
+    assert c.commands == [("_.SCRIPT", "archapps_knock.scr")]
+    c.run_script()
+    assert c.names() == ["Site.dwg", "Plan.dwg"] and c.live() and not (c.d / "knock.txt").exists()
+    assert c.commands[-1] == ("_.SCRIPT", "archapps_live.scr") and not c.loaded   # already today's script
+    assert c.steps() == ["helper opened", "closing helper", "connecting"]
 
 
-def test_the_users_drawing_is_never_closed():
-    cad = FakeCAD(["Plan.dwg"])
-    cad.open_helper()
-    cad.open.append(cad.open.pop(0))                 # the user clicks back into their drawing meanwhile
-    cad.run_script()
-    assert "Plan.dwg" in cad.open and ("_.CLOSE",) not in cad.commands
-    cad.load()                                       # opening an ordinary drawing: no startup action
-    assert "s::startup" not in cad.fns
+def test_connects_in_a_drawing_opened_with_an_older_version(cad):
+    c = cad(holds=old_script(util.home("autocad")))
+    assert "aa-connect" not in c.open[0].fns
+    c.open_helper()
+    c.run_script()
+    assert c.names() == ["Plan.dwg"] and c.live() and c.loaded == [("Plan.dwg", "archapps_claude.lsp")]
+    assert "s::startup" not in c.open[0].fns           # the user's own startup is never touched
+    assert c.steps() == ["helper opened", "closing helper", "script loaded in drawing", "connecting"]
+    (c.d / "live.txt").unlink()
+    (c.d / "knock.txt").write_text("1")
+    c.open_helper()
+    c.run_script()
+    assert c.live() and len(c.loaded) == 1             # it is loaded once
+
+
+@pytest.mark.parametrize("holds", ["", '(setq *aa-dir* "/old/" *aa-version* "old") (defun aa-connect () (gone))'])
+def test_connects_in_a_drawing_without_our_script_or_with_another_folder(cad, holds):
+    c = cad(holds=holds)
+    c.open_helper()
+    c.run_script()
+    assert c.live() and len(c.loaded) == 1
+
+
+def test_the_users_own_startup_file_is_not_loaded_again(cad, tmp_path):
+    mine = '(setq *mine* "yes")\n'
+    (tmp_path / "Application Support" / "acaddoc.lsp").write_text(mine, encoding="utf-8")
+    c = cad(holds="")
+    c.open_helper()
+    c.run_script()
+    assert c.live() and "*mine*" not in c.open[0].vars
+    assert (c.sup / "acaddoc.lsp").read_text(encoding="utf-8").startswith(mine)
+
+
+def test_the_users_drawing_is_never_closed(cad):
+    c = cad()
+    c.open_helper()
+    c.open.append(c.open.pop(0))                     # the user clicks back into their drawing meanwhile
+    c.run_script()
+    assert "Plan.dwg" in c.names() and ("_.CLOSE",) not in c.commands
+    c.open_drawing("Other.dwg")                      # opening an ordinary drawing: no startup action
+    assert "s::startup" not in c.open[-1].fns
 
 
 @pytest.mark.parametrize("cmdactive", [5, 6])
-def test_never_types_into_a_command_the_user_is_in(cmdactive):
-    cad = FakeCAD(["Plan.dwg"], cmdactive=cmdactive)
-    cad.open_helper()
-    cad.run_script()
-    assert cad.claude_in == [] and cad.files == {"knock-busy.txt"}
+def test_never_types_into_a_command_the_user_is_in(cad, cmdactive):
+    c = cad(cmdactive=cmdactive)
+    c.open_helper()
+    c.run_script()
+    assert not c.live() and (c.d / "knock-busy.txt").exists() and c.steps()[-1] == "user in a command"
 
 
-def test_a_late_helper_does_nothing():
-    cad = FakeCAD(["Plan.dwg"], knocked=False)       # Claude gave up waiting
-    cad.open_helper()
-    cad.run_script()
-    assert cad.commands == [("_.CLOSE",)] and cad.claude_in == []
+def test_a_late_helper_only_closes_itself(cad):
+    c = cad()
+    (c.d / "knock.txt").unlink()                     # Claude gave up waiting
+    c.open_helper()
+    c.run_script()
+    assert c.names() == ["Plan.dwg"] and not c.live()
 
 
-def test_nothing_is_open_but_the_helper():
-    cad = FakeCAD([])
-    cad.open_helper()
-    cad.eval(["aa-connect"])
-    assert cad.claude_in == []                       # never works in the helper itself
+def test_nothing_is_open_but_the_helper(cad):
+    c = cad([])
+    c.open_helper()
+    c.open[0].run("(aa-connect)")
+    assert not c.live() and c.steps()[-1] == "helper still open"     # never works in the helper itself
+    c.run_script()
+    assert c.names() == [] and not c.live()
+
+
+def test_script_lines_fit_the_command_line_and_leave_nothing_behind():
+    for line in (ADDONS / "archapps_knock.scr").read_text().splitlines():
+        assert len(line) < 250 and line.endswith("(princ))")        # a value could answer a user's command
 
 
 # ------------------------------------------------------------ the Mac side
@@ -182,8 +207,7 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
     sup = tmp_path / "Support"
     sup.mkdir()
-    (sup / "acaddoc.lsp").write_text(installer.autocad_block(), encoding="utf-8")
-    (sup / "archapps_live.scr").write_text("x")
+    installer.write_autocad_files(sup)
     monkeypatch.setattr(installer, "_autocad_support_dirs", lambda: [sup])
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(glow, "ensure_running", lambda: False)
@@ -195,15 +219,20 @@ def mac(tmp_path, monkeypatch):
         monkeypatch.delenv(v, raising=False)
     d = util.home("autocad")
     (d / autocad_mac.HELPER).write_text("dwg")
-    m = types.SimpleNamespace(d=d, opened=[], running=True, answers=True)
+    m = types.SimpleNamespace(d=d, sup=sup, opened=[], running=True, answers=True, cad=None, pgrep=None,
+                              processes=[f"{APP}/Contents/MacOS/AutoCAD"])
     monkeypatch.setattr(launcher, "find", lambda app, version="": ["/Applications/Old.app", APP])
 
     def fake_run(cmd, **kw):
         if cmd[0] == "pgrep":
-            return types.SimpleNamespace(returncode=0 if m.running and "2026" in cmd[2] else 1)
+            hit = m.running and any(re.search(cmd[2], p) for p in m.processes)
+            return types.SimpleNamespace(returncode=m.pgrep or (0 if hit else 1))
         assert cmd[0] == "open" and (d / "knock.txt").exists()
         m.opened.append(cmd)
-        if m.answers:
+        if m.cad:
+            m.cad.open_helper()
+            m.cad.run_script()
+        elif m.answers:
             (d / "live.txt").write_text("2 1")
             (d / "stopped.txt").unlink(missing_ok=True)
         return types.SimpleNamespace(returncode=0)
@@ -245,13 +274,153 @@ def test_never_takes_autocad_back_from_the_user(mac, why):
     assert mac.opened
 
 
-def test_falls_back_to_the_one_line_and_stops_trying(mac):
+def fails(match="type claude"):
+    with pytest.raises(BridgeError, match=match):
+        autocad_mac.ensure_live()
+
+
+def test_after_two_failures_it_waits_a_minute_and_tries_again(mac):
     mac.answers = False
     for _ in range(3):
-        with pytest.raises(BridgeError, match="type claude"):
-            autocad_mac.ensure_live()
-    assert len(mac.opened) == autocad_mac.KNOCK_TRIES and not (mac.d / "knock.txt").exists()
-    assert autocad.running()["note"] == autocad_mac.LIVE_HINT
+        fails()
+    assert len(mac.opened) == autocad_mac.KNOCK_TRIES == 2 and not (mac.d / "knock.txt").exists()
+    assert autocad.running()["note"] == autocad_mac.LIVE_HINT and not autocad_mac.can_knock()
+    autocad_mac._knock["last"] -= autocad_mac.KNOCK_PAUSE
+    fails()
+    fails()
+    assert len(mac.opened) == 3                      # one more try, then the next pause
+    autocad_mac._knock["last"] -= autocad_mac.KNOCK_PAUSE
+    mac.answers = True
+    autocad_mac.ensure_live()
+    assert len(mac.opened) == 4 and autocad_mac._knock["failed"] == 0
+
+
+def test_checking_the_connection_ends_the_pause(mac):
+    mac.answers = False
+    fails()
+    fails()
+    mac.answers = True
+    assert autocad.check_connection()["status"].startswith("Connected") and len(mac.opened) == 3
+
+
+@pytest.mark.parametrize("answers,says", [(True, "Call the tool again"), (False, "type claude")])
+def test_one_tool_call_opens_the_helper_once(mac, monkeypatch, answers, says):
+    mac.answers = answers
+    monkeypatch.setattr(server.mcp, "tool", lambda **k: lambda f: f)
+
+    def body():
+        for _ in range(3):
+            try:
+                autocad_mac.ensure_live()
+            except BridgeError as e:
+                last = e
+            (mac.d / "live.txt").unlink(missing_ok=True)      # live mode ended in the middle of the call
+        assert not autocad_mac.can_knock()
+        raise last
+    with pytest.raises(BridgeError, match=says):
+        server.tool(body)()
+    assert len(mac.opened) == 1 and autocad_mac.can_knock()   # the next call may
+
+
+# ------------------------------------------------------------ both sides together
+def test_python_and_autocad_connect_in_a_drawing_from_the_old_version(mac):
+    mac.cad = FakeCAD(mac.d, mac.sup, holds=old_script(mac.d))
+    autocad_mac.ensure_live()
+    assert mac.cad.steps() == ["asked AutoCAD to open the helper", "helper opened", "closing helper",
+                               "script loaded in drawing", "connecting", "connected"]
+    assert autocad.check_connection()["connecting_stopped_at"] is None
+
+
+def test_the_steps_survive_typing_claude(mac):
+    mac.cad = FakeCAD(mac.d, mac.sup, [])            # nothing to connect to: only the helper was open
+    fails()
+    mac.cad.open_drawing("Secret villa.dwg")
+    mac.cad.open[-1].run("(c:claude)")
+    mac.cad.run_script()
+    out = autocad.check_connection()
+    assert out["status"].startswith("Connected") and "Maybe no drawing is open" in out["connecting_stopped_at"]
+    assert out["connecting_steps"][-1].endswith("no answer after 0.5 s")
+    text = (mac.d / "knock.log").read_text(encoding="utf-8")
+    assert "Secret" not in text and "ArchApps" not in text and "/" not in text
+
+
+def test_repaired_setup_connects_without_reopening_the_drawing(mac, monkeypatch):
+    (mac.sup / "archapps_claude.lsp").unlink()
+    setup = autocad_mac._setup_state()[0]
+    assert setup["installed"] is False and setup["same_folder"] is True
+    monkeypatch.setattr(installer, "install_autocad_mac", lambda: installer.write_autocad_files(mac.sup) and [])
+    out = autocad.check_connection()
+    assert out["status"].startswith("Connected") and out["tell_user"] is None and "problem" not in out
+    assert autocad_mac._setup_state()[0]["current"] is True
+
+
+@pytest.mark.parametrize("steps,says", [
+    ([], None),
+    (["asked"], "didn't open Claude's small helper drawing"),
+    (["asked", "open failed"], "couldn't be asked"),
+    (["asked", "helper opened"], "didn't start"),
+    (["asked", "helper opened", "closing helper"], "Maybe no drawing is open"),
+    (["asked", "helper opened", "closing helper", "helper still open"], "didn't close"),
+    (["asked", "helper opened", "closing helper", "script loaded in drawing"], "didn't start there"),
+    (["asked", "helper opened", "closing helper", "connecting"], "didn't answer after that"),
+    (["asked", "helper opened", "closing helper", "user in a command", "busy"], "middle of a command"),
+    (["asked", "helper opened", "part of the setup is missing"], "part of Claude's setup is missing"),
+    (["asked", "no answer", "helper opened", "closing helper"], "after Claude had stopped waiting"),
+    (["asked", "no answer", "can't tell"], "couldn't see whether AutoCAD is open"),
+    (["asked", "no answer", "asked", "helper opened", "connecting", "connected"], None),
+])
+def test_says_in_plain_words_where_connecting_stopped(mac, steps, says):
+    words = {"asked": autocad_mac.ASKED, "open failed": autocad_mac.OPEN_FAILED, "busy": autocad_mac.WAS_BUSY,
+             "no answer": f"{autocad_mac.NO_ANSWER} 25 s", "can't tell": autocad_mac.CANT_TELL,
+             "connected": autocad_mac.CONNECTED}
+    for s in steps:
+        autocad_mac._log_step(words.get(s, s))
+    got = autocad_mac.stopped_at()
+    assert got is None if says is None else says in got
+
+
+def test_every_step_the_script_writes_is_explained():
+    text = (ADDONS / "archapps_live.lsp").read_text(encoding="utf-8") + installer.LOADED_LINE
+    assert set(re.findall(r'\(aa-step "([^"]+)"\)', text)) == set(autocad_mac.STOPPED_AFTER)
+
+
+def test_the_step_log_stays_short(mac):
+    (mac.d / "knock.log").write_text("".join(f"20261228.1 old {i}\n" for i in range(500)), encoding="utf-8")
+    autocad_mac.ensure_live()
+    lines = (mac.d / "knock.log").read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 202 and "old 499" in lines[-3]
+    assert len(autocad.check_connection()["connecting_steps"]) == 12
+
+
+# ------------------------------------------------------------ which AutoCAD is open
+def test_only_the_main_program_counts(mac, tmp_path, monkeypatch):
+    app = tmp_path / "AutoCAD 2026 (x64+).app"
+    (app / "Contents").mkdir(parents=True)
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "AutoCAD"}))
+    monkeypatch.setattr(launcher, "find", lambda a, version="": [str(app)])
+    main = f"{app}/Contents/MacOS/AutoCAD"
+    for other in (f"{app}/Contents/MacOS/AutoCAD Helper --type=gpu", f"/bin/sh -c {main}", f"{main}Crash",
+                  f"{app}/Contents/Helpers/Web.app/Contents/MacOS/Web {main}"):
+        mac.processes = [other]
+        assert autocad_mac.running_app() is None, other
+    for line in (main, f"{main} -psn_0_1234", f"{main} /Users/a/Plan.dwg"):
+        mac.processes = [line]
+        assert autocad_mac.running_app() == str(app), line
+
+
+def test_the_pattern_is_plain_for_macos():
+    p = autocad_mac._process_pattern("/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app")
+    assert "\\ " not in p and p.startswith("^/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026\\.app/")
+
+
+@pytest.mark.parametrize("code", [2, 3])
+def test_when_macos_cant_tell_it_never_says_closed_and_opens_nothing(mac, code):
+    mac.pgrep = code
+    fails()
+    assert autocad.running()["note"] == autocad_mac.LIVE_HINT and not mac.opened
+    out = autocad.check_connection()
+    assert out["tell_user"] == autocad_mac.ASK_USER and "isn't open" not in str(out.get("problem"))
+    assert "couldn't see whether" in out["connecting_stopped_at"] and not mac.opened
 
 
 def test_busy_with_a_command_asks_for_esc_and_is_not_a_failure(mac, monkeypatch):
@@ -265,7 +434,7 @@ def test_busy_with_a_command_asks_for_esc_and_is_not_a_failure(mac, monkeypatch)
     monkeypatch.setattr(autocad_mac.subprocess, "run", busy)
     with pytest.raises(BridgeError, match="press Esc"):
         autocad_mac.ensure_live()
-    assert autocad_mac._knock["failed"] == 0 and not list(mac.d.glob("knock*"))
+    assert autocad_mac._knock["failed"] == 0 and not list(mac.d.glob("knock*.txt"))
     assert "press Esc" in autocad.check_connection()["tell_user"]
 
 

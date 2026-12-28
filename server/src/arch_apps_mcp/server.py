@@ -64,7 +64,8 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
             try:
-                return f(*args, **kwargs)
+                with autocad.mac.one_call():
+                    return f(*args, **kwargs)
             except BridgeError:
                 raise
             except Exception as e:

@@ -247,11 +247,52 @@ def install_revit() -> list[dict]:
 BEGIN, END = ";; >>> ArchApps for Claude", ";; <<< ArchApps for Claude"
 
 
-def autocad_block() -> str:
-    from .util import home
+AUTOCAD_LSP = "archapps_claude.lsp"  # our block as its own file (archapps_knock.scr loads it by this name)
+LOADED_LINE = '(aa-step "script loaded in drawing")'
+
+
+def _autocad_block() -> tuple[str, str]:
+    """(our block for acaddoc.lsp, its version). The version changes with any change to the text or to
+    Claude's folder: a drawing that holds another one loads the new block when Claude connects."""
     text = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
     folder = str(home("autocad")).rstrip("/") + "/"
-    return text.replace("{DIR}", folder.replace("\\", "/").replace('"', '\\"')).strip() + "\n"
+    text = text.replace("{DIR}", folder.replace("\\", "/").replace('"', '\\"')).strip() + "\n"
+    version = hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+    return text.replace("{VERSION}", version), version
+
+
+def autocad_block() -> str:
+    return _autocad_block()[0]
+
+
+def autocad_files() -> dict[str, str]:
+    """Claude's own files in AutoCAD's Support folder: name -> text."""
+    block, version = _autocad_block()
+    files = {AUTOCAD_LSP: block + LOADED_LINE + "\n"}
+    for scr in sorted((ADDONS / "autocad").glob("archapps_*.scr")):
+        files[scr.name] = scr.read_text(encoding="utf-8").replace("{VERSION}", version)
+    return files
+
+
+def write_autocad_files(d: Path) -> bool:
+    """Put Claude's part into one Support folder. True if acaddoc.lsp changed."""
+    for name, text in autocad_files().items():
+        f = d / name
+        if not f.exists() or f.read_text(encoding="utf-8", errors="replace") != text:
+            tmp = d / (name + ".new")  # in one step: AutoCAD may be reading it
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, f)
+    f = d / "acaddoc.lsp"
+    old = f.read_text(encoding="utf-8") if f.exists() else ""
+    new = merge_block(old, autocad_block())
+    if new == old:
+        return False
+    if old and BEGIN not in old:
+        backup = d / "acaddoc.lsp.before-archapps"
+        if not backup.exists():
+            backup.write_text(old, encoding="utf-8")
+    f.write_text(new, encoding="utf-8")
+    return True
 
 
 def merge_block(existing: str, block: str) -> str:
@@ -329,23 +370,14 @@ def install_autocad_mac() -> list[dict]:
     autocad_mac.write_settings()
     stop_app = install_stop_app()
     install_helper_drawing()
-    block, out = autocad_block(), []
+    out = []
     for d in dirs:
         version = _autocad_version(d)
         f = d / "acaddoc.lsp"
         try:
-            for scr in (ADDONS / "autocad").glob("archapps_*.scr"):
-                shutil.copy2(scr, d / scr.name)
-            old = f.read_text(encoding="utf-8") if f.exists() else ""
-            new = merge_block(old, block)
-            if new == old:
+            if not write_autocad_files(d):
                 out.append({"app": version.lower(), "status": "ready", "path": str(f)})
                 continue
-            if old and BEGIN not in old:
-                backup = d / "acaddoc.lsp.before-archapps"
-                if not backup.exists():
-                    backup.write_text(old, encoding="utf-8")
-            f.write_text(new, encoding="utf-8")
             out.append({"app": version.lower(), "status": "installed; reopen drawings that are open", "path": str(f),
                         "stop_app": stop_app})
         except OSError as e:

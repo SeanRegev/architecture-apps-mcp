@@ -31,7 +31,8 @@ class AutocadConnector(AppConnector):
     destructive = (
         r"(^|[\s_.\-(\"'])(erase|purge|laydel|overkill)\b",
         r"\b(command(-s)?|vl-cmdf)\s+\"[_.]*e\"",       # E is AutoCAD's short name for ERASE
-        r"^[_.]*e\s+(all|last|previous|l|p)\b",
+        # Only at the start of a line: further on, E mostly means "extents" (ZOOM E).
+        r"^\s*[_.]*e\s+[_.]*(all|last|previous|window|crossing|fence|[wc]polygon|l|p|w|c|f|wp|cp)\b",
         r"\bentdel\b",
         r"\bvla-(delete|erase)\b",
         r"\.(Delete|Erase)\(",

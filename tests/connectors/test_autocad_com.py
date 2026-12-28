@@ -294,7 +294,7 @@ def test_the_tools_refuse_before_anything_runs(app, acad, monkeypatch):
 # ------------------------------------------------------------------ what needs the user's yes, and what may be opened
 @pytest.mark.parametrize("code", [
     '(command "ERASE" "ALL" "")', '(command "_.erase" ss "")', '(command "PURGE" "A" "*" "N")', "(command-s \"E\" ss \"\")",
-    "_.ERASE ALL ", "E ALL ", "line 0,0 1,1\n_e last",
+    "_.ERASE ALL ", "E ALL ", "line 0,0 1,1\n_e last", " _.E _ALL ", "e w 0,0 9,9 ",
 ])
 def test_deleting_needs_a_yes(code):
     with pytest.raises(BridgeError):
@@ -303,7 +303,8 @@ def test_deleting_needs_a_yes(code):
 
 
 @pytest.mark.parametrize("code", ['(setq e (entget (entlast)))', '(command "_.LINE" "0,0" "1,1" "")',
-                                  '(command "-LAYER" "M" "eraser-shelf" "")', "(setq\n e (car lst))"])
+                                  '(command "-LAYER" "M" "eraser-shelf" "")', "(setq\n e (car lst))",
+                                  "_.ZOOM _E ", '(command "_.ZOOM" "_E")', "(defun f (a e l) a)"])
 def test_ordinary_scripts_need_no_yes(code):
     AutocadConnector().check_script(code, allow_delete=False)
 

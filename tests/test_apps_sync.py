@@ -600,7 +600,8 @@ def test_mac_autocad_live_mode_off_is_skipped_with_a_reason(apps, proj, monkeypa
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(apps_sync, "_autocad_surely_closed_on_mac", lambda: False)  # AutoCAD may be open
     out = apps_sync.open_documents(str(proj))
-    assert out["skipped"][0]["app"] == "autocad" and "live mode is off" in out["skipped"][0]["reason"]
+    assert out["skipped"][0]["app"] == "autocad" and "ask the user to save it" in out["skipped"][0]["reason"]
+    assert "live mode" not in out["skipped"][0]["reason"] and "claude in" not in out["skipped"][0]["reason"]
     assert apps_sync.version_before_change("autocad") is None
 
 

@@ -45,14 +45,17 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check).
 
-## State (20 Nov 2026)
-- Merged into `dev`: Phase 1, the version control engine (PR #11); Phase 2, versions work with
-  the apps (PR #12); storage, compact + thin, Rhino 6-month history 913 MB → 28 MB (PR #13);
-  Phase 3, timeline screen in the chat (PR #14). Latest code: branch `dev`.
-- `main` is still v0.7.4: none of the version control work is released yet (see the release rule
-  above: Phase 2 must be tried in a real app first).
+## State (28 Dec 2026)
+- **Release 0.7.6** (`main`): first release with version control: engine (PR #11), versions work with
+  the apps (#12), storage (#13), timeline screen (#14). Also the pilot fixes (#24): Rhino and AutoCAD
+  on a Mac connect by themselves, changes never run twice, the architect guide.
+- Tested with stand-ins only: the AutoCAD helper drawing and the Rhino recipes still need a try on a
+  real Mac.
+- **#19** (Phases 4 + 5: drawing compare, combining options) is open and needs updating to `dev`.
+- **Parti** ships its own pinned copy of these tools (`ref:` in its release workflow): fixes here reach
+  Parti users only after that pin is moved and Parti is released.
 - **#1** (office memory) is parked on purpose: later, take only the office-memory part.
-- 936 tests (933 pass, 3 skipped on Windows), 98% coverage, green on all three systems.
+- About 1,100 tests, 97% coverage, green on all three systems.
 - Owner's Windows machine: antivirus/proxy breaks TLS for uv (`invalid peer certificate:
   UnknownIssuer`). Add `--system-certs` to uv commands, or set `UV_SYSTEM_CERTS=true`.
 

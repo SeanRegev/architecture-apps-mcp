@@ -90,6 +90,8 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str 
 def _before_change(app: str) -> dict | None:
     """Save a version of the active document before the AI's first change to it (if it's in a
     project). Never blocks the change: any problem means no automatic version."""
+    if app == "autocad" and not autocad.IS_WIN:
+        autocad.mac.ensure_live()  # connect first: the drawing's name is only known from inside AutoCAD
     try:
         return apps_sync.version_before_change(app)
     except Exception:  # noqa: BLE001 - versioning must never stop the user's work
@@ -377,7 +379,7 @@ def revit_run_python(
     """Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,
     DB (Autodesk.Revit.DB), UI, System. Assign the answer to `result`. Give transaction_name to
     wrap the code in one transaction (rolled back on error); leave it empty for read-only code."""
-    guard("revit", code, allow_delete, writes=bool(transaction_name))
+    guard("revit", code, allow_delete)
     log("revit", f"run_python [{transaction_name or 'read'}]", code)
     auto = _before_change("revit") if transaction_name else None
     return _with_auto(revit.call(

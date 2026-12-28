@@ -239,7 +239,8 @@ def open_file(path: str) -> dict:
     else:
         from . import launcher
         copies = launcher.find("autocad")
-        subprocess.run(["open", "-a", copies[0], str(p)] if copies else ["open", str(p)], check=True)
+        target = launcher.open_copy("autocad") or (copies[0] if copies else None)
+        subprocess.run(["open", "-a", target, str(p)] if target else ["open", str(p)], check=True)
     return {"opened": str(p)}
 
 
@@ -250,7 +251,8 @@ def capture(zoom_extents: bool = False) -> bytes:
         from . import launcher
         from .util import take_image
         copies = launcher.find("autocad")
-        return take_image(str(mac.capture(zoom_extents, copies[0] if copies else None)), prefix_fallback=False)
+        target = launcher.open_copy("autocad") or (copies[0] if copies else None)
+        return take_image(str(mac.capture(zoom_extents, target)), prefix_fallback=False)
     png = home("autocad") / f"view-{uuid.uuid4().hex[:8]}.png"
     p = str(png).replace("\\", "/")
     zoom = '(command "_.ZOOM" "_E")' if zoom_extents else ""

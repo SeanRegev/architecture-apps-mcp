@@ -48,9 +48,8 @@ def test_read_only(monkeypatch):
     monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
     with pytest.raises(BridgeError):
         guard("rhino", "rs.AddLayer('x')", False)
-    guard("revit", "result = doc.Title", False, writes=False)
     with pytest.raises(BridgeError):
-        guard("revit", "t = DB.Transaction(doc, 'x')", False, writes=False)
+        guard("revit", "result = doc.Title", False)  # any script could change something
 
 
 def test_backup(tmp_path):

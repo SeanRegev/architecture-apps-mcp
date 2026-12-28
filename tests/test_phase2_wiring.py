@@ -59,6 +59,7 @@ def rec(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_sync, "unsaved_documents", unsaved_documents)
     monkeypatch.setattr(apps_sync, "reload_documents", reload_documents)
     monkeypatch.setattr(apps_sync, "version_before_change", version_before_change)
+    monkeypatch.setattr(server.autocad.mac, "ensure_live", lambda: None)  # on a Mac: already connected
     monkeypatch.setattr(version_pictures, "capture_for_version", capture_for_version)
 
     def engine(name, default):

@@ -237,7 +237,7 @@ def test_rhino_and_autocad_on_mac_without_live_mode(proj, apps, monkeypatch):
     saved = save(proj, "plan.dwg", b"dwg-2", "x")
     r = vp.capture_for_version(str(proj), saved["id"], ["plan.dwg"])
     assert r["skipped"] == [{"file": "plan.dwg", "reason": "AutoCAD couldn't be asked which document "
-                             "is active: AutoCAD on a Mac needs live mode for a picture (live mode is off)"}]
+                             "is active: Claude isn't in AutoCAD right now, so there is no picture of the drawing"}]
     assert ("info", "autocad") not in apps.calls
 
 

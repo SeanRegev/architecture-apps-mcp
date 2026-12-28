@@ -218,9 +218,8 @@ def _reachable(app: str) -> bool:
             return True
         if _autocad_surely_closed_on_mac():
             return False
-        raise _Skip("AutoCAD's live mode is off, so Claude can't see or save the drawing there. "
-                    "If a project drawing is open in AutoCAD, ask the user to save it (or to type "
-                    "claude in AutoCAD so Claude can).")
+        raise _Skip("Claude can't see the drawing that is open in AutoCAD right now. If it belongs to "
+                    "this project, ask the user to save it first.")
     return bool(adobe.is_running(app))
 
 
@@ -696,6 +695,36 @@ def save_documents(root: str, files: list[str] | None = None) -> dict:
     """Save the open documents of the project that have unsaved changes (only those in `files`
     when given). -> {"saved": [{"app", "path"}], "failed": [{"app", "path", "reason"}],
     "skipped": [{"app", "reason"}]}"""
+    connected = _connect_autocad_on_mac(files)
+    try:
+        return _save_documents(root, files)
+    finally:
+        if connected:  # Claude only came in to save: AutoCAD is the user's again at once
+            try:
+                mac.end_live()
+            except Exception:  # noqa: BLE001 - it also ends by itself after a short while
+                pass
+
+
+def _connect_autocad_on_mac(files) -> bool:
+    """Before saving: let Claude into an open AutoCAD by itself, so unsaved work there is kept too.
+    True if this connected it (it was off before)."""
+    if autocad.IS_WIN or (files is not None and not any(_may_hold_dwg(f) for f in files)):
+        return False
+    try:
+        if mac.is_live() or not mac.can_knock():
+            return False
+        mac.ensure_live()
+        return True
+    except Exception:  # noqa: BLE001 - then AutoCAD is reported as skipped, with the reason
+        return False
+
+
+def _may_hold_dwg(f) -> bool:
+    return Path(str(f)).suffix.lower() in ("", ".dwg")
+
+
+def _save_documents(root: str, files: list[str] | None) -> dict:
     _, docs, skipped = _scan(root, files)
     saved: list[dict] = []
     failed: list[dict] = []

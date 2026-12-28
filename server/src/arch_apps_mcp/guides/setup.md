@@ -6,7 +6,7 @@ Guide the user one small step at a time, in their language, with the exact click
 
 Nothing has to be set up inside the apps. When Claude starts, the connection installs its own small add-ons into Rhino (7 and 8) and Revit (2023-2026). From then on each app connects by itself when it opens. `apps_status` shows the result under `addons`.
 
-The one rule to explain: **an app that was already open when the add-on was installed needs to be closed and opened once.**
+The one rule to explain: **an app that was already open when the add-on was installed needs to be quit completely and opened once.** On a Mac closing the window isn't enough: they must quit with Cmd+Q.
 
 ## If the `arch-apps` tools are missing entirely
 
@@ -24,13 +24,12 @@ The connection only works from the Claude desktop app on the computer where the 
 
 **AutoCAD (Windows)** - nothing to do. AutoCAD must be open with a drawing and not in the middle of a command. AutoCAD LT cannot be connected. If AutoCAD runs "as administrator" and Claude does not, they cannot see each other: open AutoCAD normally.
 
-**AutoCAD (Mac)** - live mode. With the drawing open, the user clicks in AutoCAD, types `claude` and presses Enter; a blue frame glows around AutoCAD while Claude works. AutoCAD goes back to them when Claude calls `autocad_end_live`, after 10 minutes without work (a setting), when they press Esc or any key, click *Stop* on the blue frame, or use the *Stop Claude in AutoCAD* app. If anything doesn't work, call `autocad_check_connection`: it finds the problem, repairs Claude's setup in AutoCAD when needed, and gives the one line to tell the user (usually: close and reopen the drawing, then type claude). Never send the user to APPLOAD, the terminal or settings files. Pictures need Screen Recording permission for Claude (System Settings > Privacy & Security).
+**AutoCAD (Mac)** - connects by itself when you call an AutoCAD tool: a small drawing called *Claude is connecting* opens and closes, and a blue frame glows around AutoCAD while you work. AutoCAD goes back to the user when you call `autocad_end_live`, when they press Esc or any key, click *Stop*, or after a while without work. If a tool says it couldn't connect, call `autocad_check_connection`: it repairs the setup, tries again and gives the one line to tell the user, if any. A drawing that was open while Claude was being installed has to be closed and opened once. Pictures need Screen Recording permission for Claude (System Settings > Privacy & Security).
 
-**Rhino (Windows and Mac)** - connects by itself when Rhino opens; the command line shows "ArchApps bridge is running".
-- Not connected: ask them to close Rhino and open it again.
-- Still not: ask them to type `ArchApps` in Rhino's command line and press Enter (it switches the connection on; typing it again switches it off).
-- If `apps_status` shows no Rhino add-on at all: Rhino may have been installed after Claude started. Call `install_addons`, then ask them to reopen Rhino.
-- Last resort: `RunPythonScript` and choose `arch_apps_rhino_bridge.py` in the `ArchApps/rhino` folder of their home folder.
+**Rhino (Windows and Mac)** - connects by itself when a file is open in Rhino; the command line shows "Claude is connected to this Rhino". Do these in order, and never ask for the same step twice:
+1. `busy: true` means it **is** connected. Ask them to finish their command or press Esc. Nothing else.
+2. Not connected: call `install_addons`, then ask them once to quit Rhino completely (Mac: Cmd+Q) and open their file again.
+3. Still not: ask if Rhino shows a message on the screen, and what it says. If there is none, stop there: say you can't get into Rhino right now and offer to go on with an exported file (DWG or 3DM). Never ask them to type a command or open a Python file.
 
 **Revit (Windows only, 2023-2026)** - connects by itself when Revit opens.
 - The first time, Revit shows a security message about the "ArchApps" add-in from an unknown publisher: they should click **Always Load**. If they clicked Do Not Load, it asks again next time Revit opens.
@@ -45,12 +44,12 @@ After each step call `apps_status` again and tell them what is now connected.
 | What you see | What to do |
 |---|---|
 | App "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
-| "busy" / "didn't answer" | A command or dialog is waiting in the app. Ask them to press Esc or answer the dialog. |
-| Rhino/Revit not connected | Reopen the app once; then see the per-app steps. |
-| `addons` shows "update waiting" | The app had the old add-on open. Ask them to close the app, then restart Claude. |
+| "busy" / "didn't answer" | A command or dialog is waiting in the app. Ask them to press Esc or answer the dialog. If the answer says the request was dropped, send it again. If it may still be running, look at the file first, so the same change isn't made twice. |
+| Rhino/Revit not connected | Quit the app completely and open it once; then see the per-app steps. |
+| `addons` shows "update waiting" | The app had the old add-on open. Ask them to close the app, then call `install_addons` yourself, and they can open it again. |
 | Mac: "blocked Claude from controlling" | Automation permission, see above. |
 | Tools missing on Mac although installed | Run the Mac installer again and restart the Claude app. |
 
-Everything Claude runs in the apps is written to `ArchApps/logs/activity.log`, and the Revit add-in writes `ArchApps/logs/revit-addin.log`. Mention them if the user or a helper asks what happened.
+Everything Claude runs in the apps is written to `ArchApps/logs/activity.log`, and the Revit add-in writes `ArchApps/logs/revit-addin.log`. This is for a technical helper: mention it only if someone asks for a log.
 
 To switch off all changes and let Claude only look: Claude Settings > Extensions > Architecture Apps > switch on *Look only*. To stop the automatic add-on install, set `ARCH_APPS_NO_AUTO_INSTALL=1`.

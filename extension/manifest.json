@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "architecture-apps",
   "display_name": "Architecture Apps",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "Lets Claude open and work inside AutoCAD, Rhino, Revit, Illustrator, InDesign and Photoshop on this computer.",
   "long_description": "Install once and forget it. Claude opens the architecture app you need, reads the file you have open, says what it will change, makes the change live, then looks at a picture of the result to check it. Rhino (7, 8) and Revit (2023-2026) connect by themselves when they open; Illustrator, InDesign, Photoshop and AutoCAD need nothing. Your drawing standards and the know-how for each app are built in. Deleting anything needs your yes, and every change is logged.",
   "author": {
@@ -41,7 +41,7 @@
     },
     {
       "name": "app_guide",
-      "description": "How to work in one app: tested script patterns, units, Hebrew text, traps. Read it before the"
+      "description": "How to work like an architect, and how to work in one app. topic: architect (what a change to a"
     },
     {
       "name": "open_app",
@@ -157,27 +157,27 @@
     },
     {
       "name": "project_history",
-      "description": "Look back in a project: saved versions, changes between versions, design options, approvals."
+      "description": "Look back in a project. show:"
     },
     {
       "name": "project_save",
-      "description": "Save a version of the project, optionally starting to track its folder as a new project."
+      "description": "Save a version of the project: all changes, or only `files` (relative to the project folder)."
     },
     {
       "name": "project_versions",
-      "description": "Go back to a version, undo one, start or switch design options, approve, put changes aside, undo."
+      "description": "Change which version of the project is on disk. Say in one line what will happen to the files"
     },
     {
       "name": "project_timeline",
-      "description": "Show the project history as an interactive timeline: version cards with pictures, options as lanes."
+      "description": "Show the project's history as an interactive timeline in the chat: every version as a card"
     },
     {
       "name": "project_picture",
-      "description": "The picture saved with a version of a drawing."
+      "description": "The picture saved with a version (of `file`, or its first picture), e.g. to show the user"
     },
     {
       "name": "project_folder",
-      "description": "Check a folder before it becomes a project and arrange a proper project folder, with a plan shown first."
+      "description": "Before starting a project, check that the folder is a good one, and arrange a proper project"
     }
   ],
   "keywords": [
@@ -219,7 +219,7 @@
     "autocad_idle_seconds": {
       "type": "number",
       "title": "AutoCAD for Mac: give AutoCAD back after (seconds)",
-      "description": "When Claude has no more work for this long, AutoCAD goes back to you by itself. Raise it if you often have to type claude again between Claude's steps.",
+      "description": "When Claude has no more work for this long, AutoCAD goes back to you by itself. At the normal setting (600), AutoCAD comes back after about a minute once Claude can connect by itself.",
       "default": 600,
       "min": 5,
       "max": 3600,

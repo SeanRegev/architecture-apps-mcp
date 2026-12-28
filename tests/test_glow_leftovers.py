@@ -1,0 +1,101 @@
+"""The blue frame must never stay on when Claude isn't working: helpers left over from an older
+version, and markers left over from a step that was interrupted."""
+import os
+import subprocess
+import sys
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "server" / "src"))
+
+from arch_apps_mcp import autocad_mac, glow, util  # noqa: E402
+
+
+@pytest.fixture
+def g(tmp_path, monkeypatch):
+    monkeypatch.setattr(util, "HOME", tmp_path / "Arch Apps")
+    monkeypatch.setattr(glow, "platform", lambda: "mac")
+    monkeypatch.setattr(glow, "_last_spawn", 0.0)
+    monkeypatch.delenv("ARCH_APPS_GLOW", raising=False)
+    seen = types.SimpleNamespace(started=[], killed=[], d=util.home("glow"))
+    monkeypatch.setattr(glow.subprocess, "Popen", lambda cmd, **kw: seen.started.append(cmd))
+    monkeypatch.setattr(glow.subprocess, "run", lambda cmd, **kw: seen.killed.append(cmd))
+    return seen
+
+
+# (some other tests reload glow, so its real functions are fetched through the module each time)
+def test_a_helper_from_the_old_version_is_replaced_at_once(g):
+    (g.d / glow.ALIVE_FILE).write_text(str(time.time()))             # how 0.7.5 and before wrote it
+    glow._last_spawn = time.time()
+    assert glow.ensure_running() and len(g.started) == 1 and g.killed[0][:2] == ["pkill", "-f"]
+
+
+def test_only_our_own_old_helper_is_ended(g):
+    (g.d / glow.ALIVE_FILE).write_text(str(time.time()))
+    assert glow.retire_other()
+    import re
+    pattern = g.killed[0][2]
+    assert re.search(pattern, f"/x/python -m arch_apps_mcp.glow --home {util.HOME}")
+    for other in ("/x/python -m arch_apps_mcp.glow --home /Users/else/ArchApps",
+                  f"/x/python -m arch_apps_mcp.glow --home {util.HOME}2", "/x/python run_server.py"):
+        assert not re.search(pattern, other)
+
+
+def test_a_helper_from_a_later_version_is_told_to_end_itself(g):
+    alive = glow._Alive(g.d)
+    alive.touch(time.time())
+    assert glow.retire_other() is False and not alive.replaced()     # same version: stays
+    assert glow.ensure_running() and not g.started
+    (g.d / glow.ALIVE_FILE).write_text(f"{time.time()} otherbuild")
+    assert glow.ensure_running() and len(g.started) == 1 and not g.killed
+    assert (g.d / glow.WANT_FILE).read_text() == glow.BUILD and not alive.replaced()
+    (g.d / glow.WANT_FILE).write_text("newer")
+    assert alive.replaced()
+
+
+def test_switching_the_frame_off_ends_a_running_helper(g, monkeypatch):
+    alive = glow._Alive(g.d)
+    alive.touch(time.time())
+    monkeypatch.setenv("ARCH_APPS_GLOW", "false")
+    assert glow.retire_other() and alive.replaced()
+    monkeypatch.delenv("ARCH_APPS_GLOW")
+    assert glow.ensure_running() and not alive.replaced()            # and on again
+
+
+def test_nothing_to_retire_and_windows(g, monkeypatch):
+    assert glow.retire_other() is False and not g.killed
+    monkeypatch.setattr(glow, "platform", lambda: "win")
+    (g.d / glow.ALIVE_FILE).write_text(str(time.time()))
+    assert glow.retire_other() is False and not g.killed
+
+
+def test_a_failing_pkill_never_blocks_work(g, monkeypatch):
+    def boom(*a, **k):
+        raise subprocess.TimeoutExpired("pkill", 5)
+    monkeypatch.setattr(glow.subprocess, "run", boom)
+    (g.d / glow.ALIVE_FILE).write_text(str(time.time()))
+    assert glow.ensure_running() is True
+
+
+def test_an_interrupted_step_does_not_keep_the_frame_on(g):
+    d = util.home("autocad")
+    now = time.time()
+    job, live = d / "job-abc.busy", d / "live.txt"
+    live.write_text("2 1")
+    job.write_text("1")
+    os.utime(live, (now - 30, now - 30))                             # really running: no heartbeat meanwhile
+    assert glow.should_show(util.HOME, "autocad", "mac") and autocad_mac.job_running()
+    os.utime(job, (now - 30, now - 30))
+    os.utime(live, (now, now))                                       # AutoCAD went on: the step is over
+    assert not glow.should_show(util.HOME, "autocad", "mac") and not autocad_mac.job_running()
+
+
+def test_autocad_clears_its_own_marker_and_skips_a_dropped_step():
+    live = (ROOT / "server/src/arch_apps_mcp/addons/autocad/archapps_live.lsp").read_text(encoding="utf-8")
+    run = live[live.index("(defun aa-run "):live.index(";; Live mode ends by itself")]
+    assert run.index('".result.txt"') < run.index('(vl-file-delete (strcat *aa-dir* "job-" id ".busy"))')
+    assert '(findfile (strcat *aa-dir* "job-" id ".lsp"))' in live

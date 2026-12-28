@@ -76,9 +76,7 @@ def _doc():
 
 def running() -> dict:
     if not IS_WIN:
-        if mac.is_live():
-            return {"connected": True, "mode": "live mode (Mac)"}
-        return {"connected": False, "mode": "Mac: live mode is off", "note": mac.LIVE_HINT}
+        return mac.state()
     try:
         app = _app()
         return {"connected": True, "version": str(_retry(lambda: app.Version))}

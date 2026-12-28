@@ -11,19 +11,23 @@ Every frame has a small button at the top, "Claude is working in Rhino · Stop":
   telling Claude the user pressed Stop (stop-<app>.txt, checked by check_stop).
 
 When the frame shows:
-- AutoCAD on a Mac: while live mode is on (live.txt heartbeat, or a job running).
+- AutoCAD on a Mac: while Claude runs a real step there, and a few seconds after. Never just
+  because AutoCAD is connected.
 - Everything else: while a call to the app is running (busy-<app>-*.txt, see working()) and for
-  a minute after the last one (active-<app>.txt), so it stays on while Claude thinks between steps.
+  a few seconds after the last one (active-<app>.txt), so it bridges Claude's steps.
 
 The server starts the helper when needed (ensure_running); it ends itself after two minutes
-without work. Switch it off with ARCH_APPS_GLOW=false ("Blue frame while Claude works" setting).
+without work. A helper left over from another version is replaced, so an update takes effect at once.
+Switch it off with ARCH_APPS_GLOW=false ("Blue frame while Claude works" setting).
 """
 from __future__ import annotations
 
 import atexit
 import contextlib
+import hashlib
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -47,6 +51,8 @@ JOB_MAX = 15 * 60.0             # AutoCAD on a Mac: a job busy file older than t
 STOP_HOLD = 20.0                # seconds Claude's calls are refused after the user presses Stop
 EXIT_AFTER = 120.0              # the helper ends after this long with nothing to show
 ALIVE_FILE = "glow.alive"
+WANT_FILE = "glow.want"         # which version of the helper should run; another one ends itself
+BUILD = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
 BUTTON_W, BUTTON_H = 300, 28
 _last_spawn = 0.0
 
@@ -261,6 +267,38 @@ def install_cleanup() -> None:
             signal.signal(sig, handler)
 
 
+def _helper_build(alive: Path) -> str:
+    """The version that wrote glow.alive ("" for helpers from before versions were noted)."""
+    try:
+        return (alive.read_text(encoding="utf-8").split() + ["", ""])[1]
+    except OSError:
+        return ""
+
+
+def retire_other() -> bool:
+    """End a helper that another version of this extension left running: it follows that version's
+    rules (up to 0.7.5 it showed the frame whenever AutoCAD was connected). True if there was one."""
+    from . import util
+    d = util.HOME / "glow"
+    alive = d / ALIVE_FILE
+    if _age(alive, time.time()) >= 3.0:
+        return False
+    build = _helper_build(alive)
+    if build == BUILD and enabled():
+        return False
+    try:
+        (d / WANT_FILE).write_text(BUILD if enabled() else "none", encoding="utf-8")  # it ends by itself
+        if not build:  # an old helper doesn't know this file
+            if platform() != "mac":
+                return False  # Windows: its rules are the same, and it ends after two quiet minutes
+            subprocess.run(["pkill", "-f", "arch_apps_mcp[.]glow --home " + re.escape(str(util.HOME)) + "$"],
+                           capture_output=True, timeout=5)
+        alive.unlink(missing_ok=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 def ensure_running() -> bool:
     """Start the helper if it isn't running. Never raises: the glow must not block any work."""
     global _last_spawn
@@ -269,12 +307,14 @@ def ensure_running() -> bool:
         return False
     try:
         d = _folder()
+        retired = retire_other()
         now = time.time()
         if _age(d / ALIVE_FILE, now) < 3.0:
             return True
-        if now - _last_spawn < 10.0:  # it is starting, or it failed recently: don't pile up
+        if not retired and now - _last_spawn < 10.0:  # it is starting, or it failed recently: don't pile up
             return False
         _last_spawn = now
+        (d / WANT_FILE).write_text(BUILD, encoding="utf-8")
         from . import util
         cmd = [sys.executable, "-m", "arch_apps_mcp.glow", "--home", str(util.HOME)]
         kw: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
@@ -290,6 +330,15 @@ def ensure_running() -> bool:
 
 
 # ------------------------------------------------------------------ helper: what to show
+def job_over(job: Path, live: Path) -> bool:
+    """AutoCAD on a Mac: is this busy file left over? AutoCAD does one thing at a time, so a
+    heartbeat written after the job started means the job has ended, however it ended."""
+    try:
+        return live.stat().st_mtime > job.stat().st_mtime + 2.0
+    except OSError:
+        return not job.exists()
+
+
 def should_show(home: Path, app: str, plat: str, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     if app == "autocad" and plat == "mac":
@@ -299,7 +348,8 @@ def should_show(home: Path, app: str, plat: str, now: float | None = None) -> bo
         if _age(a / "last-job.txt", now) < LINGER:
             return True
         real = [j for j in a.glob("job-*.busy") if not j.name.startswith(MAC_CHECK_BUSY_PREFIX)]
-        return (a / "live.txt").exists() and any(_age(j, now) < JOB_MAX for j in real)
+        return (a / "live.txt").exists() and any(
+            _age(j, now) < JOB_MAX and not job_over(j, a / "live.txt") for j in real)
     g = home / "glow"
     if _age(g / f"stop-{app}.txt", now) < STOP_HOLD:
         return False
@@ -423,9 +473,16 @@ class _Alive:
         if now - self.last >= 1.0:
             self.last = now
             try:
-                self.path.write_text(str(now), encoding="utf-8")
+                self.path.write_text(f"{now} {BUILD}", encoding="utf-8")
             except OSError:
                 pass
+
+    def replaced(self) -> bool:
+        """Another version was started, or the frame was switched off: this helper should end."""
+        try:
+            return self.path.with_name(WANT_FILE).read_text(encoding="utf-8").strip() not in ("", BUILD)
+        except OSError:
+            return False
 
 
 # ------------------------------------------------------------------ helper: Mac
@@ -516,7 +573,7 @@ def run_mac(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
                 state["last_seen"] = now
                 opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
                 windows = list(Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or [])
-            elif now - state["last_seen"] > EXIT_AFTER:
+            if alive.replaced() or (not wanted and now - state["last_seen"] > EXIT_AFTER):
                 nsapp.terminate_(None)
                 return
             for a in apps:
@@ -701,7 +758,7 @@ def run_win(home: Path) -> None:  # pragma: no cover  (draws on screen: checked 
                 found = app_windows(wanted) if wanted else {}
                 if wanted:
                     state["last_seen"] = now
-                elif now - state["last_seen"] > EXIT_AFTER:
+                if alive.replaced() or (not wanted and now - state["last_seen"] > EXIT_AFTER):
                     root.destroy()
                     return
                 for a in apps:

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import socket
+import time
 from pathlib import Path
 
 
@@ -70,8 +71,8 @@ def guard(app: str, code: str, allow_delete: bool, writes: bool = True) -> None:
     """Block changes in read-only mode and block deletions unless explicitly allowed."""
     if read_only() and (writes or "Transaction(" in code):
         raise BridgeError(
-            "This connection is in read-only mode (ARCH_APPS_READ_ONLY is set), so nothing "
-            "can be changed in the app. Use the info/query tools instead."
+            "Look only is switched on in Claude's settings for Architecture Apps, so nothing can be "
+            "changed in the app. Reading and pictures still work."
         )
     if allow_delete:
         return
@@ -105,11 +106,18 @@ def backup_file(path: str) -> dict:
     return {"backup": str(dst), "size_bytes": dst.stat().st_size}
 
 
+ANSWER_GRACE = 1.0  # seconds past start_by, so the add-on can still say what happened to the request
+
+
 def socket_call(port: int, req: dict, timeout: float, not_running: str, label: str) -> dict:
-    """Send one JSON request line to an app's add-on on this computer and return its data."""
+    """Send one JSON request line to an app's add-on on this computer and return its data.
+
+    The request carries `start_by` (clock time). An add-on that gets to it later drops it: by then
+    Claude has given up and may have sent it again, and a change must never run twice."""
+    req = dict(req, start_by=time.time() + timeout)
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=3) as s:
-            s.settimeout(timeout)
+            s.settimeout(timeout + ANSWER_GRACE)
             s.sendall(json.dumps(req).encode("utf-8") + b"\n")
             buf = b""
             while not buf.endswith(b"\n"):
@@ -122,7 +130,9 @@ def socket_call(port: int, req: dict, timeout: float, not_running: str, label: s
     except (socket.timeout, TimeoutError, OSError) as e:
         raise BridgeError(
             f"{label} didn't answer in time ({e}). It may be busy or showing a dialog; "
-            f"ask the user to press Esc or answer the dialog in {label}, then try again."
+            f"ask the user to press Esc or answer the dialog in {label}. If the request hadn't started "
+            "yet, it was dropped. If it had, it may still finish: before repeating a change, look at "
+            "the file to see whether it was already made."
         )
     if not buf.strip():
         raise BridgeError(f"{label} closed the connection without answering.")

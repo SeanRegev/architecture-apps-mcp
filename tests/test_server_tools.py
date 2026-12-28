@@ -149,14 +149,14 @@ def test_open_app_starts_the_app_and_waits(apps, monkeypatch):
     assert with_connect == [launcher.WAIT["indesign"]]
 
 
-def test_open_app_autocad_on_a_mac_finishes_setup_and_gives_the_one_line(apps, monkeypatch):
+def test_open_app_autocad_on_a_mac_finishes_setup_and_asks_for_nothing(apps, monkeypatch):
     _, connected = apps
     connected["autocad"] = False
     monkeypatch.setattr(autocad, "IS_WIN", False)
     answers = iter([[{"status": "AutoCAD wasn't found"}], [{"status": "installed"}]])
     monkeypatch.setattr(installer, "install_autocad_mac", lambda: next(answers))
     out = server.open_app("autocad")
-    assert out["setup"] == [{"status": "installed"}] and "type claude and press Enter" in out["status"]
+    assert out["setup"] == [{"status": "installed"}] and "connects by itself" in out["status"]
 
 
 def test_install_addons_and_backup(apps, tmp_path):
@@ -212,6 +212,22 @@ def test_read_only_mode_blocks_changes_but_not_looking(apps, monkeypatch):
     server.revit_set_parameters([{"id": 1, "parameter": "Mark", "value": "A"}])   # preview is fine
     server.revit_run_python("result = doc.Title")                                 # reading is fine
     assert [c[1][0] for c in calls] == ["set_parameters", "run"]
+
+
+def test_read_only_mode_blocks_importing_into_the_open_rhino_model(apps, tmp_path, monkeypatch):
+    calls, _ = apps
+    monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
+    dwg, model = tmp_path / "אתר.dwg", tmp_path / "house.3DM"
+    dwg.write_text("x")
+    model.write_text("x")
+    with pytest.raises(BridgeError, match="Look only"):
+        server.rhino_open(str(dwg))
+    with pytest.raises(BridgeError, match="Look only"):
+        server.open_app("rhino", str(dwg))
+    assert calls == []                                       # nothing reached Rhino
+    server.rhino_open(str(model))                            # opening a model only looks
+    server.open_app("rhino", str(model))
+    assert [c[1] for c in calls] == [("open",), ("open",)]
 
 
 def test_rhino_tools(apps, tmp_path):

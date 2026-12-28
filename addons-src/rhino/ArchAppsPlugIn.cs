@@ -17,43 +17,52 @@ namespace ArchAppsRhino
     {
         public override PlugInLoadTime LoadTime => PlugInLoadTime.AtStartup;
 
+        private int _tries;
+        private DateTime _next = DateTime.MinValue;
+
         protected override LoadReturnCode OnLoad(ref string errorMessage)
         {
             // Wait until Rhino has finished starting before running the bridge script.
-            RhinoApp.Idle += StartOnce;
+            RhinoApp.Idle += StartWhenReady;
             return LoadReturnCode.Success;
         }
 
-        private void StartOnce(object sender, EventArgs e)
+        /// <summary>Rhino can start with no file open (always possible on a Mac), and commands don't run
+        /// without one. So wait for a file, and try a few times: starting twice does no harm.</summary>
+        private void StartWhenReady(object sender, EventArgs e)
         {
-            RhinoApp.Idle -= StartOnce;
-            Bridge.Toggle();
+            if (RhinoDoc.ActiveDoc == null || Command.InCommand() || DateTime.UtcNow < _next) return;
+            RhinoApp.Idle -= StartWhenReady;   // running a script can fire Idle again
+            if (Bridge.Run("arch_apps_rhino_bridge.py") || ++_tries >= 10) return;
+            _next = DateTime.UtcNow.AddSeconds(2);
+            RhinoApp.Idle += StartWhenReady;
         }
     }
 
     internal static class Bridge
     {
-        public static void Toggle()
+        public static bool Run(string script)
         {
             try
             {
                 var dir = Path.GetDirectoryName(typeof(ArchAppsPlugIn).Assembly.Location);
-                var py = Path.Combine(dir, "arch_apps_rhino_bridge.py");
+                var py = Path.Combine(dir, script);
                 if (!File.Exists(py))
                 {
-                    RhinoApp.WriteLine("ArchApps: the bridge file is missing (" + py + "). Restart Claude to reinstall it.");
-                    return;
+                    RhinoApp.WriteLine("ArchApps: a file is missing (" + py + "). Restart Claude to reinstall it.");
+                    return true;   // trying again won't help
                 }
-                RhinoApp.RunScript("_-RunPythonScript \"" + py + "\"", false);
+                return RhinoApp.RunScript("_-RunPythonScript \"" + py + "\"", false);
             }
             catch (Exception ex)
             {
                 RhinoApp.WriteLine("ArchApps could not start: " + ex.Message);
+                return false;
             }
         }
     }
 
-    /// <summary>Type ArchApps to switch the Claude connection off or on again.</summary>
+    /// <summary>Type ArchApps to connect Claude. Never disconnects, so it is always safe to type.</summary>
     [CommandStyle(Style.ScriptRunner)]
     public class ArchAppsCommand : Command
     {
@@ -61,8 +70,19 @@ namespace ArchAppsRhino
 
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
-            Bridge.Toggle();
-            return Result.Success;
+            return Bridge.Run("arch_apps_rhino_bridge.py") ? Result.Success : Result.Failure;
+        }
+    }
+
+    /// <summary>Type ArchAppsOff to disconnect Claude from this Rhino.</summary>
+    [CommandStyle(Style.ScriptRunner)]
+    public class ArchAppsOffCommand : Command
+    {
+        public override string EnglishName => "ArchAppsOff";
+
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            return Bridge.Run("arch_apps_rhino_stop.py") ? Result.Success : Result.Failure;
         }
     }
 }

@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import adobe, autocad, autocad_mac, installer, launcher, revit, rhino, util
+from . import adobe, autocad, autocad_mac, glow, installer, launcher, revit, rhino, util
 from .util import BridgeError
 
 LABELS = launcher.LABELS
@@ -78,7 +78,7 @@ def _mac_live() -> bool:
         age = None
     if age is not None and age < autocad_mac.HEARTBEAT_SECONDS:
         return True
-    return any(d.glob("job-*.busy"))
+    return any(not glow.job_over(j, d / "live.txt") for j in d.glob("job-*.busy"))
 
 
 def _acad_doc_name() -> str:
@@ -209,6 +209,11 @@ def connect(app: str, seconds: float = 120.0) -> dict:
             launcher.launch(app)
         except Exception:  # no copy is the not_installed case above, so this is a real failure to open
             return _app_state("needs_you", STEP_DIDNT_OPEN.format(label=LABELS[app]))
+    if app == "autocad" and not autocad.IS_WIN and st["state"] == "needs_you":
+        try:
+            autocad_mac.ensure_live()  # connects by itself; if it can't, the state says what to do
+        except Exception:
+            pass
     end = time.time() + seconds
     while True:
         st = _state(app)

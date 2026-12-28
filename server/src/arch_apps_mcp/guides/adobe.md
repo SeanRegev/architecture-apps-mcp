@@ -4,6 +4,16 @@ Works on Windows and Mac with the app open; nothing to install inside the apps. 
 
 **ExtendScript is old JavaScript (ES3)**: use `var`, `function`, string concatenation. No `let`/`const`, arrow functions, template strings, `JSON`, `Array.map/forEach`. Never call `alert()`, `confirm()` or `prompt()`.
 
+## Boards, portfolios and renders the way an architect makes them
+
+- **Use what the document has:** its paragraph styles, swatches, layers, grid, parent (master) pages and margins. Change the style, not each text. Start a new style only when there is nothing suitable.
+- **Drawings keep their true scale.** Place the PDF from AutoCAD, Rhino or Revit as a linked file at 100% (or an exact round factor) and write the scale under it. Never stretch a drawing to fill a hole: crop it, or choose another round scale.
+- **Keep it editable and linked:** live text, linked pictures, named layers (`walls`, `people`, `trees`, `text`). In Photoshop use adjustment layers, masks and smart objects instead of painting on the render.
+- **Hierarchy:** one main image or drawing, then plan and sections aligned to one grid, then diagrams, then text. Title, one-line idea, drawings, captions. One or two fonts, lots of white space. Plans on a board face the same way; sections share a ground line.
+- **Line weights** survive the trip: after placing a drawing, zoom in and check that cut lines are still heavier than the rest.
+- **People, trees and furniture** in the right size (a person is about 170 cm at the drawing's scale), light and shadow from the same side as in the render.
+- **Before printing:** real size in mm, 300 dpi at print size, 3 mm bleed for a shop, no missing links or fonts, Hebrew the right way round.
+
 ## Illustrator
 
 ```javascript

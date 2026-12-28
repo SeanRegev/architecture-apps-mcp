@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from ..core.errors import BridgeError
 from .base import AppConnector
+from .revit import RevitConnector
 
-CONNECTORS: tuple[AppConnector, ...] = ()
+CONNECTORS: tuple[AppConnector, ...] = (RevitConnector(),)
 
 
 def names() -> tuple[str, ...]:

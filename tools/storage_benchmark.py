@@ -126,12 +126,12 @@ def _child_main() -> None:
 
 
 def _child_op(req: dict) -> dict:
-    from arch_apps_mcp import project
+    from arch_apps_mcp.versions import project
     op = req["op"]
     if req.get("at"):
         _fake_clock(project, req["at"])
     if op == "baseline":
-        from arch_apps_mcp import storage_pack, storage_thin  # noqa: F401
+        from arch_apps_mcp.versions import storage_pack, storage_thin  # noqa: F401
         return {}
     if op == "call":
         fn = getattr(project, req["fn"])
@@ -139,12 +139,12 @@ def _child_op(req: dict) -> dict:
         res = fn(**req["args"])
         return {"result": res, "seconds": time.perf_counter() - t0}
     if op == "compact":
-        from arch_apps_mcp import storage_pack
+        from arch_apps_mcp.versions import storage_pack
         t0 = time.perf_counter()
         res = storage_pack.compact(req["root"], **req.get("kw", {}))
         return {"result": res, "seconds": time.perf_counter() - t0}
     if op == "thin":
-        from arch_apps_mcp import storage_thin
+        from arch_apps_mcp.versions import storage_thin
         t0 = time.perf_counter()
         plan = storage_thin.plan_thin(req["root"])
         t1 = time.perf_counter()
@@ -155,7 +155,7 @@ def _child_op(req: dict) -> dict:
         return {"plan": small_plan, "result": res, "seconds": t2 - t0,
                 "plan_seconds": t1 - t0, "apply_seconds": t2 - t1}
     if op == "thinned":
-        from arch_apps_mcp import storage_thin
+        from arch_apps_mcp.versions import storage_thin
         return {"result": storage_thin.thinned(req["root"])}
     if op == "restore":
         root = Path(req["root"])
@@ -171,14 +171,14 @@ def _child_op(req: dict) -> dict:
     if op == "verify":
         return _verify(req)
     if op == "loose":
-        from arch_apps_mcp import storage_pack
+        from arch_apps_mcp.versions import storage_pack
         return {"result": storage_pack.loose_bytes(req["root"])}
     raise ValueError(f"unknown op {op}")
 
 
 def _verify(req: dict) -> dict:
     """Read every recorded version back through the engine and compare with the recorded bytes."""
-    from arch_apps_mcp import project
+    from arch_apps_mcp.versions import project
     expected: dict = json.loads(Path(req["expected"]).read_text())
     protected = set(req.get("protected", []))
     thinned_list = req.get("thinned")
@@ -1007,7 +1007,7 @@ def names_of(k: str) -> str:
 # ------------------------------------------------------------------ main
 
 def impl_state(mod: str) -> str:
-    src = (SRC / "arch_apps_mcp" / f"{mod}.py").read_text()
+    src = (SRC / "arch_apps_mcp" / "versions" / f"{mod}.py").read_text()
     return "pending (stub)" if "raise NotImplementedError" in src else "implemented"
 
 

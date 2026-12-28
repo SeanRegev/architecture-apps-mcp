@@ -6,7 +6,7 @@ Writes, next to this file:
   sample_he.json   a Hebrew project (Hebrew option names and messages)
   empty.json       a project with no versions yet
   pictures.json    {"<short>|<file>": base64 PNG}: small generated plan drawings
-The data follows the contract in server/src/arch_apps_mcp/timeline.py.
+The data follows the contract in server/src/arch_apps_mcp/versions/timeline.py.
 Dates are relative to a fixed point; host.html shifts them so the newest is ~2 hours old.
 """
 from __future__ import annotations

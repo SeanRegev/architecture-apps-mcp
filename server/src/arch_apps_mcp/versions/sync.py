@@ -42,8 +42,9 @@ import sys
 import threading
 from pathlib import Path
 
-from . import adobe, autocad, project, revit, rhino
-from . import autocad_mac as mac
+from .. import adobe, autocad, revit, rhino
+from .. import autocad_mac as mac
+from . import project
 
 APPS = ("rhino", "autocad", "revit", "illustrator", "indesign", "photoshop")
 AUTO_MESSAGE = "Before Claude's changes"

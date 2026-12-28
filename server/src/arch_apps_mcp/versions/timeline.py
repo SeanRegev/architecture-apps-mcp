@@ -2,7 +2,7 @@
 
 One call gathers what the screen shows, read-only: every version on every option (newest first),
 which option ("lane") each one belongs to, approvals, automatic versions, thinned versions, the
-files each version changed, and which versions have pictures (version_pictures). Pictures
+files each version changed, and which versions have pictures (pictures.py). Pictures
 themselves are NOT included (they're fetched one at a time by the screen through the
 project_picture tool), so the result stays small.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 from dulwich.diff_tree import tree_changes
 from dulwich.objects import Commit, Tag
 
-from . import apps_sync, project, storage_thin, version_pictures
+from . import pictures, project, storage_thin, sync
 
 MAX_VERSIONS = 200
 
@@ -49,8 +49,8 @@ def _dir_bytes(d: str) -> int:
 
 
 def _is_auto(c: Commit) -> bool:
-    return (project._s(c.message).strip() == apps_sync.AUTO_MESSAGE
-            or project._person(c.author) == apps_sync.AUTO_AUTHOR)
+    return (project._s(c.message).strip() == sync.AUTO_MESSAGE
+            or project._person(c.author) == sync.AUTO_AUTHOR)
 
 
 def _changes(p, c: Commit) -> dict:
@@ -68,9 +68,9 @@ def _changes(p, c: Commit) -> dict:
 
 
 def _pictures(root: str, commit_id: str) -> list[dict]:
-    """version_pictures.stored without the PNG path (the screen fetches pictures by version)."""
+    """pictures.stored without the PNG path (the screen fetches pictures by version)."""
     return [{"file": e.get("file"), "app": e.get("app"), "width": e.get("width"),
-             "height": e.get("height")} for e in version_pictures.stored(root, commit_id)]
+             "height": e.get("height")} for e in pictures.stored(root, commit_id)]
 
 
 def _approvals(p) -> tuple[list[dict], dict[bytes, list[str]]]:
@@ -114,7 +114,7 @@ def timeline(path: str, limit: int = 60) -> dict:
           "approvals": [names], "automatic": bool (message "Before Claude's changes" or author
           "Claude (automatic)"), "thinned": bool (storage_thin.thinned),
           "added", "changed", "deleted" (vs first parent),
-          "pictures": [{"file", "app", "width", "height"}]  (version_pictures.pictures, no png path)
+          "pictures": [{"file", "app", "width", "height"}]  (pictures.pictures, no png path)
         }]  newest first (by date, ties: children before parents), at most min(limit, MAX_VERSIONS),
       "more": bool (older versions exist beyond the limit),
       "storage": {"history_bytes", "versions"}  (cheap: no full storage.usage scan needed)
@@ -184,7 +184,7 @@ def timeline(path: str, limit: int = 60) -> dict:
         order = sorted(commits, key=lambda k: (-commits[k].commit_time, -gen[k], lane[k], k))
         shown = order[:limit]
 
-        pic_root = Path(p.gd) / version_pictures._DIR
+        pic_root = Path(p.gd) / pictures._DIR
         try:
             with os.scandir(pic_root) as it:
                 pic_dirs = {e.name for e in it if e.is_dir(follow_symlinks=False)}

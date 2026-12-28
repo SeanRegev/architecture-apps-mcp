@@ -1,4 +1,4 @@
-"""Phase 2 wiring in server.py, with apps_sync, version_pictures, project_folder and the version
+"""Phase 2 wiring in server.py, with sync, pictures, project_folder and the version
 engine replaced by recorders: the tools call the Phase 2 steps in the right order, with the right
 arguments, refuse when work in an app would be lost, and a failing extra step never breaks the
 user's action."""
@@ -10,9 +10,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, server, version_pictures  # noqa: E402
+from arch_apps_mcp import adobe, autocad, revit, rhino, server  # noqa: E402
+from arch_apps_mcp.versions import pictures, project, sync  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
-from arch_apps_mcp import project_folder as folders  # noqa: E402
+from arch_apps_mcp.versions import folder as folders  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 ROOT_DIR = "/work/Villa"
@@ -56,12 +57,12 @@ def rec(tmp_path, monkeypatch):
             raise st["auto_raise"]
         return st["auto"]
 
-    monkeypatch.setattr(apps_sync, "save_documents", save_documents)
-    monkeypatch.setattr(apps_sync, "unsaved_documents", unsaved_documents)
-    monkeypatch.setattr(apps_sync, "reload_documents", reload_documents)
-    monkeypatch.setattr(apps_sync, "version_before_change", version_before_change)
+    monkeypatch.setattr(sync, "save_documents", save_documents)
+    monkeypatch.setattr(sync, "unsaved_documents", unsaved_documents)
+    monkeypatch.setattr(sync, "reload_documents", reload_documents)
+    monkeypatch.setattr(sync, "version_before_change", version_before_change)
     monkeypatch.setattr(server.autocad.mac, "ensure_live", lambda: None)  # on a Mac: already connected
-    monkeypatch.setattr(version_pictures, "capture_for_version", capture_for_version)
+    monkeypatch.setattr(pictures, "capture_for_version", capture_for_version)
 
     def engine(name, default):
         def f(*a, **kw):

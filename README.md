@@ -332,7 +332,8 @@ server/                the MCP server (Python)
     glow/              the blue frame around each app while Claude works in it (Mac and Windows)
     rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
-    project.py         project versions ("git for architects"): one hidden history per project folder
+    versions/          project versions ("git for architects"): one hidden history per project folder, its
+                       storage, timeline and pictures, and keeping open documents in step with it
     util.py            delete guard, activity log, backups
     addons/            built add-ons, ready to install
       rhino/           ArchApps.rhp + the bridge script it starts

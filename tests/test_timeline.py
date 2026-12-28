@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from arch_apps_mcp import apps_sync, autocad, project, rhino, storage_thin, timeline
-from arch_apps_mcp import version_pictures as vp
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp import autocad, rhino
+from arch_apps_mcp.versions import project, storage_thin, sync, timeline
+from arch_apps_mcp.versions import pictures as vp
+from arch_apps_mcp.versions.project import ProjectError
 
 from test_version_pictures import png
 
@@ -168,9 +169,9 @@ def test_lightweight_tag(proj, clock):
 # ------------------------------------------------------------------ automatic, thinned, pictures
 
 def test_automatic_versions(proj, clock):
-    a = save(proj, b"1", apps_sync.AUTO_MESSAGE, author=apps_sync.AUTO_AUTHOR)
-    b = save(proj, b"2", "mine", author=apps_sync.AUTO_AUTHOR)
-    c = save(proj, b"3", apps_sync.AUTO_MESSAGE, author="dana")
+    a = save(proj, b"1", sync.AUTO_MESSAGE, author=sync.AUTO_AUTHOR)
+    b = save(proj, b"2", "mine", author=sync.AUTO_AUTHOR)
+    c = save(proj, b"3", sync.AUTO_MESSAGE, author="dana")
     d = save(proj, b"4", "walls")
     v = by_short(timeline.timeline(str(proj)))
     assert [v[x["short"]]["automatic"] for x in (a, b, c, d)] == [True, True, True, False]
@@ -223,7 +224,7 @@ def test_thinned_versions(tmp_path, monkeypatch):
 
 def test_pictures(proj, clock, monkeypatch):
     docs: list[dict] = []
-    monkeypatch.setattr(apps_sync, "open_documents", lambda root: {"documents": list(docs),
+    monkeypatch.setattr(sync, "open_documents", lambda root: {"documents": list(docs),
                                                                    "skipped": []})
     monkeypatch.setattr(autocad, "IS_WIN", True)
     monkeypatch.setattr(autocad, "info", lambda: {"path": str(proj / "plan.dwg")})
@@ -235,7 +236,7 @@ def test_pictures(proj, clock, monkeypatch):
     assert r["pictures"] == [{"file": "plan.dwg", "app": "autocad"}]
     b = save(proj, b"2", "second")
     folder = proj / ".archgit" / "pictures" / a["id"]
-    # an index entry whose PNG is missing is dropped, like version_pictures.pictures does
+    # an index entry whose PNG is missing is dropped, like pictures.pictures does
     idx = json.loads((folder / "index.json").read_text())
     idx.append({"file": "x.dwg", "app": "autocad", "png": "9.png", "width": 1, "height": 1})
     (folder / "index.json").write_text(json.dumps(idx))

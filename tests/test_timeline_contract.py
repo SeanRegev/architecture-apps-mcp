@@ -1,8 +1,8 @@
 """Black-box tests of the timeline data contract (timeline.timeline, Phase 3).
 
-Written from the docstring in server/src/arch_apps_mcp/timeline.py only: real temporary projects
+Written from the docstring in server/src/arch_apps_mcp/versions/timeline.py only: real temporary projects
 are built with the project engine, and pictures / thinned versions are faked at their module
-boundary (version_pictures.pictures, storage_thin.thinned).
+boundary (pictures.pictures, storage_thin.thinned).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import apps_sync, project, storage_thin, timeline, version_pictures  # noqa: E402
+from arch_apps_mcp.versions import pictures, project, storage_thin, sync, timeline  # noqa: E402
 
 AUTO_AUTHOR = "Claude (automatic)"
 
@@ -253,17 +253,17 @@ def test_automatic_flag(tmp_path):
     root = new_project(tmp_path)
     project.commit(str(root), "by hand")
     write(root, "plan.txt", "1")
-    project.commit(str(root), apps_sync.AUTO_MESSAGE, author=AUTO_AUTHOR)
+    project.commit(str(root), sync.AUTO_MESSAGE, author=AUTO_AUTHOR)
     write(root, "plan.txt", "2")
     project.commit(str(root), "odd message, automatic author", author=AUTO_AUTHOR)
     write(root, "plan.txt", "3")
-    project.commit(str(root), apps_sync.AUTO_MESSAGE, author="Dana")
+    project.commit(str(root), sync.AUTO_MESSAGE, author="Dana")
     tl = timeline.timeline(str(root))
     flags = [(v["message"], v["author"], v["automatic"]) for v in tl["versions"]]
     assert flags == [
-        (apps_sync.AUTO_MESSAGE, "Dana", True),
+        (sync.AUTO_MESSAGE, "Dana", True),
         ("odd message, automatic author", AUTO_AUTHOR, True),
-        (apps_sync.AUTO_MESSAGE, AUTO_AUTHOR, True),
+        (sync.AUTO_MESSAGE, AUTO_AUTHOR, True),
         ("by hand", flags[-1][1], False),
     ]
 
@@ -271,7 +271,7 @@ def test_automatic_flag(tmp_path):
 def _patch(monkeypatch, module, attr, fake):
     """Patch at the source module and, if timeline imported the name directly, there too."""
     monkeypatch.setattr(module, attr, fake)
-    if hasattr(timeline, attr):
+    if callable(getattr(timeline, attr, None)):  # (timeline.pictures is the module)
         monkeypatch.setattr(timeline, attr, fake)
 
 
@@ -296,9 +296,9 @@ def test_pictures_listed_without_png_paths(branched, monkeypatch, tmp_path):
                     {"file": "sheet.ai", "app": "illustrator", "png": str(png), "width": 640, "height": 480}]
         return []
 
-    _patch(monkeypatch, version_pictures, "pictures", fake_pictures)
-    # the timeline reads the index through version_pictures.stored(root, full id): fake it too
-    _patch(monkeypatch, version_pictures, "stored", lambda r, cid: fake_pictures(r, cid))
+    _patch(monkeypatch, pictures, "pictures", fake_pictures)
+    # the timeline reads the index through pictures.stored(root, full id): fake it too
+    _patch(monkeypatch, pictures, "stored", lambda r, cid: fake_pictures(r, cid))
     (Path(root) / ".archgit" / "pictures" / target).mkdir(parents=True, exist_ok=True)
     tl = timeline.timeline(str(root))
     v = by_message(tl)
@@ -425,7 +425,7 @@ def big(tmp_path_factory):
         write(root, "plan.txt", f"v{i}")
         write(root, f"rooms/room{i % 20}.txt", f"r{i}")
         if i % 10 == 3:
-            project.commit(str(root), apps_sync.AUTO_MESSAGE, author=AUTO_AUTHOR)
+            project.commit(str(root), sync.AUTO_MESSAGE, author=AUTO_AUTHOR)
         else:
             project.commit(str(root), f"step {i}")
         if i == 100:

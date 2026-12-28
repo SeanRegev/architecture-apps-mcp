@@ -29,8 +29,9 @@ import os
 import re
 from pathlib import Path
 
-from . import adobe, apps_sync, autocad, project, revit, rhino
-from .core import errors, files
+from .. import adobe, autocad, revit, rhino
+from ..core import errors, files
+from . import project, sync
 from .project import ProjectError
 
 PICTURE_SIZE = 800
@@ -126,7 +127,7 @@ def capture_for_version(root: str, commit_id: str, files: list[str]) -> dict:
     if not wanted:
         return {"pictures": made, "skipped": skipped}
     try:
-        docs = apps_sync.open_documents(root).get("documents") or []
+        docs = sync.open_documents(root).get("documents") or []
     except Exception as e:  # noqa: BLE001 - never fail: the version is already saved
         reason = f"couldn't find out which files are open in the apps ({e})"
         return {"pictures": made, "skipped": [{"file": f, "reason": reason} for f in wanted]}

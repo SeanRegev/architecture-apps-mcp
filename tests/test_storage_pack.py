@@ -9,9 +9,9 @@ import zlib
 from pathlib import Path
 
 import pytest
-from arch_apps_mcp import project as pj
-from arch_apps_mcp import storage_pack as sp
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp.versions import project as pj
+from arch_apps_mcp.versions import storage_pack as sp
+from arch_apps_mcp.versions.project import ProjectError
 from dulwich.pack import apply_delta
 
 MB = 1024 * 1024
@@ -637,7 +637,7 @@ def test_engine_reads_packed_versions_leanly_and_falls_back(tmp_path):
     # VmHWM: the peak of this process alone (ru_maxrss can carry the parent's peak over exec)
     script = textwrap.dedent(f"""
         import os
-        from arch_apps_mcp import project
+        from arch_apps_mcp.versions import project
 
         def hwm():
             if not os.path.exists("/proc/self/status"):

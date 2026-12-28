@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from arch_apps_mcp import project as pj
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp.versions import project as pj
+from arch_apps_mcp.versions.project import ProjectError
 
 DWG = b"AC1032\x00\x01\x02drawing\x00\xff"
 RHINO = b"3D Geometry\x00\x00\x07model"

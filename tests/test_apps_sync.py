@@ -6,11 +6,11 @@ import time
 import pytest
 from fakes.connector import FakeConnector, install
 
-from arch_apps_mcp import server
 from arch_apps_mcp.connectors import base
 from arch_apps_mcp.connectors.base import CantAsk, Reloaded, Saved, ToReload
 from arch_apps_mcp.core import settings
 from arch_apps_mcp.core.errors import BridgeError
+from arch_apps_mcp.tools import project as tools
 from arch_apps_mcp.versions import project, sync
 
 EMPTY = {"saved": [], "failed": [], "skipped": []}
@@ -370,9 +370,9 @@ def test_answers_about_other_documents_are_ignored(draw, proj):
 def test_look_only_mode_looks_but_never_saves_or_reloads(draw, proj, monkeypatch):
     monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
     doc = draw.add(proj / "board.ai", unsaved=True)
-    for change in (lambda: server.project_save(str(proj), "x"),
-                   lambda: server.project_versions(str(proj), "restore", version="HEAD"),
-                   lambda: server.project_versions(str(proj), "undo_last")):
+    for change in (lambda: tools.project_save(str(proj), "x"),
+                   lambda: tools.project_versions(str(proj), "restore", version="HEAD"),
+                   lambda: tools.project_versions(str(proj), "undo_last")):
         with pytest.raises(BridgeError, match="read-only"):
             change()
     assert draw.calls == [] and doc.unsaved and len(project.log(str(proj))) == 1

@@ -13,7 +13,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad_mac, glow  # noqa: E402
+from arch_apps_mcp import glow  # noqa: E402
+from arch_apps_mcp.connectors.autocad.mac import live as live_mode  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.glow import apps, helper_process, markers  # noqa: E402
 
@@ -117,10 +118,10 @@ def test_an_interrupted_step_does_not_keep_the_frame_on(g):
     live.write_text("2 1")
     job.write_text("1")
     os.utime(live, (now - 30, now - 30))                             # really running: no heartbeat meanwhile
-    assert markers.should_show(settings.HOME, "autocad", "mac") and autocad_mac.job_running()
+    assert markers.should_show(settings.HOME, "autocad", "mac") and live_mode.job_running()
     os.utime(job, (now - 30, now - 30))
     os.utime(live, (now, now))                                       # AutoCAD went on: the step is over
-    assert not markers.should_show(settings.HOME, "autocad", "mac") and not autocad_mac.job_running()
+    assert not markers.should_show(settings.HOME, "autocad", "mac") and not live_mode.job_running()
 
 
 def test_autocad_clears_its_own_marker_and_skips_a_dropped_step():

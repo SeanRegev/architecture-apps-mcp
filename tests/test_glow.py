@@ -1,5 +1,5 @@
 """Tests for the blue glow around every app Claude works in (glow/): when it shows, the Stop
-button, finding each app's window on Mac and Windows, and the hooks in each app's bridge."""
+button, and finding each app's window on Mac and Windows."""
 import importlib
 import os
 import signal
@@ -14,7 +14,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, glow, revit, rhino  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 from arch_apps_mcp.glow import animation, apps, files, helper_process, layout, markers  # noqa: E402
@@ -149,46 +148,6 @@ def test_finding_the_app_on_windows():
 def test_stop_button_sits_at_the_top_middle():
     x, y, w, h = layout.button_rect(100, 50, 1100)
     assert (x + w / 2, y, w, h) == (600, 56, layout.BUTTON_W, layout.BUTTON_H)
-
-
-# ------------------------------------------------------------ hooks in each app's bridge
-def _record(g, monkeypatch):
-    seen = []
-
-    class Rec:
-        def __init__(self, app):
-            self.app = app
-
-        def __enter__(self):
-            seen.append(self.app)
-
-        def __exit__(self, *a):
-            return False
-    monkeypatch.setattr(glow, "working", Rec)
-    return seen
-
-
-def test_rhino_and_revit_glow_for_work_not_for_connection_checks(g, monkeypatch):
-    seen = _record(g, monkeypatch)
-    monkeypatch.setattr(rhino, "socket_call", lambda *a, **k: {"ok": True})
-    monkeypatch.setattr(revit, "socket_call", lambda *a, **k: {"ok": True})
-    rhino.call("ping")
-    revit.call("status")
-    assert seen == []
-    rhino.call("run_python", code="print(1)")
-    revit.call("run", {"code": "x"})
-    assert seen == ["rhino", "revit"]
-
-
-def test_adobe_glows_around_the_right_app(g, monkeypatch):
-    seen = _record(g, monkeypatch)
-    monkeypatch.setattr(adobe, "IS_WIN", False)
-    monkeypatch.setattr(adobe, "IS_MAC", True)
-    monkeypatch.setattr(adobe, "is_running", lambda app: True)
-    monkeypatch.setattr(adobe, "_run_mac", lambda spec, script, timeout: '{"ok": true, "result": 3}')
-    assert adobe.run_jsx(" InDesign ", "return 3;") == 3
-    assert seen == ["indesign"]
-
 
 
 # ------------------------------------------------------------ linger and marker owners
@@ -346,38 +305,6 @@ def test_working_and_mark_active_install_cleanup(g, monkeypatch):
         pass
     g.mark_active()
     assert calls == [1, 1]
-
-
-# ------------------------------------------------------------ AutoCAD bridge hooks
-GLOWING = ["info", "layers", "entities", "run_commands", "run_lisp", "read_result", "open_file", "capture"]
-
-
-def test_autocad_work_calls_glow_on_windows_only(g, monkeypatch):
-    from arch_apps_mcp import autocad
-    for name in GLOWING:
-        assert hasattr(getattr(autocad, name), "__wrapped__"), name
-    assert not hasattr(autocad.check_connection, "__wrapped__")
-    seen = _record(g, monkeypatch)
-    monkeypatch.setattr(autocad, "IS_WIN", True)
-    with pytest.raises(BridgeError, match="No result yet"):
-        autocad.read_result("nope")
-    assert seen == ["autocad"]
-    monkeypatch.setattr(autocad, "IS_WIN", False)
-    with pytest.raises(BridgeError, match="No result yet"):
-        autocad.read_result("nope")
-    assert seen == ["autocad"]                                           # Mac: live mode draws it
-
-
-@pytest.mark.parametrize("win", [True, False])
-def test_autocad_end_live_ends_the_frame_on_both(g, monkeypatch, win):
-    from arch_apps_mcp import autocad
-    ended = []
-    monkeypatch.setattr(glow, "end_all", lambda include_busy=True: ended.append(include_busy))
-    monkeypatch.setattr(autocad, "IS_WIN", win)
-    monkeypatch.setattr(autocad.mac, "end_live", lambda: {"live_mode": "off"})
-    out = autocad.end_live()
-    assert ended == [False]                                              # calls still running keep theirs
-    assert ("not used on Windows" in out["live_mode"]) if win else out == {"live_mode": "off"}
 
 
 def test_end_all_can_keep_running_calls(g):

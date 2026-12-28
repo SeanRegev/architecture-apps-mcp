@@ -563,3 +563,11 @@ def test_a_file_name_cannot_start_a_rhino_command(monkeypatch, name):
     with pytest.raises(BridgeError, match="rename the file"):
         RhinoConnector().open_file("/villa/" + name)
     assert sent == []
+
+
+def test_the_bridge_scripts_stay_python2_compatible():
+    """Rhino 7 runs them with Python 2.7."""
+    for name in ("arch_apps_rhino_bridge.py", "arch_apps_rhino_stop.py"):
+        code = (fakes.ADDON / name).read_text(encoding="utf-8")
+        compile(code, name, "exec")
+        assert not any(new in code for new in (' f"', " f'", "nonlocal", "->")), name

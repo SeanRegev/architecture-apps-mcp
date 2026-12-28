@@ -7,6 +7,7 @@ import types
 import pytest
 from fakes.autocad import APP, OLD_APP, LiveLoop, Mac, fresh_computer, set_up
 
+from arch_apps_mcp import glow
 from arch_apps_mcp.connectors.autocad import AutocadConnector, scripts, setup
 from arch_apps_mcp.connectors.autocad.mac import app as mac_app
 from arch_apps_mcp.connectors.autocad.mac import backend, connecting, folder, messages
@@ -108,6 +109,12 @@ def test_work_in_live_mode(app, loop):
     assert loop.jobs[-1] == '(command "_.LINE" "0,0" "100,0" "")'
     assert app.run_lisp("(setq a 1)")["result"] is True
     assert app.hand_back() == {"live_mode": "off; AutoCAD is the user's again"}
+
+
+def test_handing_back_takes_the_frame_away_but_not_from_running_calls(app, monkeypatch):
+    ended = []
+    monkeypatch.setattr(glow, "end_all", lambda include_busy=True: ended.append(include_busy))
+    assert app.hand_back() == {"live_mode": "already off"} and ended == [False]
 
 
 def test_its_document(app, loop):

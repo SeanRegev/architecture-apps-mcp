@@ -10,30 +10,6 @@ from .settings import read_only
 # Patterns that suggest a script deletes or discards the user's work.
 # This is a heuristic safety net, not a sandbox: the skill also tells Claude to ask first.
 _COMMON = [r"\bos\.(remove|unlink|rmdir)\b", r"\bshutil\.rmtree\b", r"\bFile\.Delete\b"]
-_DESTRUCTIVE = {
-    "autocad": [
-        r"(^|[\s_.\-(])(erase|purge|laydel|overkill)\b",
-        r"\bentdel\b",
-        r"\bvla-(delete|erase)\b",
-        r"\.(Delete|Erase)\(",
-    ],
-    "rhino": [
-        r"\bDelete\w*\(",
-        r"\bPurge\w*\(",
-        r"(^|[\s_\-!])(Delete|Purge|DeleteLayer)\b",
-    ],
-    "revit": [r"\.Delete\(", r"\bPurge\w*\b"],
-    "adobe": [
-        r"\.remove(All)?\s*\(",
-        r"\.deleteAll\s*\(",
-        r"DONOTSAVECHANGES",
-        r"SaveOptions\.NO\b",
-    ],
-}
-
-
-def guard(app: str, code: str, allow_delete: bool) -> None:
-    check_script(_DESTRUCTIVE.get(app, ()), code, allow_delete)
 
 
 def check_script(destructive: Iterable[str], code: str, allow_delete: bool) -> None:

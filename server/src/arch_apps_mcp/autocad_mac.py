@@ -45,6 +45,7 @@ KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode 
 CHECK_PREFIX = "check-"         # job id prefix of health checks (their busy file: job-check-<id>.busy)
 _lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
 _keep = {"thread": None, "last_step": 0.0, "last_check": None}
+_worked = {"here": False}  # a real job ran in AutoCAD since this server started (end_live keeps it)
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
 LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
@@ -337,6 +338,11 @@ def _mark_real_job_end() -> None:
         pass
 
 
+def claude_worked_here() -> bool:
+    """True once AutoCAD answered a real job of Claude's (not a health check) in this server process."""
+    return _worked["here"]
+
+
 def health_check(timeout: float = 20) -> bool:
     """A tiny job: tells whether AutoCAD answers, and resets live mode's wait."""
     if not _lock.acquire(blocking=False):
@@ -419,6 +425,7 @@ def _run(code: str, timeout: float = 60, check: bool = False) -> dict:
             pass
     if not check:
         _mark_real_job_end()  # the blue frame lingers a few seconds after a real job
+        _worked["here"] = True
     if text.startswith("ERROR: "):
         raise BridgeError(f"AutoCAD reported an error: {text[7:]}")
     value = parse(text)

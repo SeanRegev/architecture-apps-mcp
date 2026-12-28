@@ -26,6 +26,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
+    monkeypatch.setattr(autocad_mac, "_worked", {"here": False})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
     yield
@@ -357,6 +358,29 @@ def test_health_check_never_cuts_into_a_running_step():
     with autocad_mac._lock:                                       # a real step is running
         assert autocad_mac.health_check() is True                 # skipped, no second job sent
     assert not (folder() / "pending.txt").exists()
+
+
+# ------------------------------------------------------------ did Claude work in AutoCAD
+def test_a_real_step_counts_as_having_worked_there(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
+    fake = FakeAutoCAD(folder())
+    try:
+        assert autocad_mac.health_check() is True
+        assert not autocad_mac.claude_worked_here()               # a health check is not work
+        autocad_mac.run("(princ)", timeout=5)
+        autocad_mac.end_live(wait=2)
+    finally:
+        fake.stop()
+    assert autocad_mac.claude_worked_here()                       # still known after handing back
+
+
+def test_a_refused_connection_is_not_work(monkeypatch):
+    def refused():
+        raise BridgeError(autocad_mac.BUSY)
+    monkeypatch.setattr(autocad_mac, "ensure_live", refused)
+    with pytest.raises(BridgeError):
+        autocad_mac.run("(princ)", timeout=1)
+    assert not autocad_mac.claude_worked_here()
 
 
 # ------------------------------------------------------------ the frame shows only while Claude works

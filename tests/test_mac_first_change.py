@@ -2,7 +2,6 @@
 import subprocess
 import sys
 import time
-import types
 from pathlib import Path
 
 import pytest
@@ -12,9 +11,10 @@ sys.path.insert(0, str(ROOT / "server" / "src"))
 
 from arch_apps_mcp import adobe, autocad, autocad_mac, installer, launcher, revit, rhino, server  # noqa: E402
 from arch_apps_mcp.versions import sync  # noqa: E402
-from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.connectors.rhino import client  # noqa: E402
+from arch_apps_mcp.core import settings, system  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
-from test_apps_sync import FakeRhino  # noqa: E402
+from fakes.rhino import FakeRhino  # noqa: E402
 
 OLD = "/Applications/Autodesk/AutoCAD 2025/AutoCAD 2025.app"
 NEW = "/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"
@@ -132,7 +132,7 @@ def rhino_only(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "IS_WIN", False)
     monkeypatch.setattr(adobe, "IS_WIN", False)
     monkeypatch.setattr(adobe, "IS_MAC", True)
-    monkeypatch.setattr(sync, "sys", types.SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(system, "name", lambda: "mac")
     monkeypatch.setattr(launcher, "find", lambda app, version="": [NEW])
     monkeypatch.setattr(installer, "LAST", [])
     monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})
@@ -144,20 +144,22 @@ def rhino_only(tmp_path, monkeypatch):
     proj.mkdir()
     model = proj / "model.3dm"
     model.write_bytes(b"one")
-    rh = FakeRhino(mac_os=True)
+    rh = FakeRhino()
+    rh.on_mac = True
     rh.open_works = False  # opening is only answered, the model stays as it is
     rh.add(model, modified=True)
     png = tmp_path / "view.png"
 
-    def rhino_call(op, **kw):
+    def rhino_call(op, timeout=120, **kw):
         if op == "capture":
             png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0\0\0\x01\0\0\0\x01")
             return {"path": str(png)}
         if op == "layers":
             return {"layers": []}
-        return rh.call(op, **kw)
+        return rh.request(op, timeout, **kw)
 
-    monkeypatch.setattr(rhino, "call", rhino_call)
+    monkeypatch.setattr(rhino, "call", rhino_call)      # the tools
+    monkeypatch.setattr(client, "request", rhino_call)  # saving versions
     monkeypatch.setattr(rhino, "running", lambda: {"connected": True})
     monkeypatch.setattr(revit, "running", lambda: {"connected": False, "note": revit.NOT_RUNNING})
     return ran, proj, model

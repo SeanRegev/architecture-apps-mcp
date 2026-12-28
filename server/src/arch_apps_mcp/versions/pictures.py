@@ -1,13 +1,10 @@
 """A small picture with every version (Phase 2, mission 2C).
 
 When a version is saved, each document that is open in an app, belongs to the project, changed
-in that version AND is the app's active document (a capture shows what is on screen) gets a picture taken with the app's existing capture code:
-  rhino.call("capture", width=..., height=...)  -> {"path": png}
-  autocad.capture(zoom_extents=False) -> png bytes   (Mac needs live mode; skip when off)
-  revit.call("capture", {"view": "", "size": ...})  (see server.revit_capture_view for the shape)
-  adobe.capture(app, "", max_size) -> (png bytes, info)
-Pictures are about PICTURE_SIZE px on the long side (ask the app for that size; AutoCAD returns its
-own size, keep it as is; no new image library). They are stored inside the project's `.archgit`
+in that version AND is the app's active document (a capture shows what is on screen) gets a picture,
+taken by the app's connector: picture(PICTURE_SIZE).
+Pictures are about PICTURE_SIZE px on the long side (the app is asked for that size; what it gives is
+kept as is, there is no image library to resize it). They are stored inside the project's `.archgit`
 folder (never as loose files in the project), keyed by the full commit id, with a small JSON index.
 A failed or impossible capture is skipped and reported, never an error: the version is already saved.
 Pictures are never deleted by undo (a version that is undone simply isn't shown any more).
@@ -16,8 +13,8 @@ CONTRACT. `path` = any file/folder inside the project (like project.py). `ref` =
 project.py accepts (id prefix, option, approval, HEAD, HEAD~N). Files relative, forward slashes.
 
 A capture shows the app's ACTIVE document, so a picture is only taken of a file that is the active
-document of its app right now (checked with the app's info call: Rhino/Revit/AutoCAD "path",
-Adobe activeDocument.fullName). Nothing about the user's view changes (no zoom).
+document of its app right now (the connector's active_document()). Nothing about the user's view
+changes (no zoom).
 
 Storage: <root>/.archgit/pictures/<full commit id>/<n>.png plus index.json there:
   [{"file", "app", "png": "<n>.png", "width", "height"}]
@@ -29,8 +26,10 @@ import os
 import re
 from pathlib import Path
 
-from .. import adobe, autocad, revit, rhino
-from ..core import errors, files
+from ..connectors import registry
+from ..connectors.base import AppConnector
+from ..core import activity
+from ..core.errors import BridgeError
 from . import project, sync
 from .project import ProjectError
 
@@ -39,9 +38,6 @@ PICTURE_SIZE = 800
 _DIR = "pictures"
 _INDEX = "index.json"
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
-_LABELS = {"rhino": "Rhino", "autocad": "AutoCAD", "revit": "Revit", "illustrator": "Illustrator",
-           "indesign": "InDesign", "photoshop": "Photoshop"}
-_ADOBE = ("illustrator", "indesign", "photoshop")
 
 
 # ------------------------------------------------------------------ small helpers
@@ -83,36 +79,73 @@ def _rel(f: str) -> str:
     return "/".join(parts)
 
 
-# ------------------------------------------------------------------ per app
+# ------------------------------------------------------------------ taking one picture
 
-def _active_path(app: str) -> str:
-    """Full path of the active document of `app` ("" when it has none or was never saved)."""
-    if app == "rhino":
-        return str(rhino.call("info", timeout=20).get("path") or "")
-    if app == "autocad":
-        if not autocad.IS_WIN and not autocad.mac.is_live():
-            raise errors.BridgeError("Claude isn't in AutoCAD right now, so there is no picture of the drawing")
-        return str(autocad.info().get("path") or "")
-    if app == "revit":
-        return str(revit.call("info").get("path") or "")
-    if app in _ADOBE:
-        return str(adobe.info(app).get("path") or "")
-    raise errors.BridgeError(f"no pictures for {app}")
+class _NoPicture(Exception):
+    """This app can't give a picture of the file; the message is the plain reason."""
 
 
-def _capture(app: str) -> bytes:
-    """PNG bytes of the active document of `app`, about PICTURE_SIZE px on the long side."""
-    if app == "rhino":
-        data = rhino.call("capture", timeout=60, width=PICTURE_SIZE, height=PICTURE_SIZE * 3 // 4,
-                          zoom_extents=False)
-        return files.take_image(data["path"], prefix_fallback=False)
-    if app == "autocad":
-        return autocad.capture(False)
-    if app == "revit":
-        data = revit.call("capture", {"view": "", "size": PICTURE_SIZE}, timeout=180)
-        return files.take_image(data["path"])
-    data, _ = adobe.capture(app, "", PICTURE_SIZE)
-    return data
+def _why(connector: AppConnector, action: str, e: Exception) -> str:
+    """The error in words. One that nobody planned for is also written to the activity log."""
+    if not isinstance(e, BridgeError):
+        activity.error(connector.name, action, e)
+    return str(e)
+
+
+class _ActiveDocuments:
+    """Which document each app has in front. Every app is asked once, also when it can't answer."""
+
+    def __init__(self) -> None:
+        self._known: dict[str, str | _NoPicture] = {}
+
+    def of(self, connector: AppConnector) -> str:
+        """Full path, "" when there is none or it was never saved. _NoPicture: the app can't say."""
+        if connector.name not in self._known:
+            self._known[connector.name] = self._ask(connector)
+        answer = self._known[connector.name]
+        if isinstance(answer, _NoPicture):
+            raise answer
+        return answer
+
+    @staticmethod
+    def _ask(connector: AppConnector) -> str | _NoPicture:
+        try:
+            return connector.active_document() or ""
+        except Exception as e:  # noqa: BLE001 - never fail: the version is already saved
+            why = _why(connector, "active document", e)
+            return _NoPicture(f"{connector.label} couldn't be asked which document is active: {why}")
+
+
+def _take(connector: AppConnector, file: Path, active: _ActiveDocuments) -> tuple[bytes, tuple[int, int]]:
+    """(PNG, its size) of `file`, which is open in the app. _NoPicture when that isn't possible."""
+    front = active.of(connector)
+    if not front or not _same_file(front, str(file)):
+        raise _NoPicture(f"not the active document in {connector.label}")
+    try:
+        data = connector.picture(PICTURE_SIZE)
+    except Exception as e:  # noqa: BLE001 - never fail: the version is already saved
+        why = _why(connector, "picture", e)
+        raise _NoPicture(f"{connector.label} couldn't take the picture: {why}") from e
+    size = _png_size(data)
+    if size is None:
+        raise _NoPicture(f"{connector.label} didn't give a PNG picture")
+    return bytes(data), size
+
+
+def _store(folder: Path, rel: str, app: str, data: bytes, size: tuple[int, int]) -> None:
+    """Write the picture and its line in the index; it replaces an earlier one of the same file."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        index = [e for e in _read_index(folder) if e.get("file") != rel]
+        used = {e.get("png") for e in index}
+        n = 1
+        while f"{n}.png" in used or (folder / f"{n}.png").exists():
+            n += 1
+        _write(folder / f"{n}.png", data)
+        index.append({"file": rel, "app": app, "png": f"{n}.png", "width": size[0], "height": size[1]})
+        _write(folder / _INDEX, json.dumps(index, indent=1).encode("utf-8"))
+    except OSError as e:
+        raise _NoPicture(f"the picture couldn't be stored: {e}") from e
 
 
 # ------------------------------------------------------------------ the contract
@@ -127,68 +160,28 @@ def capture_for_version(root: str, commit_id: str, files: list[str]) -> dict:
     if not wanted:
         return {"pictures": made, "skipped": skipped}
     try:
-        docs = sync.open_documents(root).get("documents") or []
+        docs = sync.open_documents(root)["documents"]
     except Exception as e:  # noqa: BLE001 - never fail: the version is already saved
+        activity.error("project", "pictures", e)
         reason = f"couldn't find out which files are open in the apps ({e})"
         return {"pictures": made, "skipped": [{"file": f, "reason": reason} for f in wanted]}
-    open_in: dict[str, list[str]] = {}
+    open_in: dict[str, list[AppConnector]] = {}
     for d in docs:
-        if isinstance(d, dict) and d.get("app") in _LABELS and d.get("path"):
-            apps = open_in.setdefault(_rel(d["path"]), [])
-            if d["app"] not in apps:
-                apps.append(d["app"])
+        open_in.setdefault(d["path"], []).append(registry.get(d["app"]))
 
-    active: dict[str, str | Exception] = {}  # one info call per app
+    active = _ActiveDocuments()
     folder = _folder(root, commit_id)
-    index = _read_index(folder)
     for rel in wanted:
-        apps = open_in.get(rel)
-        if not apps:
-            skipped.append({"file": rel, "reason": "not open in an app"})
-            continue
-        full = str(Path(root) / rel)
-        reasons = []
-        for app in apps:
-            label = _LABELS[app]
-            if app not in active:
-                try:
-                    active[app] = _active_path(app)
-                except Exception as e:  # noqa: BLE001
-                    active[app] = e
-            cur = active[app]
-            if isinstance(cur, Exception):
-                reasons.append(f"{label} couldn't be asked which document is active: {cur}")
-                continue
-            if not cur or not _same_file(cur, full):
-                reasons.append(f"not the active document in {label}")
-                continue
+        reasons = [] if rel in open_in else ["not open in an app"]
+        for connector in open_in.get(rel, []):
             try:
-                data = _capture(app)
-            except Exception as e:  # noqa: BLE001
-                reasons.append(f"{label} couldn't take the picture: {e}")
+                _store(folder, rel, connector.name, *_take(connector, Path(root) / rel, active))
+            except _NoPicture as e:
+                reasons.append(str(e))
                 continue
-            size = _png_size(data)
-            if size is None:
-                reasons.append(f"{label} didn't give a PNG picture")
-                continue
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-                index = [e for e in index if e.get("file") != rel]
-                used = {e.get("png") for e in index}
-                n = 1
-                while f"{n}.png" in used or (folder / f"{n}.png").exists():
-                    n += 1
-                _write(folder / f"{n}.png", bytes(data))
-                index.append({"file": rel, "app": app, "png": f"{n}.png",
-                              "width": size[0], "height": size[1]})
-                _write(folder / _INDEX, json.dumps(index, indent=1).encode("utf-8"))
-            except OSError as e:
-                reasons.append(f"the picture couldn't be stored: {e}")
-                continue
-            made.append({"file": rel, "app": app})
-            reasons = []
+            made.append({"file": rel, "app": connector.name})
             break
-        if reasons:
+        else:
             skipped.append({"file": rel, "reason": "; ".join(reasons)})
     return {"pictures": made, "skipped": skipped}
 

@@ -1,33 +1,21 @@
 """Black-box tests of the pictures contract (versions/pictures.py docstrings, Phase 2C).
 
-A real temporary project; sync.open_documents and the apps' capture calls are faked and
-answer with tiny valid PNGs of a known size, so every stored picture can be checked byte for byte.
+A real temporary project; the apps are made-up connectors (tests/fakes/connector.py) under real names,
+and answer with tiny valid PNGs of a known size, so every stored picture can be checked byte for byte.
 """
 import json
 import struct
-import sys
-import zlib
+import types
 from pathlib import Path
 
 import pytest
+from fakes.connector import FakeConnector, install, png
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "server" / "src"))
-
-from arch_apps_mcp import adobe, autocad, revit, rhino  # noqa: E402
-from arch_apps_mcp.versions import pictures as vp, project, sync  # noqa: E402
-from arch_apps_mcp.core import settings  # noqa: E402
-from arch_apps_mcp.versions.project import ProjectError  # noqa: E402
-from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
-
-
-def png(w: int, h: int, shade: int = 0) -> bytes:
-    """A valid grayscale PNG of w x h pixels (all one shade)."""
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-    raw = b"".join(b"\x00" + bytes([shade]) * w for _ in range(h))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+from arch_apps_mcp.core import settings
+from arch_apps_mcp.core.errors import BridgeError
+from arch_apps_mcp.versions import pictures as vp
+from arch_apps_mcp.versions import project, sync
+from arch_apps_mcp.versions.project import ProjectError
 
 
 def png_size(data: bytes) -> tuple[int, int]:
@@ -51,77 +39,20 @@ def proj(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def apps(proj, tmp_path, monkeypatch):
-    """Open documents and the capture calls of each app. st["open"] = what is open right now."""
-    st = {"open": [], "asked": [], "fail": {}, "pngs": {}}
-    shots = tmp_path / "shots"
-    shots.mkdir()
+def apps(proj, monkeypatch):
+    """Four open apps. show(rhino="model.3dm", ...) = what is open right now, and in front."""
+    connectors = {name: FakeConnector(name, label) for name, label in (
+        ("rhino", "Rhino"), ("autocad", "AutoCAD"), ("revit", "Revit"), ("illustrator", "Illustrator"))}
+    connectors["autocad"].shot = png(1234, 567, 20)  # AutoCAD's own size: kept as is
+    install(monkeypatch, *connectors.values())
 
-    def open_documents(root):
-        assert Path(root).resolve() == proj
-        if "open_documents" in st["fail"]:
-            raise st["fail"]["open_documents"]
-        return {"documents": [dict(d, unsaved=False) for d in st["open"]], "skipped": []}
+    def show(**files):
+        for name, connector in connectors.items():
+            connector.docs, connector.front = [], None
+            if name in files:
+                connector.add(proj / files[name])
 
-    def failing(app):
-        if app in st["fail"]:
-            raise st["fail"][app]
-
-    def active(app):
-        """The app's active document = the last one of that app in st["open"] (absolute path)."""
-        docs = [d for d in st["open"] if d["app"] == app]
-        return str(proj / docs[-1]["path"]) if docs else "(not saved yet)"
-
-    def write_png(name, data):
-        p = shots / f"{name}-{len(st['asked'])}.png"
-        p.write_bytes(data)
-        return str(p)
-
-    def rhino_call(op, timeout=120, **params):
-        if op == "capture":
-            st["asked"].append(("rhino", max(params.get("width", 0), params.get("height", 0))))
-            failing("rhino")
-            w, h = params.get("width") or 800, params.get("height") or 600
-            data = st["pngs"].get("rhino") or png(w, h, 10)
-            st["last_rhino"] = data
-            return {"path": write_png("rhino", data), "view": "Perspective"}
-        if op == "info":
-            return {"path": active("rhino")}
-        failing("rhino")
-        return {"result": None, "output": "", "changes": {}}
-
-    def acad_capture(zoom_extents=False):
-        st["asked"].append(("autocad", None))
-        failing("autocad")
-        return st["pngs"].get("autocad") or png(1234, 567, 20)  # AutoCAD's own size: kept as is
-
-    def revit_call(op, payload=None, timeout=180):
-        if op == "capture":
-            st["asked"].append(("revit", (payload or {}).get("size")))
-            failing("revit")
-            s = (payload or {}).get("size") or 800
-            return {"path": write_png("revit", st["pngs"].get("revit") or png(s, s // 2, 30))}
-        if op == "info":
-            return {"path": active("revit")}
-        failing("revit")
-        return {"result": None, "output": "", "changes": {}}
-
-    def adobe_capture(app, which="", max_size=1600):
-        st["asked"].append((app, max_size))
-        failing(app)
-        return st["pngs"].get(app) or png(max_size, max_size // 4, 40), {"document": "board.ai"}
-
-    monkeypatch.setattr(sync, "open_documents", open_documents)
-    monkeypatch.setattr(rhino, "call", rhino_call)
-    monkeypatch.setattr(autocad, "capture", acad_capture)
-    monkeypatch.setattr(autocad, "IS_WIN", True)
-    monkeypatch.setattr(revit, "call", revit_call)
-    monkeypatch.setattr(adobe, "capture", adobe_capture)
-    # A picture shows the app's ACTIVE document, so only that one is pictured (contract).
-    monkeypatch.setattr(autocad, "info", lambda: {"path": active("autocad")})
-    monkeypatch.setattr(adobe, "info", lambda app: {"path": active(app)})
-    monkeypatch.setattr(adobe, "is_running", lambda app: True)
-    return st
+    return types.SimpleNamespace(show=show, **connectors)
 
 
 def save(root: Path, message: str, **changes) -> dict:
@@ -143,7 +74,7 @@ def by_file(items):
 
 def test_capture_takes_pictures_of_changed_files_open_in_an_app(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "autocad", "path": "plans/ground.dwg"}]
+    apps.show(rhino="model.3dm", autocad="plans/ground.dwg")
     out = vp.capture_for_version(str(proj), c["id"], ["model.3dm", "plans/ground.dwg", "notes.txt"])
     assert sorted((p["file"], p["app"]) for p in out["pictures"]) == [("model.3dm", "rhino"),
                                                                      ("plans/ground.dwg", "autocad")]
@@ -152,10 +83,10 @@ def test_capture_takes_pictures_of_changed_files_open_in_an_app(proj, apps):
 
 def test_capture_ignores_open_documents_that_did_not_change(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "revit", "path": "house.rvt"}]
+    apps.show(rhino="model.3dm", revit="house.rvt")
     out = vp.capture_for_version(str(proj), c["id"], ["model.3dm"])
     assert [p["file"] for p in out["pictures"]] == ["model.3dm"]
-    assert all(a != "revit" for a, _ in apps["asked"])  # not even asked
+    assert not apps.revit.asked("picture")  # not even asked
 
 
 def test_capture_with_nothing_open_takes_no_pictures(proj, apps):
@@ -167,18 +98,17 @@ def test_capture_with_nothing_open_takes_no_pictures(proj, apps):
 
 def test_apps_are_asked_for_about_picture_size(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "revit", "path": "house.rvt"},
-                    {"app": "illustrator", "path": "board.ai"}]
+    apps.show(rhino="model.3dm", revit="house.rvt", illustrator="board.ai")
     vp.capture_for_version(str(proj), c["id"], ["model.3dm", "house.rvt", "board.ai"])
-    asked = dict(apps["asked"])
-    assert asked["rhino"] == vp.PICTURE_SIZE == 800
-    assert asked["revit"] == vp.PICTURE_SIZE
-    assert asked["illustrator"] == vp.PICTURE_SIZE
+    assert vp.PICTURE_SIZE == 800
+    for app in (apps.rhino, apps.revit, apps.illustrator):
+        assert ("picture", vp.PICTURE_SIZE) in app.calls
 
 
 def test_stored_picture_sizes_are_read_from_the_png(proj, apps):
+    apps.rhino.shot = png(800, 600)
     c = save(proj, "first")
-    apps["open"] = [{"app": "autocad", "path": "plans/ground.dwg"}, {"app": "rhino", "path": "model.3dm"}]
+    apps.show(autocad="plans/ground.dwg", rhino="model.3dm")
     vp.capture_for_version(str(proj), c["id"], ["plans/ground.dwg", "model.3dm"])
     pics = by_file(vp.pictures(str(proj), c["id"]))
     assert (pics["plans/ground.dwg"]["width"], pics["plans/ground.dwg"]["height"]) == (1234, 567)
@@ -190,8 +120,8 @@ def test_stored_picture_sizes_are_read_from_the_png(proj, apps):
 
 def test_a_failed_capture_is_skipped_with_a_reason_never_raised(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "autocad", "path": "plans/ground.dwg"}]
-    apps["fail"]["rhino"] = BridgeError("Rhino didn't answer in time.")
+    apps.show(rhino="model.3dm", autocad="plans/ground.dwg")
+    apps.rhino.fail["picture"] = BridgeError("Rhino didn't answer in time.")
     out = vp.capture_for_version(str(proj), c["id"], ["model.3dm", "plans/ground.dwg"])
     assert [p["file"] for p in out["pictures"]] == ["plans/ground.dwg"]
     skipped = by_file(out["skipped"])
@@ -201,46 +131,43 @@ def test_a_failed_capture_is_skipped_with_a_reason_never_raised(proj, apps):
 
 def test_an_unexpected_exception_in_capture_is_skipped(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "revit", "path": "house.rvt"}]
-    apps["fail"]["revit"] = RuntimeError("view is a schedule")
+    apps.show(revit="house.rvt")
+    apps.revit.fail["picture"] = RuntimeError("view is a schedule")
     out = vp.capture_for_version(str(proj), c["id"], ["house.rvt"])
     assert out["pictures"] == [] and [s["file"] for s in out["skipped"]] == ["house.rvt"]
 
 
-def test_open_documents_failing_never_raises(proj, apps):
+def test_open_documents_failing_never_raises(proj, apps, monkeypatch):
+    def explode(root):
+        raise RuntimeError("apps exploded")
+
     c = save(proj, "first")
-    apps["fail"]["open_documents"] = RuntimeError("apps exploded")
+    monkeypatch.setattr(sync, "open_documents", explode)
     out = vp.capture_for_version(str(proj), c["id"], ["model.3dm"])
     assert out["pictures"] == []
 
 
-def test_mac_autocad_without_live_mode_is_skipped_not_raised(proj, apps, monkeypatch):
+def test_app_that_cant_say_what_is_active_is_skipped_not_raised(proj, apps):
     c = save(proj, "first")
-    from arch_apps_mcp import autocad_mac
-    monkeypatch.setattr(autocad, "IS_WIN", False)
-    monkeypatch.setattr(autocad_mac, "is_live", lambda: False)
-
-    def no_live(zoom_extents=False):
-        raise BridgeError(autocad_mac.LIVE_HINT)
-
-    monkeypatch.setattr(autocad, "capture", no_live)
-    apps["open"] = [{"app": "autocad", "path": "plans/ground.dwg"}]
+    apps.show(autocad="plans/ground.dwg")
+    apps.autocad.fail["active_document"] = BridgeError("Claude isn't in AutoCAD right now")
     out = vp.capture_for_version(str(proj), c["id"], ["plans/ground.dwg"])
     assert out["pictures"] == [] and [s["file"] for s in out["skipped"]] == ["plans/ground.dwg"]
+    assert not apps.autocad.asked("picture")
 
 
 def test_a_capture_that_is_not_a_png_never_raises(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "autocad", "path": "plans/ground.dwg"}]
-    apps["pngs"]["autocad"] = b"not a picture"
+    apps.show(autocad="plans/ground.dwg")
+    apps.autocad.shot = b"not a picture"
     vp.capture_for_version(str(proj), c["id"], ["plans/ground.dwg"])
     vp.pictures(str(proj), c["id"])  # must not raise either
 
 
 def test_capture_result_is_json_safe(proj, apps):
     c = save(proj, "first")
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}]
-    apps["fail"]["autocad"] = BridgeError("x")
+    apps.show(rhino="model.3dm")
+    apps.autocad.fail["picture"] = BridgeError("x")
     out = vp.capture_for_version(str(proj), c["id"], ["model.3dm", "plans/ground.dwg"])
     assert json.loads(json.dumps(out)) == out
     assert json.loads(json.dumps(vp.pictures(str(proj), c["id"]))) == vp.pictures(str(proj), c["id"])
@@ -251,8 +178,7 @@ def test_capture_result_is_json_safe(proj, apps):
 def test_pictures_are_stored_only_inside_archgit(proj, apps):
     c = save(proj, "first")
     before = loose_files(proj)
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "autocad", "path": "plans/ground.dwg"},
-                    {"app": "illustrator", "path": "board.ai"}]
+    apps.show(rhino="model.3dm", autocad="plans/ground.dwg", illustrator="board.ai")
     vp.capture_for_version(str(proj), c["id"], ["model.3dm", "plans/ground.dwg", "board.ai"])
     assert loose_files(proj) == before
     assert project.status(str(proj))["clean"] is True  # nothing new for the project to track
@@ -264,8 +190,8 @@ def test_pictures_are_stored_only_inside_archgit(proj, apps):
 
 def test_stored_bytes_are_exactly_what_the_app_returned(proj, apps):
     c = save(proj, "first")
-    apps["pngs"]["autocad"] = png(300, 200, 77)
-    apps["open"] = [{"app": "autocad", "path": "plans/ground.dwg"}]
+    apps.autocad.shot = png(300, 200, 77)
+    apps.show(autocad="plans/ground.dwg")
     vp.capture_for_version(str(proj), c["id"], ["plans/ground.dwg"])
     assert vp.picture_bytes(str(proj), c["id"], "plans/ground.dwg") == png(300, 200, 77)
 
@@ -273,7 +199,7 @@ def test_stored_bytes_are_exactly_what_the_app_returned(proj, apps):
 def test_pictures_survive_undo_of_the_version(proj, apps):
     save(proj, "first")
     c = save(proj, "second", **{"model.3dm": b"3dm v2"})
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}]
+    apps.show(rhino="model.3dm")
     vp.capture_for_version(str(proj), c["id"], ["model.3dm"])
     stored = vp.pictures(str(proj), c["id"])[0]["png"]
     project.undo_last_operation(str(proj))
@@ -286,21 +212,21 @@ def test_pictures_survive_undo_of_the_version(proj, apps):
 def history(proj, apps):
     """Two versions on main (approval on the first), one on option B, each with its own picture."""
     c1 = save(proj, "first")
-    apps["pngs"]["rhino"] = png(800, 100, 1)
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}]
+    apps.rhino.shot = png(800, 100, 1)
+    apps.show(rhino="model.3dm")
     vp.capture_for_version(str(proj), c1["id"], ["model.3dm"])
     project.tag(str(proj), "client approved", ref=c1["id"])
 
     c2 = save(proj, "second", **{"model.3dm": b"3dm v2", "plans__ground.dwg": b"dwg v2"})
-    apps["pngs"]["rhino"] = png(800, 200, 2)
-    apps["pngs"]["autocad"] = png(640, 480, 3)
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}, {"app": "autocad", "path": "plans/ground.dwg"}]
+    apps.rhino.shot = png(800, 200, 2)
+    apps.autocad.shot = png(640, 480, 3)
+    apps.show(rhino="model.3dm", autocad="plans/ground.dwg")
     vp.capture_for_version(str(proj), c2["id"], ["model.3dm", "plans/ground.dwg"])
 
     project.create_branch(str(proj), "Option B")
     c3 = save(proj, "option b roof", **{"model.3dm": b"3dm b"})
-    apps["pngs"]["rhino"] = png(800, 300, 4)
-    apps["open"] = [{"app": "rhino", "path": "model.3dm"}]
+    apps.rhino.shot = png(800, 300, 4)
+    apps.show(rhino="model.3dm")
     vp.capture_for_version(str(proj), c3["id"], ["model.3dm"])
     project.switch(str(proj), "main")
     return c1, c2, c3

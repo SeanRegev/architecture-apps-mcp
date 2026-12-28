@@ -7,13 +7,11 @@ import time
 from pathlib import Path
 
 import pytest
+from fakes.connector import FakeConnector, install, png
 
-from arch_apps_mcp import autocad, rhino
 from arch_apps_mcp.versions import project, storage_thin, sync, timeline
 from arch_apps_mcp.versions import pictures as vp
 from arch_apps_mcp.versions.project import ProjectError
-
-from test_version_pictures import png
 
 
 @pytest.fixture
@@ -223,14 +221,10 @@ def test_thinned_versions(tmp_path, monkeypatch):
 
 
 def test_pictures(proj, clock, monkeypatch):
-    docs: list[dict] = []
-    monkeypatch.setattr(sync, "open_documents", lambda root: {"documents": list(docs),
-                                                                   "skipped": []})
-    monkeypatch.setattr(autocad, "IS_WIN", True)
-    monkeypatch.setattr(autocad, "info", lambda: {"path": str(proj / "plan.dwg")})
-    monkeypatch.setattr(autocad, "capture", lambda zoom_extents=False: png(800, 450))
-    monkeypatch.setattr(rhino, "call", lambda op, timeout=120, **kw: {"path": ""})
-    docs.append({"app": "autocad", "path": "plan.dwg", "unsaved": False})
+    draw = FakeConnector("autocad", "AutoCAD")
+    draw.shot = png(800, 450)
+    draw.add(proj / "plan.dwg")
+    install(monkeypatch, draw)
     a = save(proj, b"1", "first")
     r = vp.capture_for_version(str(proj), a["id"], a["added"])
     assert r["pictures"] == [{"file": "plan.dwg", "app": "autocad"}]

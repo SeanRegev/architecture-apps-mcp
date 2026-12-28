@@ -8,6 +8,7 @@ import contextlib
 from pathlib import Path
 
 from ... import glow
+from ...app_windows import AUTOCAD
 from ...core import system
 from ...core.errors import BridgeError
 from ..base import AppConnector, Document, Health, Reloaded, Saved, Toolbox, ToReload
@@ -25,7 +26,7 @@ class AutocadConnector(AppConnector):
     """AutoCAD (not LT) on Windows and Mac."""
 
     name = "autocad"
-    label = "AutoCAD"
+    label = AUTOCAD.label
     guide = "autocad"
     program = PROGRAM
     destructive = (
@@ -144,6 +145,12 @@ class AutocadConnector(AppConnector):
     def hand_back(self) -> dict:
         glow.end_all(include_busy=False)  # the blue frame goes away now instead of after its short linger
         return self._app.hand_back()
+
+    def finished(self) -> bool:
+        return self._app.finished()
+
+    def is_let_in(self) -> bool:
+        return self._app.is_let_in()
 
     # ---- its tools and setup
     def register_tools(self, toolbox: Toolbox) -> None:

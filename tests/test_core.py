@@ -62,3 +62,41 @@ def test_hidden_errors_are_written_to_the_activity_log(tmp_path, monkeypatch):
         activity.error("rhino", "automatic version", e)
     text = (tmp_path / "logs" / "activity.log").read_text(encoding="utf-8")
     assert "automatic version FAILED" in text and "KeyError: 'layers'" in text
+
+
+def test_a_version_is_read_from_the_apps_own_folders_on_windows(tmp_path, monkeypatch):
+    root = tmp_path / "x7c8z2024" / "PF"   # digits above the app folders must not count as a version
+    for year in (2024, 2026):
+        exe = root / "Autodesk" / f"Revit {year}" / "Revit.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("")
+    program = programs.Program(windows=(str(root / "Autodesk" / "Revit *" / "Revit.exe"),))
+    monkeypatch.setattr(system, "name", lambda: "win")
+    assert [Path(f).parent.name for f in programs.find_installed(program)] == ["Revit 2026", "Revit 2024"]
+    assert [Path(f).parent.name for f in programs.find_installed(program, "2024")] == ["Revit 2024"]
+
+
+def test_side_programs_in_the_apps_folder_are_never_picked(tmp_path, monkeypatch):
+    """AutoCAD's folder also holds Plot Style Editor and others: never open those instead."""
+    folder = tmp_path / "AutoCAD 2026"
+    for name in ("AutoCAD 2026", "AutoCAD Plot Style Editor", "Reset AutoCAD 2026", "Uninstall AutoCAD 2026"):
+        (folder / f"{name}.app").mkdir(parents=True)
+    monkeypatch.setattr(system, "name", lambda: "mac")
+    program = programs.Program(mac=(str(folder / "*.app"),))
+    assert [Path(f).name for f in programs.find_installed(program)] == ["AutoCAD 2026.app"]
+
+
+def test_starting_on_windows_detaches_and_passes_the_file(monkeypatch):
+    started = []
+    monkeypatch.setattr(system, "name", lambda: "win")
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: started.append((args, kw["creationflags"])))
+    programs.start("Rhino.exe", "house.3dm")
+    assert started == [(["Rhino.exe", "house.3dm"], 0x208)]
+
+
+def test_a_program_list_that_cant_be_read_means_not_running(monkeypatch):
+    def broken(*a, **k):
+        raise OSError("no tasklist")
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert programs.exe_is_running("Rhino.exe") is False

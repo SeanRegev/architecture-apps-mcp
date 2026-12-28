@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from string import Template
 
+from ...app_windows import PHOTOSHOP
 from ...core.programs import Program
 from .base import AdobeConnector
 from .scripts import Dialect
@@ -31,13 +32,13 @@ return {document:d.name, full_size_px:[w,h]};""")
 
 class PhotoshopConnector(AdobeConnector):
     name = "photoshop"
-    label = "Photoshop"
+    label = PHOTOSHOP.label
     program = Program(
         windows=(r"{pf}\Adobe\Adobe Photoshop *\Photoshop.exe",),
         mac=("/Applications/Adobe Photoshop */Adobe Photoshop*.app",),
         start_seconds=90,
-        windows_exe="Photoshop.exe",
-        mac_window_names=("adobe photoshop",),
+        windows_exe=PHOTOSHOP.exe,
+        mac_window_names=PHOTOSHOP.mac,
     )
     progid = "Photoshop.Application"
     bundle = "com.adobe.Photoshop"

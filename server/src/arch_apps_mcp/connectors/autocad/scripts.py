@@ -36,9 +36,8 @@ STATE = '(list (getvar "DWGPREFIX") (getvar "DWGNAME") (getvar "DBMOD") (getvar 
 
 def count_entities(layer: str, limit: int) -> str:
     """(total scanned ((type . count) ...) ((layer . count) ...)) of model space, or of one layer in it."""
-    name = layer.replace('"', '\\"')
-    wanted = f'(list (cons 410 "Model") (cons 8 "{name}"))' if layer else "'((410 . \"Model\"))"
-    return _ENTITIES.replace("FILTER", wanted).replace("LIMIT", str(int(limit)))
+    wanted = f'(list (cons 410 "Model") (cons 8 {quote(layer)}))' if layer else "'((410 . \"Model\"))"
+    return _ENTITIES.replace("LIMIT", str(int(limit))).replace("FILTER", wanted)
 
 
 def save_drawing(path: str) -> str:

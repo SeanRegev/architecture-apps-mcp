@@ -135,6 +135,12 @@ def test_a_drawing_without_a_file_is_no_document(app, loop, monkeypatch):
     assert app.documents() == []
 
 
+def test_a_layer_name_stays_a_name():
+    code = scripts.count_entities('A\\") (command "_.ERASE" "_ALL" "") (list "', 5)
+    assert '(cons 8 "A\\\\\\") (command \\"_.ERASE\\"' in code
+    assert '(cons 8 "LIMIT")' in scripts.count_entities("LIMIT", 5)
+
+
 def test_opens_a_file_in_the_autocad_that_is_open(app, mac, tmp_path):
     file = tmp_path / "וילה.dwg"
     file.write_bytes(b"AC1032")

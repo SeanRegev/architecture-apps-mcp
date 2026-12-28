@@ -2,9 +2,14 @@
 from __future__ import annotations
 
 from ..core.errors import BridgeError
+from .adobe import IllustratorConnector, InDesignConnector, PhotoshopConnector
 from .base import AppConnector
 
-CONNECTORS: tuple[AppConnector, ...] = ()
+CONNECTORS: tuple[AppConnector, ...] = (
+    IllustratorConnector(),
+    InDesignConnector(),
+    PhotoshopConnector(),
+)
 
 
 def names() -> tuple[str, ...]:

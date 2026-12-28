@@ -32,7 +32,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(markers, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
-    monkeypatch.setattr(autocad_mac, "_worked", {"here": False})
+    monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
     yield
@@ -383,6 +383,12 @@ def test_a_real_step_counts_as_having_worked_there(monkeypatch):
     finally:
         fake.stop()
     assert autocad_mac.claude_worked_here()                       # still known after handing back
+    (folder() / "stopped.txt").write_text(sorted(autocad_mac.USER_STOPS)[0], encoding="utf-8")
+    assert not autocad_mac.claude_worked_here()                   # the user took AutoCAD back
+    (folder() / "stopped.txt").unlink()
+    monkeypatch.setattr(autocad_mac, "WORKED_RECENTLY", 0)
+    assert not autocad_mac.claude_worked_here()                   # too long ago
+
 
 
 def test_a_refused_connection_is_not_work(monkeypatch):

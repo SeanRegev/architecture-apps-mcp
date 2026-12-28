@@ -1,6 +1,7 @@
 """AutoCAD on a Mac: the first change is kept safe, and Claude works in the AutoCAD that is open."""
 import subprocess
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def test_works_in_the_autocad_that_is_open(on_mac, tmp_path, monkeypatch):
 @pytest.fixture
 def saving(on_mac, monkeypatch):
     live, log = {"on": False}, []
-    monkeypatch.setattr(autocad_mac, "_worked", {"here": False})
+    monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})
     monkeypatch.setattr(autocad_mac, "is_live", lambda: live["on"])
     monkeypatch.setattr(autocad_mac, "can_knock", lambda: True)
     monkeypatch.setattr(autocad_mac, "ensure_live", lambda: (log.append("in"), live.update(on=True)))
@@ -73,7 +74,7 @@ def saving(on_mac, monkeypatch):
 
 def test_saving_a_version_comes_in_saves_and_leaves(saving):
     live, log = saving
-    autocad_mac._worked["here"] = True   # Claude already worked in AutoCAD
+    autocad_mac._worked["at"] = time.time()   # Claude already worked in AutoCAD
     apps_sync.save_documents("x")
     assert log == ["in", "save", "out"] and not live["on"]
 
@@ -93,7 +94,7 @@ def test_saving_leaves_a_connection_that_was_already_on(saving):
     (["plans/a.DWG"], False, True), (["model.3dm", "a.dwg"], False, True),
 ])
 def test_saving_only_comes_in_for_drawings_or_after_work_there(saving, files, worked, comes_in):
-    autocad_mac._worked["here"] = worked
+    autocad_mac._worked["at"] = time.time() if worked else 0.0
     apps_sync.save_documents("x", files)
     assert ("in" in saving[1]) == comes_in
 
@@ -101,7 +102,7 @@ def test_saving_only_comes_in_for_drawings_or_after_work_there(saving, files, wo
 def test_saving_goes_on_when_connecting_or_leaving_fails(saving, monkeypatch):
     def fail():
         raise BridgeError("no")
-    autocad_mac._worked["here"] = True
+    autocad_mac._worked["at"] = time.time()
     monkeypatch.setattr(autocad_mac, "end_live", fail)
     assert apps_sync.save_documents("x") == {"saved": []}
     saving[0]["on"] = False
@@ -133,7 +134,7 @@ def rhino_only(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_sync, "sys", types.SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(launcher, "find", lambda app, version="": [NEW])
     monkeypatch.setattr(installer, "LAST", [])
-    monkeypatch.setattr(autocad_mac, "_worked", {"here": False})
+    monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "KNOCK_WAIT", 0.0)
     (settings.home("autocad") / autocad_mac.HELPER).write_bytes(b"x")  # connecting by itself is possible

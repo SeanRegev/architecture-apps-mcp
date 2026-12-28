@@ -51,7 +51,8 @@ KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode 
 CHECK_PREFIX = "check-"         # job id prefix of health checks (their busy file: job-check-<id>.busy)
 _lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
 _keep = {"thread": None, "last_step": 0.0, "last_check": None}
-_worked = {"here": False}  # a real job ran in AutoCAD since this server started (end_live keeps it)
+_worked = {"at": 0.0}  # when a real job last ran in AutoCAD (end_live keeps it)
+WORKED_RECENTLY = 15 * 60  # seconds: after this, saving no longer comes into AutoCAD by itself
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
 LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
@@ -269,11 +270,8 @@ def _runs_from_another_folder() -> bool:
 def look_for_app() -> tuple[str | None, bool]:
     """(the AutoCAD that is open now, or None; whether macOS could tell)."""
     from . import launcher
-    copies = launcher.find("autocad")
-    if not copies:
-        return None, not _runs_from_another_folder()
     sure = True
-    for app in copies:
+    for app in launcher.find("autocad"):
         try:
             code = subprocess.run(["pgrep", "-f", _process_pattern(app)], capture_output=True, timeout=10).returncode
         except (OSError, subprocess.SubprocessError):
@@ -281,7 +279,7 @@ def look_for_app() -> tuple[str | None, bool]:
         if code == 0:
             return app, True
         sure = sure and code == 1  # 1: no such program; anything else: pgrep itself failed
-    return None, sure
+    return None, sure and not _runs_from_another_folder()
 
 
 def running_app() -> str | None:
@@ -476,8 +474,9 @@ def _mark_real_job_end() -> None:
 
 
 def claude_worked_here() -> bool:
-    """True once AutoCAD answered a real job of Claude's (not a health check) in this server process."""
-    return _worked["here"]
+    """AutoCAD answered a real job of Claude's (not a health check) a short while ago, and the user
+    didn't take AutoCAD back since."""
+    return time.time() - _worked["at"] < WORKED_RECENTLY and last_stop_reason() not in USER_STOPS
 
 
 def health_check(timeout: float = 20) -> bool:
@@ -562,7 +561,7 @@ def _run(code: str, timeout: float = 60, check: bool = False) -> dict:
             pass
     if not check:
         _mark_real_job_end()  # the blue frame lingers a few seconds after a real job
-        _worked["here"] = True
+        _worked["at"] = time.time()
     if text.startswith("ERROR: "):
         raise BridgeError(f"AutoCAD reported an error: {text[7:]}")
     value = parse(text)
@@ -746,6 +745,7 @@ def check_connection(repair: bool = True) -> dict:
     """Why Claude can or can't work in AutoCAD for Mac right now, in plain words, with the one
     line to tell the user. Repairs Claude's setup in AutoCAD when it is missing or outdated."""
     out = _check_connection(repair)
+    # Kept when connected too: after the user typed "claude" it still tells why Claude couldn't come in by itself.
     return {**out, "connecting_stopped_at": stopped_at(), "connecting_steps": knock_log()}
 
 

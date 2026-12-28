@@ -29,7 +29,8 @@ import os
 import re
 from pathlib import Path
 
-from . import adobe, apps_sync, autocad, project, revit, rhino, util
+from . import adobe, apps_sync, autocad, project, revit, rhino
+from .core import errors, files
 from .project import ProjectError
 
 PICTURE_SIZE = 800
@@ -89,13 +90,13 @@ def _active_path(app: str) -> str:
         return str(rhino.call("info", timeout=20).get("path") or "")
     if app == "autocad":
         if not autocad.IS_WIN and not autocad.mac.is_live():
-            raise util.BridgeError("Claude isn't in AutoCAD right now, so there is no picture of the drawing")
+            raise errors.BridgeError("Claude isn't in AutoCAD right now, so there is no picture of the drawing")
         return str(autocad.info().get("path") or "")
     if app == "revit":
         return str(revit.call("info").get("path") or "")
     if app in _ADOBE:
         return str(adobe.info(app).get("path") or "")
-    raise util.BridgeError(f"no pictures for {app}")
+    raise errors.BridgeError(f"no pictures for {app}")
 
 
 def _capture(app: str) -> bytes:
@@ -103,12 +104,12 @@ def _capture(app: str) -> bytes:
     if app == "rhino":
         data = rhino.call("capture", timeout=60, width=PICTURE_SIZE, height=PICTURE_SIZE * 3 // 4,
                           zoom_extents=False)
-        return util.take_image(data["path"], prefix_fallback=False)
+        return files.take_image(data["path"], prefix_fallback=False)
     if app == "autocad":
         return autocad.capture(False)
     if app == "revit":
         data = revit.call("capture", {"view": "", "size": PICTURE_SIZE}, timeout=180)
-        return util.take_image(data["path"])
+        return files.take_image(data["path"])
     data, _ = adobe.capture(app, "", PICTURE_SIZE)
     return data
 

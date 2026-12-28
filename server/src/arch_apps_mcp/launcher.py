@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from .util import BridgeError
+from .core.errors import BridgeError
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"

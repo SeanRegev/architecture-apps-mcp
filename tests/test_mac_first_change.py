@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
 from arch_apps_mcp import apps_sync, autocad, autocad_mac, launcher, server  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 OLD = "/Applications/Autodesk/AutoCAD 2025/AutoCAD 2025.app"
 NEW = "/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"

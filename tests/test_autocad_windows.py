@@ -10,8 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad, glow, launcher, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import autocad, glow, launcher  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 BUSY = -2147418111  # "call rejected": AutoCAD is busy for a moment
 
@@ -103,7 +104,7 @@ class FakeApp:
 @pytest.fixture
 def acad(tmp_path, monkeypatch):
     """A fake running AutoCAD on a fake Windows."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", True)
     monkeypatch.setattr(autocad.time, "sleep", lambda s: None)
     monkeypatch.setattr(glow, "platform", lambda: None)  # no frame in tests
@@ -202,8 +203,8 @@ def test_working_in_autocad_shows_the_frame_and_respects_stop(acad, monkeypatch)
     monkeypatch.setattr(glow, "platform", lambda: "win")
     monkeypatch.setattr(glow, "ensure_running", lambda: True)
     autocad.info()
-    assert (util.home("glow") / "active-autocad.txt").exists()
-    glow.press_stop(util.HOME, "autocad", "win")
+    assert (settings.home("glow") / "active-autocad.txt").exists()
+    glow.press_stop(settings.HOME, "autocad", "win")
     with pytest.raises(BridgeError, match="pressed Stop"):
         autocad.info()
 
@@ -223,7 +224,7 @@ def test_changes_lists_only_what_changed():
 def test_run_lisp_returns_the_value(acad):
     out = autocad.run_lisp("(+ 40 2)")
     assert out == {"result": "42", "changes": {"modelspace_entities": "3 -> 4"}}
-    lsp = next(util.home("autocad").glob("job-*.lsp"))
+    lsp = next(settings.home("autocad").glob("job-*.lsp"))
     assert lsp.read_bytes().startswith(b"\xef\xbb\xbf")  # BOM, so Hebrew text survives
     text = lsp.read_text(encoding="utf-8-sig")
     assert "(+ 40 2)" in text and "\\" not in text.split("(open ")[1].split(")")[0]
@@ -248,9 +249,9 @@ def test_read_result_before_the_script_ran(acad):
 
 def test_capture_puts_the_view_back(acad):
     assert autocad.capture(zoom_extents=True) == b"\x89PNG fake"
-    code = next(util.home("autocad").glob("job-*.lsp")).read_text(encoding="utf-8-sig")
+    code = next(settings.home("autocad").glob("job-*.lsp")).read_text(encoding="utf-8-sig")
     assert code.index('"_.ZOOM" "_E"') < code.index("PNGOUT") < code.index('"_.ZOOM" "_P"')
-    assert not list(util.home("autocad").glob("view-*.png"))  # the picture file is cleaned up
+    assert not list(settings.home("autocad").glob("view-*.png"))  # the picture file is cleaned up
 
 
 def test_open_file(acad, tmp_path):

@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
-from .util import home
+from .core.settings import home
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
@@ -248,7 +248,7 @@ BEGIN, END = ";; >>> ArchApps for Claude", ";; <<< ArchApps for Claude"
 
 
 def autocad_block() -> str:
-    from .util import home
+    from .core.settings import home
     text = (ADDONS / "autocad" / "archapps_live.lsp").read_text(encoding="utf-8")
     folder = str(home("autocad")).rstrip("/") + "/"
     return text.replace("{DIR}", folder.replace("\\", "/").replace('"', '\\"')).strip() + "\n"
@@ -357,7 +357,7 @@ def install_helper_drawing() -> Path | None:
     """The empty drawing Claude opens to connect by itself: a copy of one of AutoCAD's own templates
     (a template is an ordinary drawing with another ending)."""
     from .autocad_mac import HELPER
-    from .util import home
+    from .core.settings import home
     target = home("autocad") / HELPER
     if target.exists():
         return target
@@ -382,7 +382,7 @@ def install_stop_app() -> str | None:
     """A tiny Mac app (Spotlight: "Stop Claude") that ends AutoCAD live mode without Esc."""
     if not IS_MAC:
         return None
-    from .util import home
+    from .core.settings import home
     apps = _user_home() / "Applications"
     target = apps / STOP_APP_NAME
     stop_file = str(home("autocad") / "stop.txt").replace('"', '\\"')

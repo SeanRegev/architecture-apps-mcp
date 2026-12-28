@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "server" / "src"))
 
 from arch_apps_mcp import project  # noqa: E402
 from arch_apps_mcp.project import ProjectError  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 
 # ------------------------------------------------------------------ test data

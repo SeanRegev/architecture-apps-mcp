@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import os
 
-from .util import BridgeError, socket_call
+from .core.bridge import socket_call
+from .core.errors import BridgeError
 
 PORT = int(os.environ.get("ARCH_APPS_REVIT_PORT", "47821"))
 

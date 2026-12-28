@@ -12,7 +12,7 @@ import pytest
 from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino
 from arch_apps_mcp import version_pictures as vp
 from arch_apps_mcp.project import ProjectError
-from arch_apps_mcp.util import BridgeError
+from arch_apps_mcp.core.errors import BridgeError
 
 
 def png(w: int, h: int) -> bytes:

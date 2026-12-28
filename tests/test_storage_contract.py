@@ -27,8 +27,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
 from arch_apps_mcp import (apps_sync, project, server, storage, storage_pack,  # noqa: E402
-                           storage_thin, util, version_pictures)
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+                           storage_thin, version_pictures)
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 GD = project.REPO_DIR
 MiB = 1024 * 1024
@@ -793,7 +794,7 @@ def test_compact_after_thinning_keeps_every_kept_version(tmp_path, clock):
 @pytest.fixture
 def wiring(tmp_path, monkeypatch):
     """storage functions replaced by recorders; apps and pictures never touched."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     calls: list[tuple] = []
 
@@ -919,7 +920,7 @@ def test_tool_save_without_compaction_has_no_compacted_key(wiring, tmp_path):
 
 def test_tool_save_with_the_real_maybe_compact_never_fails(tmp_path, monkeypatch):
     """Whatever state storage_pack is in (even unfinished), saving a version works."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
     monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})

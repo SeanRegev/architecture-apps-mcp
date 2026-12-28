@@ -10,9 +10,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, server, util, version_pictures  # noqa: E402
+from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, server, version_pictures  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp import project_folder as folders  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 ROOT_DIR = "/work/Villa"
 SAVED = {"id": "a" * 40, "short": "aaaaaaaa", "message": "m", "branch": "main", "date": "d",
@@ -22,7 +23,7 @@ SAVED = {"id": "a" * 40, "short": "aaaaaaaa", "message": "m", "branch": "main", 
 @pytest.fixture
 def rec(tmp_path, monkeypatch):
     """Everything recorded in one ordered list: (step, args)."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     calls: list[tuple] = []
     st = {"root": ROOT_DIR, "unsaved": [], "engine": {}, "pictures_raise": None, "auto": None,
@@ -104,7 +105,7 @@ def steps(calls):
 
 
 def activity() -> str:
-    f = util.HOME / "logs" / "activity.log"
+    f = settings.HOME / "logs" / "activity.log"
     return f.read_text(encoding="utf-8") if f.exists() else ""
 
 

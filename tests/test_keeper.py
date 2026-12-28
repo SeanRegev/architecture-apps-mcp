@@ -1,6 +1,6 @@
 """Keeper: the command interface Parti calls (status, connect, done, wait-live, tools).
 
-The apps are faked: each test patches the bridge functions it needs, and util.HOME points at a
+The apps are faked: each test patches the bridge functions it needs, and settings.HOME points at a
 temporary folder so no real live-mode or glow files are touched.
 """
 import json
@@ -12,7 +12,8 @@ import time
 
 import pytest
 
-from arch_apps_mcp import adobe, autocad, autocad_mac, glow, installer, keeper, launcher, rhino, revit, util
+from arch_apps_mcp import adobe, autocad, autocad_mac, glow, installer, keeper, launcher, rhino, revit
+from arch_apps_mcp.core import errors, settings
 
 ALL_APPS = {"autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"}
 NOT_CONNECTED = {"connected": False, "note": "not reachable"}
@@ -28,7 +29,7 @@ def run_keeper(capsys, *argv) -> dict:
 @pytest.fixture
 def fake_apps(tmp_path, monkeypatch):
     """Windows, every app installed, nothing open."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", True)
     monkeypatch.setattr(launcher, "find", lambda app, version="": [f"C:/Fake/{app}/{app}.exe"])
     monkeypatch.setattr(installer, "install_all", lambda: [])
@@ -195,7 +196,7 @@ def test_broken_probe_does_not_break_status(fake_apps, monkeypatch, capsys):
 
 def test_acad_doc_name_is_blank_when_no_drawing(fake_apps, monkeypatch):
     def no_doc():
-        raise util.BridgeError("no drawing")
+        raise errors.BridgeError("no drawing")
     monkeypatch.setattr(autocad, "_doc", no_doc)
     assert keeper._acad_doc_name() == ""
 
@@ -290,7 +291,7 @@ def test_connect_unknown_app_exits_2(capsys):
 
 
 def test_done_ends_live_and_releases_glow(autocad_live, tmp_path, capsys):
-    glow_dir = util.HOME / "glow"
+    glow_dir = settings.HOME / "glow"
     glow_dir.mkdir(parents=True)
     (glow_dir / "active-rhino.txt").write_text("", encoding="utf-8")  # no owner: this server's leftover
     # AutoCAD hands the drawing back: it removes live.txt shortly after the stop request.
@@ -355,7 +356,7 @@ def test_process_open_for_adobe_asks_adobe(fake_apps, monkeypatch):
 
 
 def test_done_removes_active_marker_of_another_live_pid_and_keeps_busy(autocad_live, capsys):
-    glow_dir = util.HOME / "glow"
+    glow_dir = settings.HOME / "glow"
     glow_dir.mkdir(parents=True)
     other_pid = str(os.getppid())  # a live process that is not this one: the MCP server, in real use
     active = glow_dir / "active-rhino.txt"
@@ -378,7 +379,7 @@ def test_status_never_starts_glow_or_creates_folders(mac, monkeypatch, capsys):
     monkeypatch.setattr(glow, "ensure_running", lambda: pytest.fail("status must not start the glow helper"))
     monkeypatch.setattr(keeper, "_process_open", lambda app: False)
     run_keeper(capsys, "status")
-    assert not util.HOME.exists()
+    assert not settings.HOME.exists()
 
 
 def test_status_returns_within_budget_when_an_app_is_silent(fake_apps, monkeypatch, capsys):
@@ -422,7 +423,7 @@ def test_revit_probe_reports_not_connected_when_nothing_listens(monkeypatch):
 
 
 def test_done_survives_a_marker_it_cannot_delete(mac, monkeypatch, capsys):
-    glow_dir = util.HOME / "glow"
+    glow_dir = settings.HOME / "glow"
     glow_dir.mkdir(parents=True)
     (glow_dir / "active-rhino.txt").write_text("", encoding="utf-8")
     real_unlink = type(glow_dir).unlink

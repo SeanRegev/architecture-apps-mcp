@@ -15,7 +15,7 @@ entries. When unsure: copy. A file that a linking file which stays behind (copie
 included) points to is copied too, so the original's links keep working. files=[] is an error.
 
 CONTRACT. Paths returned are absolute for folders and relative to the source folder for files
-(forward slashes), sorted. Plans are stored in util.home("projects/plans") as JSON with an id.
+(forward slashes), sorted. Plans are stored in settings.home("projects/plans") as JSON with an id.
 Errors: ProjectError (from project.py) with short plain messages. Never moves or deletes anything
 except in apply_plan / undo_plan.
 
@@ -53,7 +53,8 @@ import shutil
 import unicodedata
 from pathlib import Path
 
-from . import project, util
+from . import project
+from .core import settings
 from .project import ProjectError
 
 LINKING_TYPES = (".dwg", ".dxf", ".3dm", ".indd", ".ai", ".rvt", ".rfa", ".psd", ".skp")
@@ -355,7 +356,7 @@ class _Links:
 # ------------------------------------------------------------------ plans on disk
 
 def _plans() -> Path:
-    return util.home("projects/plans")
+    return settings.home("projects/plans")
 
 
 def _plan_path(plan_id: str) -> Path:

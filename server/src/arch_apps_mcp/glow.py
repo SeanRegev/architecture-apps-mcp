@@ -89,8 +89,8 @@ def button_title(app: str) -> str:
 
 
 def _folder() -> Path:
-    from . import util
-    return util.home("glow")
+    from .core import settings
+    return settings.home("glow")
 
 
 def _age(path: Path, now: float) -> float:
@@ -173,12 +173,12 @@ def stop_message(app: str) -> str:
 
 def check_stop(app: str) -> None:
     """Refuse Claude's call for a short while after the user pressed Stop on the frame."""
-    from . import util
-    f = util.HOME / "glow" / f"stop-{app}.txt"  # don't create the folder just to look
+    from .core import errors, settings
+    f = settings.HOME / "glow" / f"stop-{app}.txt"  # don't create the folder just to look
     if not f.exists():
         return
     if _age(f, time.time()) < STOP_HOLD:
-        raise util.BridgeError(stop_message(app))
+        raise errors.BridgeError(stop_message(app))
     with contextlib.suppress(OSError):
         f.unlink()
 
@@ -230,8 +230,8 @@ _cleanup_installed = False
 def end_all(include_busy: bool = True) -> None:
     """Claude is done (or the server is ending): drop this server's markers, so frames fade now.
     include_busy=False keeps the markers of calls still running (they clear when they end)."""
-    from . import util
-    g, me = util.HOME / "glow", os.getpid()
+    from .core import settings
+    g, me = settings.HOME / "glow", os.getpid()
     busy = list(g.glob(f"busy-*-{me}-*.txt")) if include_busy else []
     for f in busy + list(g.glob("active-*.txt")):
         if _owner(f) in (me, None):
@@ -278,8 +278,8 @@ def _helper_build(alive: Path) -> str:
 def retire_other() -> bool:
     """End a helper that another version of this extension left running: it follows that version's
     rules (up to 0.7.5 it showed the frame whenever AutoCAD was connected). True if there was one."""
-    from . import util
-    d = util.HOME / "glow"
+    from .core import settings
+    d = settings.HOME / "glow"
     alive = d / ALIVE_FILE
     if _age(alive, time.time()) >= 3.0:
         return False
@@ -291,7 +291,7 @@ def retire_other() -> bool:
         if not build:  # an old helper doesn't know this file
             if platform() != "mac":
                 return False  # Windows: its rules are the same, and it ends after two quiet minutes
-            subprocess.run(["pkill", "-f", "arch_apps_mcp[.]glow --home " + re.escape(str(util.HOME)) + "$"],
+            subprocess.run(["pkill", "-f", "arch_apps_mcp[.]glow --home " + re.escape(str(settings.HOME)) + "$"],
                            capture_output=True, timeout=5)
         alive.unlink(missing_ok=True)
     except (OSError, subprocess.SubprocessError):
@@ -315,8 +315,8 @@ def ensure_running() -> bool:
             return False
         _last_spawn = now
         (d / WANT_FILE).write_text(BUILD, encoding="utf-8")
-        from . import util
-        cmd = [sys.executable, "-m", "arch_apps_mcp.glow", "--home", str(util.HOME)]
+        from .core import settings
+        cmd = [sys.executable, "-m", "arch_apps_mcp.glow", "--home", str(settings.HOME)]
         kw: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                     "stderr": subprocess.DEVNULL, "close_fds": True}
         if plat == "win":

@@ -14,9 +14,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, util, version_pictures as vp  # noqa: E402
+from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, version_pictures as vp  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.project import ProjectError  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 
 def png(w: int, h: int, shade: int = 0) -> bytes:
@@ -35,7 +36,7 @@ def png_size(data: bytes) -> tuple[int, int]:
 
 @pytest.fixture
 def proj(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     root = tmp_path / "Villa"
     (root / "plans").mkdir(parents=True)

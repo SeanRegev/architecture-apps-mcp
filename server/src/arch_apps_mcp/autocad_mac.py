@@ -38,8 +38,9 @@ import time
 import uuid
 from pathlib import Path
 
-from . import util
-from .util import BridgeError, home
+from .core import settings
+from .core.errors import BridgeError
+from .core.settings import home
 
 KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode is on
 CHECK_PREFIX = "check-"         # job id prefix of health checks (their busy file: job-check-<id>.busy)
@@ -229,7 +230,7 @@ def pairs_to_dict(pairs) -> dict:
 # ------------------------------------------------------------------ connecting without the user
 def knock_works() -> bool:
     """True once connecting by itself has worked on this computer (and hasn't failed since)."""
-    return (util.HOME / "autocad" / "knock-ok.txt").exists()
+    return (settings.HOME / "autocad" / "knock-ok.txt").exists()
 
 
 def running_app() -> str | None:

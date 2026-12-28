@@ -27,11 +27,13 @@ from . import (
     storage_pack,
     storage_thin,
     timeline,
-    util,
     version_pictures,
 )
 from . import project_folder as folders
-from .util import BridgeError, guard, log
+from .core import files, settings
+from .core.activity import log
+from .core.errors import BridgeError
+from .core.safety import guard
 
 AdobeApp = Literal["illustrator", "indesign", "photoshop"]
 
@@ -114,8 +116,8 @@ def apps_status() -> dict:
     if not autocad.IS_WIN and any("wasn't found" in r.get("status", "") for r in installer.LAST):
         installer.LAST[:] = [r for r in installer.LAST if r.get("app") != "autocad"] + installer.install_autocad_mac()
     status["addons"] = installer.LAST
-    status["read_only_mode"] = util.read_only()
-    status["activity_log"] = str(util.home("logs") / "activity.log")
+    status["read_only_mode"] = settings.read_only()
+    status["activity_log"] = str(settings.home("logs") / "activity.log")
     return status
 
 
@@ -145,7 +147,7 @@ def open_app(app: AppName, file: str = "", version: str = "", user_confirmed: bo
     connected to it. If the app is already open and a file is given, the file opens in it.
     version picks a specific copy (e.g. "2025" for Revit, "8" for Rhino); default the newest.
     Use this instead of asking the user to open the app. Never closes anything."""
-    if util.ask_before_opening() and not user_confirmed:
+    if settings.ask_before_opening() and not user_confirmed:
         raise BridgeError(
             "The user asked to be asked before Claude opens apps. Ask them in one short line "
             f"(e.g. \"Open {launcher.LABELS[app]}?\") and call again with user_confirmed=true after a yes."
@@ -201,7 +203,7 @@ def install_addons() -> list[dict]:
 def backup_file(path: str) -> dict:
     """Copy a saved file next to itself with a timestamp (name_backup-YYYYMMDD-HHMMSS.ext).
     Use before the first change to a user's DWG, 3DM, RVT, AI, INDD or PSD."""
-    return util.backup_file(path)
+    return files.backup_file(path)
 
 
 # ---------------------------------------------------------------- AutoCAD
@@ -327,7 +329,7 @@ def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool 
 
 def _open_in_rhino(path: str) -> dict:
     """Open a 3dm. Anything else is imported into the open model, which changes it: not in look-only mode."""
-    if util.read_only() and not path.lower().endswith(".3dm"):
+    if settings.read_only() and not path.lower().endswith(".3dm"):
         raise BridgeError(
             "Look only is switched on, and Rhino would add this file to the model that is "
             "open, which changes it. Only .3dm files can be opened in Rhino in this mode."
@@ -393,7 +395,7 @@ def revit_capture_view(view_name: str = "", size: int = 1600) -> Image:
     the user has open. Works for plans, sections, elevations, 3D views and sheets (not schedules).
     Sheets can be named by number (e.g. "A101")."""
     data = revit.call("capture", {"view": view_name, "size": size}, timeout=180)
-    return Image(data=util.take_image(data["path"]), format="png")
+    return Image(data=files.take_image(data["path"]), format="png")
 
 
 # ---------------------------------------------------------------- Adobe
@@ -446,7 +448,7 @@ def _project_folder(path: str) -> str:
 
 def _project_writes(action: str, path: str, details: str = "") -> None:
     """Block project changes in read-only mode, then write the call to the activity log."""
-    if util.read_only():
+    if settings.read_only():
         raise BridgeError(
             "This connection is in read-only mode (ARCH_APPS_READ_ONLY is set), so versions can't be "
             "saved or restored. project_status and project_history still work."

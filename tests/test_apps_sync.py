@@ -18,9 +18,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, util  # noqa: E402
+from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp import autocad_mac as mac  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 
 # ------------------------------------------------------------------ fake Rhino (runs the real scripts)
@@ -338,7 +339,7 @@ class FakeAdobe:
 @pytest.fixture
 def apps(tmp_path, monkeypatch):
     """Every app closed to start with; tests open the ones they need."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(apps_sync, "ASK_SECONDS", 1.0)
     monkeypatch.setattr(apps_sync, "WORK_SECONDS", 1.0)
     monkeypatch.setattr(apps_sync, "_GRACE", 0.0)

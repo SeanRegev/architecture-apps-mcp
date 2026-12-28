@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons"
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, autocad, revit, rhino, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError, guard  # noqa: E402
+from arch_apps_mcp import adobe, autocad, revit, rhino  # noqa: E402
+from arch_apps_mcp.core import files, settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
+from arch_apps_mcp.core.safety import guard  # noqa: E402
 
 
 # ------------------------------------------------------------ safety guard
@@ -55,10 +57,10 @@ def test_read_only(monkeypatch):
 def test_backup(tmp_path):
     f = tmp_path / "plan.dwg"
     f.write_bytes(b"abc")
-    out = util.backup_file(str(f))
+    out = files.backup_file(str(f))
     assert Path(out["backup"]).read_bytes() == b"abc" and "_backup-" in out["backup"]
     with pytest.raises(BridgeError):
-        util.backup_file(str(tmp_path / "missing.dwg"))
+        files.backup_file(str(tmp_path / "missing.dwg"))
 
 
 # ------------------------------------------------------------ Rhino (real bridge file, fake Rhino)
@@ -376,7 +378,7 @@ def test_revit_capture(fake_revit, tmp_path, monkeypatch):
     out = call({"op": "capture", "size": 800})
     assert out["ok"], out
     assert Path(out["data"]["path"]).name.endswith("Level 1.png") and out["data"]["view"] == "Level 1"
-    assert util.take_image(out["data"]["path"]) == b"\x89PNG" and not Path(out["data"]["path"]).exists()
+    assert files.take_image(out["data"]["path"]) == b"\x89PNG" and not Path(out["data"]["path"]).exists()
     view.CanBePrinted = False
     assert "can't make a picture" in call({"op": "capture"})["error"]
 
@@ -570,7 +572,7 @@ def test_autocad_parse_lisp_output():
 @pytest.fixture
 def mac_autocad(tmp_path, monkeypatch):
     """Stands in for AutoCAD for Mac running the CLAUDE live loop."""
-    monkeypatch.setattr(util, "HOME", tmp_path)
+    monkeypatch.setattr(settings, "HOME", tmp_path)
     monkeypatch.setattr(autocad, "IS_WIN", False)
     d = tmp_path / "autocad"; d.mkdir()
     state = {"on": True, "ents": 10, "seen": [], "last": None}
@@ -639,7 +641,7 @@ def test_autocad_mac_live(mac_autocad):
     assert "; comment" not in mac_autocad["seen"][-1]
     with pytest.raises(BridgeError, match="numberp"):
         autocad.run_lisp("(boom)")
-    leftovers = [f.name for f in (util.HOME / "autocad").glob("job-*")]
+    leftovers = [f.name for f in (settings.HOME / "autocad").glob("job-*")]
     assert leftovers == []
     assert autocad.end_live() == {"live_mode": "off; AutoCAD is the user's again"}
     assert autocad.running()["connected"] is False
@@ -673,7 +675,7 @@ def test_autocad_mac_window_picture(mac_autocad, monkeypatch):
 
 
 def test_autocad_mac_not_live(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path)
+    monkeypatch.setattr(settings, "HOME", tmp_path)
     monkeypatch.setattr(autocad, "IS_WIN", False)
     st = autocad.running()
     assert st["connected"] is False and "type claude" in st["note"]
@@ -709,7 +711,7 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     assert (sup / "archapps_live.scr").read_text() == "(aa-tick)\n_.DELAY 400\n(aa-after-wait)\n_.RSCRIPT\n"
     assert "while T" not in text   # never a blocking loop: live mode is a repeating script
     assert (sup / "archapps_stop.scr").read_text() == "(aa-stopped)\n"
-    assert str(util.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
+    assert str(settings.HOME / "autocad").replace("\\", "/") + "/" in text and lisp_balanced(text)
     assert (sup / "acaddoc.lsp.before-archapps").read_text() == '(load "my-tools.lsp")\n'
     again = [r for r in installer.install_all() if r["app"].startswith("autocad")]
     assert again[0]["status"] == "ready" and (sup / "acaddoc.lsp").read_text(encoding="utf-8") == text
@@ -765,7 +767,7 @@ def fake_addons(tmp_path, monkeypatch):
     with zipfile.ZipFile(a / "revit" / "pylib.zip", "w") as z:
         z.writestr("json/__init__.py", "")
     monkeypatch.setattr(installer, "ADDONS", a)
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     return tmp_path
 
 
@@ -794,9 +796,9 @@ def test_install_windows(fake_addons, monkeypatch):
     # an update goes to a new folder and the old one is cleaned up
     (installer.ADDONS / "revit" / "net8" / "ArchApps.Revit.dll").write_bytes(b"v2")
     installer.install_all()
-    folders = list((util.HOME / "revit" / "2026").iterdir())
+    folders = list((settings.HOME / "revit" / "2026").iterdir())
     assert len(folders) == 1 and (folders[0] / "ArchApps.Revit.dll").read_bytes() == b"v2"
-    assert (util.HOME / "rhino" / "arch_apps_rhino_bridge.py").exists()
+    assert (settings.HOME / "rhino" / "arch_apps_rhino_bridge.py").exists()
 
 
 def test_install_mac(fake_addons, monkeypatch):
@@ -810,7 +812,7 @@ def test_install_mac(fake_addons, monkeypatch):
     plugin = base / "MacPlugIns" / "ArchApps.rhp"            # a folder: Rhino 7 only looks in the shared one
     assert (plugin / "ArchApps.rhp").read_bytes() == b"rhp48"
     assert (plugin / "arch_apps_rhino_bridge.py").exists() and (plugin / "arch_apps_rhino_stop.py").exists()
-    assert json.loads((util.HOME / "rhino" / "plugin.json").read_text()) == {"7": str(plugin / "ArchApps.rhp")}
+    assert json.loads((settings.HOME / "rhino" / "plugin.json").read_text()) == {"7": str(plugin / "ArchApps.rhp")}
     assert "Cmd+Q" in res[0]["status"] and installer.install_all()[0]["status"] == "ready"
 
 
@@ -869,7 +871,7 @@ def test_missing_net7_build_falls_back_to_net48(fake_addons, monkeypatch):
 
 def test_install_before_build_is_harmless(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "ADDONS", tmp_path / "empty")
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(installer, "IS_WIN", False); monkeypatch.setattr(installer, "IS_MAC", True)
     monkeypatch.setattr(installer, "_user_home", lambda: tmp_path)
     assert all("not built" in r["status"] for r in installer.install_all())
@@ -926,7 +928,7 @@ def test_find_apps_windows(tmp_path, monkeypatch):
 
 def test_open_app(monkeypatch, tmp_path):
     from arch_apps_mcp import launcher, server
-    monkeypatch.setattr(util, "HOME", tmp_path)
+    monkeypatch.setattr(settings, "HOME", tmp_path)
     state = {"open": False}
     monkeypatch.setattr(server, "_connected", lambda app: state["open"])
     def fake_launch(app, file="", version=""):
@@ -1007,7 +1009,7 @@ def test_autocad_mac_nothing_found_reports_what_it_saw(fake_addons, monkeypatch)
 
 
 def test_autocad_mac_idle_setting(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path)
+    monkeypatch.setattr(settings, "HOME", tmp_path)
     autocad_mac.write_settings()
     assert (tmp_path / "autocad" / "idle.txt").read_text().strip() == "600"
     monkeypatch.setenv("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "45")

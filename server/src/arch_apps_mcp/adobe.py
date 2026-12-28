@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .util import BridgeError
+from .core.errors import BridgeError
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
@@ -269,7 +269,7 @@ def capture(app: str, which: str = "", max_size: int = 1600) -> tuple[bytes, dic
     path = str(Path(tempfile.gettempdir()) / f"archapps-{key}-{int(time.time() * 1000)}.png").replace("\\", "/")
     code = CAPTURE_JSX[key] % {"path": json.dumps(path), "max": int(max_size), "which": json.dumps(str(which))}
     info = run_jsx(app, "if(!app.documents.length) throw new Error('No document is open.');" + code, timeout=120)
-    from .util import take_image
+    from .core.files import take_image
     return take_image(path), info
 
 

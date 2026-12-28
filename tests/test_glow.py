@@ -14,8 +14,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, glow, revit, rhino, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import adobe, glow, revit, rhino  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 OTHER_APPS = ["rhino", "revit", "illustrator", "indesign", "photoshop"]
 
@@ -31,7 +32,7 @@ def dead_pid() -> int:
 def g(tmp_path, monkeypatch):
     """glow with the real server-side functions, a temporary home and no helper process."""
     mod = importlib.reload(glow)
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_GLOW", raising=False)
     monkeypatch.setattr(mod, "platform", lambda: "win")
     started = []
@@ -50,46 +51,46 @@ def test_every_app_has_a_frame():
 
 @pytest.mark.parametrize("app", OTHER_APPS)
 def test_frame_shows_while_a_call_runs_and_a_few_seconds_after(g, app):
-    home = util.HOME
+    home = settings.HOME
     assert not g.should_show(home, app, "win")
     with g.working(app):
         assert g.should_show(home, app, "win") and g.should_show(home, app, "mac")
         assert not g.should_show(home, "autocad", "win")                 # only that app
         assert g.should_show(home, app, "win", time.time() + g.BUSY_MAX - 60)  # a long call keeps it on
     assert g.started
-    assert not list(util.home("glow").glob("busy-*"))                     # cleaned up after the call
+    assert not list(settings.home("glow").glob("busy-*"))                     # cleaned up after the call
     assert g.should_show(home, app, "win", time.time() + g.LINGER - 1)  # bridges Claude's thinking
     assert not g.should_show(home, app, "win", time.time() + g.LINGER + 1)  # then it fades
 
 
 def test_marker_left_over_from_a_crash_is_ignored(g):
-    busy = util.home("glow") / f"busy-rhino-{dead_pid()}-0badf00d.txt"   # its server is gone
+    busy = settings.home("glow") / f"busy-rhino-{dead_pid()}-0badf00d.txt"   # its server is gone
     busy.write_text("x")
-    assert not g.should_show(util.HOME, "rhino", "win")
+    assert not g.should_show(settings.HOME, "rhino", "win")
     assert not busy.exists()                                              # and it is removed at once
-    (util.home("glow") / "busy-rhino-oldstyle.txt").write_text("x")      # no owner: counts by age
-    assert g.should_show(util.HOME, "rhino", "win")
-    assert not g.should_show(util.HOME, "rhino", "win", time.time() + g.BUSY_MAX + 1)
+    (settings.home("glow") / "busy-rhino-oldstyle.txt").write_text("x")      # no owner: counts by age
+    assert g.should_show(settings.HOME, "rhino", "win")
+    assert not g.should_show(settings.HOME, "rhino", "win", time.time() + g.BUSY_MAX + 1)
 
 
 def test_marker_removed_even_when_the_call_fails(g):
     with pytest.raises(BridgeError):
         with g.working("rhino"):
             raise BridgeError("Rhino said no")
-    assert not list(util.home("glow").glob("busy-*"))
+    assert not list(settings.home("glow").glob("busy-*"))
 
 
 @pytest.mark.parametrize("plat", ["mac", "win"])
 def test_stop_button_stops_claude_then_lets_go(g, plat):
-    g.press_stop(util.HOME, "photoshop", plat)
-    assert not g.should_show(util.HOME, "photoshop", plat)               # the frame goes at once
+    g.press_stop(settings.HOME, "photoshop", plat)
+    assert not g.should_show(settings.HOME, "photoshop", plat)               # the frame goes at once
     with pytest.raises(BridgeError) as e:
         with g.working("photoshop"):
             pytest.fail("the call must not run after Stop")
     assert "pressed Stop" in str(e.value) and "Photoshop" in str(e.value) and "wait for the user" in str(e.value)
     with g.working("rhino"):                                              # other apps are not affected
         pass
-    stop = util.home("glow") / "stop-photoshop.txt"
+    stop = settings.home("glow") / "stop-photoshop.txt"
     old = time.time() - g.STOP_HOLD - 1
     import os
     os.utime(stop, (old, old))
@@ -99,7 +100,7 @@ def test_stop_button_stops_claude_then_lets_go(g, plat):
 
 
 def test_stop_on_windows_autocad_refuses_the_next_call(g):
-    g.press_stop(util.HOME, "autocad", "win")
+    g.press_stop(settings.HOME, "autocad", "win")
     with pytest.raises(BridgeError, match="AutoCAD"):
         g.mark_active()
 
@@ -112,7 +113,7 @@ def test_no_frame_where_there_is_none_or_when_switched_off(g, monkeypatch):
     monkeypatch.setenv("ARCH_APPS_GLOW", "false")
     with g.working("rhino"):
         pass
-    assert not g.started and not (util.HOME / "glow").exists()
+    assert not g.started and not (settings.HOME / "glow").exists()
 
 
 def test_finding_the_window_on_mac():
@@ -209,31 +210,31 @@ def test_pid_alive():
 
 
 def test_active_marker_counts_only_while_its_server_lives(g):
-    act = util.home("glow") / "active-rhino.txt"
+    act = settings.home("glow") / "active-rhino.txt"
     now = time.time()
     act.write_text(f"{os.getpid()} {now}")                              # ours: alive
-    assert g.should_show(util.HOME, "rhino", "win", now + g.LINGER - 1)
-    assert not g.should_show(util.HOME, "rhino", "win", now + g.LINGER + 1)
+    assert g.should_show(settings.HOME, "rhino", "win", now + g.LINGER - 1)
+    assert not g.should_show(settings.HOME, "rhino", "win", now + g.LINGER + 1)
     act.write_text(f"{dead_pid()} {now}")                                # its server is gone
-    assert not g.should_show(util.HOME, "rhino", "win")
+    assert not g.should_show(settings.HOME, "rhino", "win")
     act.write_text("x")                                                  # older version: age only
-    assert g.should_show(util.HOME, "rhino", "win", time.time() + g.LINGER - 1)
-    assert not g.should_show(util.HOME, "rhino", "win", time.time() + g.LINGER + 1)
+    assert g.should_show(settings.HOME, "rhino", "win", time.time() + g.LINGER - 1)
+    assert not g.should_show(settings.HOME, "rhino", "win", time.time() + g.LINGER + 1)
 
 
 def test_working_marks_its_own_pid(g):
     with g.working("rhino"):
-        busy = list(util.home("glow").glob("busy-rhino-*.txt"))
+        busy = list(settings.home("glow").glob("busy-rhino-*.txt"))
         assert len(busy) == 1 and busy[0].name.startswith(f"busy-rhino-{os.getpid()}-")
         assert g._owner(busy[0]) == os.getpid()
-    act = util.home("glow") / "active-rhino.txt"
+    act = settings.home("glow") / "active-rhino.txt"
     assert act.read_text(encoding="utf-8").split()[0] == str(os.getpid())
 
 
 def test_busy_marker_of_a_live_server_keeps_the_frame(g):
-    busy = util.home("glow") / f"busy-revit-{os.getpid()}-abcdef12.txt"
+    busy = settings.home("glow") / f"busy-revit-{os.getpid()}-abcdef12.txt"
     busy.write_text("x")
-    assert g.should_show(util.HOME, "revit", "win", time.time() + g.BUSY_MAX - 60)
+    assert g.should_show(settings.HOME, "revit", "win", time.time() + g.BUSY_MAX - 60)
     assert busy.exists()
 
 
@@ -258,7 +259,7 @@ def test_mac_autocad_heartbeat_and_jobs(tmp_path):
 
 # ------------------------------------------------------------ cleanup when Claude or the server ends
 def test_end_all_removes_only_this_servers_markers(g):
-    d, me, other = util.home("glow"), os.getpid(), os.getppid()
+    d, me, other = settings.home("glow"), os.getpid(), os.getppid()
     mine = [d / f"busy-rhino-{me}-11111111.txt", d / "active-rhino.txt", d / "active-revit.txt"]
     mine[0].write_text("x")
     mine[1].write_text(f"{me} 1")

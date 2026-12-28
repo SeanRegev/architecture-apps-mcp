@@ -11,15 +11,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, glow, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import adobe, glow  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 REAL_PLATFORM = glow.platform
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(glow, "platform", lambda: None)
     yield
 
@@ -187,14 +188,14 @@ def test_glow_working_leaves_a_marker_and_cleans_up(monkeypatch):
     monkeypatch.setattr(glow, "platform", lambda: "win")
     monkeypatch.setattr(glow, "ensure_running", lambda: True)
     with glow.working("rhino"):
-        assert list(util.home("glow").glob("busy-rhino-*.txt"))
-    assert not list(util.home("glow").glob("busy-rhino-*.txt"))
-    assert (util.home("glow") / "active-rhino.txt").exists()       # stays on for a minute after
+        assert list(settings.home("glow").glob("busy-rhino-*.txt"))
+    assert not list(settings.home("glow").glob("busy-rhino-*.txt"))
+    assert (settings.home("glow") / "active-rhino.txt").exists()       # stays on for a minute after
 
 
 def test_glow_stop_wears_off(monkeypatch):
-    glow.press_stop(util.HOME, "rhino", "win")
-    f = util.HOME / "glow" / "stop-rhino.txt"
+    glow.press_stop(settings.HOME, "rhino", "win")
+    f = settings.HOME / "glow" / "stop-rhino.txt"
     with pytest.raises(BridgeError, match="pressed Stop"):
         glow.check_stop("rhino")
     monkeypatch.setattr(glow, "_age", lambda p, now: glow.STOP_HOLD + 1)

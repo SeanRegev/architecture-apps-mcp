@@ -12,16 +12,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad_mac, glow, util  # noqa: E402
+from arch_apps_mcp import autocad_mac, glow  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
 
 
 @pytest.fixture
 def g(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path / "Arch Apps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "Arch Apps")
     monkeypatch.setattr(glow, "platform", lambda: "mac")
     monkeypatch.setattr(glow, "_last_spawn", 0.0)
     monkeypatch.delenv("ARCH_APPS_GLOW", raising=False)
-    seen = types.SimpleNamespace(started=[], killed=[], d=util.home("glow"))
+    seen = types.SimpleNamespace(started=[], killed=[], d=settings.home("glow"))
     monkeypatch.setattr(glow.subprocess, "Popen", lambda cmd, **kw: seen.started.append(cmd))
     monkeypatch.setattr(glow.subprocess, "run", lambda cmd, **kw: seen.killed.append(cmd))
     return seen
@@ -39,9 +40,9 @@ def test_only_our_own_old_helper_is_ended(g):
     assert glow.retire_other()
     import re
     pattern = g.killed[0][2]
-    assert re.search(pattern, f"/x/python -m arch_apps_mcp.glow --home {util.HOME}")
+    assert re.search(pattern, f"/x/python -m arch_apps_mcp.glow --home {settings.HOME}")
     for other in ("/x/python -m arch_apps_mcp.glow --home /Users/else/ArchApps",
-                  f"/x/python -m arch_apps_mcp.glow --home {util.HOME}2", "/x/python run_server.py"):
+                  f"/x/python -m arch_apps_mcp.glow --home {settings.HOME}2", "/x/python run_server.py"):
         assert not re.search(pattern, other)
 
 
@@ -82,16 +83,16 @@ def test_a_failing_pkill_never_blocks_work(g, monkeypatch):
 
 
 def test_an_interrupted_step_does_not_keep_the_frame_on(g):
-    d = util.home("autocad")
+    d = settings.home("autocad")
     now = time.time()
     job, live = d / "job-abc.busy", d / "live.txt"
     live.write_text("2 1")
     job.write_text("1")
     os.utime(live, (now - 30, now - 30))                             # really running: no heartbeat meanwhile
-    assert glow.should_show(util.HOME, "autocad", "mac") and autocad_mac.job_running()
+    assert glow.should_show(settings.HOME, "autocad", "mac") and autocad_mac.job_running()
     os.utime(job, (now - 30, now - 30))
     os.utime(live, (now, now))                                       # AutoCAD went on: the step is over
-    assert not glow.should_show(util.HOME, "autocad", "mac") and not autocad_mac.job_running()
+    assert not glow.should_show(settings.HOME, "autocad", "mac") and not autocad_mac.job_running()
 
 
 def test_autocad_clears_its_own_marker_and_skips_a_dropped_step():

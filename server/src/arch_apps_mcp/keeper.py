@@ -21,8 +21,9 @@ import threading
 import time
 from pathlib import Path
 
-from . import adobe, autocad, autocad_mac, glow, installer, launcher, revit, rhino, util
-from .util import BridgeError
+from . import adobe, autocad, autocad_mac, glow, installer, launcher, revit, rhino
+from .core import bridge, settings
+from .core.errors import BridgeError
 
 LABELS = launcher.LABELS
 APPS = launcher.APPS
@@ -65,8 +66,8 @@ def _bounded(fn, seconds: float):
 
 
 def _mac_dir() -> Path:
-    """AutoCAD's live-mode folder on Mac. Looking at it never creates it (util.home() would)."""
-    return util.HOME / "autocad"
+    """AutoCAD's live-mode folder on Mac. Looking at it never creates it (settings.home() would)."""
+    return settings.HOME / "autocad"
 
 
 def _mac_live() -> bool:
@@ -93,7 +94,7 @@ def _revit_running() -> dict:
     """Revit's own status call, sent directly so no blue frame is started by a status check."""
     try:
         return {"connected": True,
-                **util.socket_call(revit.PORT, {"op": "status"}, 5, revit.NOT_RUNNING, "Revit")}
+                **bridge.socket_call(revit.PORT, {"op": "status"}, 5, revit.NOT_RUNNING, "Revit")}
     except BridgeError as e:
         return {"connected": False, "note": str(e)}
 
@@ -238,7 +239,7 @@ def _ask_autocad_to_stop(wait: float = 5.0) -> None:
 def _release_frames() -> None:
     """Remove every linger marker (active-*.txt) whatever PID wrote it, so the frames fade now.
     busy-*.txt markers belong to calls still running and are kept."""
-    for f in (util.HOME / "glow").glob("active-*.txt"):
+    for f in (settings.HOME / "glow").glob("active-*.txt"):
         try:
             f.unlink()
         except OSError:

@@ -77,7 +77,7 @@ from dulwich.objects import Commit, Tag, Tree
 from dulwich.refs import check_ref_format
 from dulwich.repo import Repo
 
-from .util import BridgeError
+from .core.errors import BridgeError
 
 REPO_DIR = ".archgit"
 IGNORE_FILE = ".archignore"

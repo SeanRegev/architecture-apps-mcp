@@ -13,8 +13,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad, autocad_mac, glow, installer, keeper, launcher, server, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import autocad, autocad_mac, glow, installer, keeper, launcher, server  # noqa: E402
+from arch_apps_mcp.core import safety, settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons" / "autocad"
 APP = "/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"
@@ -179,7 +180,7 @@ def test_nothing_is_open_but_the_helper():
 # ------------------------------------------------------------ the Mac side
 @pytest.fixture
 def mac(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     sup = tmp_path / "Support"
     sup.mkdir()
     (sup / "acaddoc.lsp").write_text(installer.autocad_block(), encoding="utf-8")
@@ -193,7 +194,7 @@ def mac(tmp_path, monkeypatch):
     monkeypatch.setattr(autocad_mac, "_start_keepalive", lambda: None)
     for v in ("ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
-    d = util.home("autocad")
+    d = settings.home("autocad")
     (d / autocad_mac.HELPER).write_text("dwg")
     m = types.SimpleNamespace(d=d, opened=[], running=True, answers=True)
     monkeypatch.setattr(launcher, "find", lambda app, version="": ["/Applications/Old.app", APP])
@@ -311,7 +312,7 @@ def test_the_app_connects_autocad_by_itself(mac, monkeypatch):
 
 
 def test_helper_drawing_is_a_copy_of_autocads_own_template(tmp_path, monkeypatch):
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(installer, "_user_home", lambda: tmp_path)
     assert installer.install_helper_drawing() is None or sys.platform == "darwin"
     t = tmp_path / "Library" / "Application Support" / "Autodesk" / "roaming"
@@ -336,5 +337,5 @@ def test_guides_never_send_the_user_to_a_technical_step():
 def test_look_only_message_is_plain(monkeypatch):
     monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
     with pytest.raises(BridgeError, match="Look only is switched on") as e:
-        util.guard("rhino", "x", False)
+        safety.guard("rhino", "x", False)
     assert "ARCH_APPS" not in str(e.value)

@@ -9,14 +9,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, autocad, installer, launcher, revit, rhino, server, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import adobe, autocad, installer, launcher, revit, rhino, server  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 
 @pytest.fixture
 def apps(tmp_path, monkeypatch):
     """Fake apps that write down every call. calls[-1] is the last one."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     for v in ("ARCH_APPS_READ_ONLY", "ARCH_APPS_ASK_BEFORE_OPENING"):
         monkeypatch.delenv(v, raising=False)
     calls: list[tuple] = []
@@ -67,7 +68,7 @@ def apps(tmp_path, monkeypatch):
 
 
 def activity() -> str:
-    f = util.HOME / "logs" / "activity.log"
+    f = settings.HOME / "logs" / "activity.log"
     return f.read_text(encoding="utf-8") if f.exists() else ""
 
 

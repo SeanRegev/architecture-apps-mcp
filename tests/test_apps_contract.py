@@ -29,8 +29,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, autocad_mac, project, revit, rhino, util  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import adobe, apps_sync, autocad, autocad_mac, project, revit, rhino  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 ADOBE = ("illustrator", "indesign", "photoshop")
 
@@ -509,7 +510,7 @@ class FakeAutoCAD:
 @pytest.fixture
 def apps(tmp_path, monkeypatch):
     """All six apps closed. Tests switch on the apps they need."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     rh, rv, ac = FakeRhino(), FakeRevit(), FakeAutoCAD()
     state = {"rhino_on": False, "revit_on": False, "adobe_on": set(), "adobe_raise": {}}

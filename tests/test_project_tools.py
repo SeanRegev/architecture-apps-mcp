@@ -10,8 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import apps_sync, project, server, storage_pack, util, version_pictures  # noqa: E402
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp import apps_sync, project, server, storage_pack, version_pictures  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 ENGINE = ("status", "init", "commit", "log", "diff", "restore", "revert", "branches", "create_branch",
           "switch", "delete_branch", "tag", "tags", "stash_save", "stash_list", "stash_pop",
@@ -21,7 +22,7 @@ ENGINE = ("status", "init", "commit", "log", "diff", "restore", "revert", "branc
 @pytest.fixture
 def engine(tmp_path, monkeypatch):
     """A fake engine that writes down every call. state["root"] = None means 'not in a project'."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     calls: list[tuple] = []
     state = {"root": str(tmp_path / "proj")}
@@ -45,7 +46,7 @@ def engine(tmp_path, monkeypatch):
 
 
 def activity() -> str:
-    f = util.HOME / "logs" / "activity.log"
+    f = settings.HOME / "logs" / "activity.log"
     return f.read_text(encoding="utf-8") if f.exists() else ""
 
 

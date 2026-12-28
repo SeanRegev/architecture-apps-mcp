@@ -15,7 +15,8 @@ from collections import Counter
 from pathlib import Path
 
 from . import autocad_mac as mac
-from .util import BridgeError, home
+from .core.errors import BridgeError
+from .core.settings import home
 
 IS_WIN = sys.platform == "win32"
 
@@ -249,7 +250,7 @@ def capture(zoom_extents: bool = False) -> bytes:
     """Picture of AutoCAD's drawing area (PNGOUT). The view is put back afterwards."""
     if not IS_WIN:
         from . import launcher
-        from .util import take_image
+        from .core.files import take_image
         copies = launcher.find("autocad")
         target = launcher.open_copy("autocad") or (copies[0] if copies else None)
         return take_image(str(mac.capture(zoom_extents, target)), prefix_fallback=False)
@@ -263,7 +264,7 @@ def capture(zoom_extents: bool = False) -> bytes:
         '(setvar "FILEDIA" *aa-fd*) T'
     )
     run_lisp(code, timeout=90)
-    from .util import take_image
+    from .core.files import take_image
     return take_image(str(png), prefix_fallback=False)
 
 

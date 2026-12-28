@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from arch_apps_mcp import server, util  # noqa: E402
+from arch_apps_mcp import server  # noqa: E402
+from arch_apps_mcp.core import safety  # noqa: E402
 from mini_lisp import Lisp, dict_get, points, read_lisp  # noqa: E402
 
 GUIDES = ROOT / "server" / "src" / "arch_apps_mcp" / "guides"
@@ -105,7 +106,7 @@ def test_drawing_recipes_work_on_a_mac_and_delete_nothing():
     for code in blocks("autocad", "lisp"):
         bare = re.sub(r';[^\n]*|"[^"]*"', "", code)
         assert read_lisp(code) and bare.count("(") == bare.count(")")
-        util.guard("autocad", code, False)
+        safety.guard("autocad", code, False)
         if "(Windows)" not in code:
             assert not re.search(r"\b(vla|vlax|vlr)-", code)
 
@@ -114,7 +115,7 @@ def test_drawing_recipes_work_on_a_mac_and_delete_nothing():
 def test_python_recipes_parse_and_delete_nothing(name):
     for code in blocks(name, "python"):
         ast.parse(code)
-        util.guard(name, code, False)
+        safety.guard(name, code, False)
         if name == "rhino":
             assert not re.search(r"""\bf["']""", code)                      # Rhino 7: Python 2.7
 

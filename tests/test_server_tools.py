@@ -210,8 +210,10 @@ def test_read_only_mode_blocks_changes_but_not_looking(apps, monkeypatch):
     with pytest.raises(BridgeError):
         server.revit_set_parameters([{"id": 1, "parameter": "Mark", "value": "A"}], dry_run=False)
     server.revit_set_parameters([{"id": 1, "parameter": "Mark", "value": "A"}])   # preview is fine
-    server.revit_run_python("result = doc.Title")                                 # reading is fine
-    assert [c[1][0] for c in calls] == ["set_parameters", "run"]
+    with pytest.raises(BridgeError):
+        server.revit_run_python("result = doc.Title")        # no script at all: any could change something
+    server.revit_query("Walls")                              # reading is fine
+    assert [c[1][0] for c in calls] == ["set_parameters", "query"]
 
 
 def test_read_only_mode_blocks_importing_into_the_open_rhino_model(apps, tmp_path, monkeypatch):

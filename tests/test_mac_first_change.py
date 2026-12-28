@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import apps_sync, autocad, autocad_mac, launcher, server, util  # noqa: E402
+from arch_apps_mcp import apps_sync, autocad, autocad_mac, launcher, server  # noqa: E402
 from arch_apps_mcp.util import BridgeError  # noqa: E402
 
 OLD = "/Applications/Autodesk/AutoCAD 2025/AutoCAD 2025.app"
@@ -96,16 +96,16 @@ def test_saving_goes_on_when_connecting_or_leaving_fails(saving, monkeypatch):
     assert apps_sync.save_documents("x") == {"saved": []}
 
 
-@pytest.mark.parametrize("code", ["doc.Save()", "doc.SaveAs('x.rvt')", "doc.SynchronizeWithCentral(a, b)",
-                                  "t = DB.Transaction(doc, 'x')", "g = DB.TransactionGroup (doc)",
-                                  "DB.SubTransaction(doc)", "doc.LoadFamily(p)"])
-def test_look_only_in_revit_blocks_saving(monkeypatch, code):
-    util.guard("revit", code, False, writes=False)  # fine when changes are allowed
+@pytest.mark.parametrize("code", ["doc.Save()", "getattr(doc, 'Sa' + 've')()", "result = doc.Title"])
+def test_look_only_runs_no_script_in_revit(monkeypatch, code):
+    """A script can always find a way to change something, so none runs (same as the other apps)."""
+    ran = []
+    monkeypatch.setattr(server.revit, "call", lambda *a, **k: ran.append(a) or {"result": 1})
+    server.revit_run_python(code)
+    assert len(ran) == 1
     monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
     with pytest.raises(BridgeError, match="Look only"):
-        util.guard("revit", code, False, writes=False)
-
-
-def test_look_only_in_revit_still_reads(monkeypatch):
-    monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
-    util.guard("revit", "result = [w.Name for w in DB.FilteredElementCollector(doc).OfClass(DB.Wall)]", False, writes=False)
+        server.revit_run_python(code)
+    assert len(ran) == 1
+    server.revit_info()  # reading still works
+    assert len(ran) == 2

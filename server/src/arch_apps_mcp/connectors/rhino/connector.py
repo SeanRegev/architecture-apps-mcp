@@ -92,7 +92,7 @@ class RhinoConnector(AppConnector):
                 "Look only is switched on, and Rhino would add this file to the model that is "
                 "open, which changes it. Only .3dm files can be opened in Rhino in this mode."
             )
-        return self.call("open", path=str(Path(path).expanduser()))
+        return self.call("open", path=_plain_path(str(Path(path).expanduser())))
 
     def picture(self, size: int) -> bytes:
         data = self.call("capture", timeout=PICTURE_SECONDS, width=size, height=size * 3 // 4, zoom_extents=False)
@@ -125,7 +125,7 @@ class RhinoConnector(AppConnector):
             return Reloaded(item.path, "failed", by_hand)
         try:
             if item.exists:
-                self._patient_call("open", WORK_SECONDS, path=item.path)
+                self._patient_call("open", WORK_SECONDS, path=_plain_path(item.path))
             else:
                 self._patient_call("command", WORK_SECONDS, command="_-New _None _Enter")
             now = {d["path"]: d for d in self._list()[0]}.get(item.path)
@@ -137,6 +137,15 @@ class RhinoConnector(AppConnector):
         if now is not None and now["serial"] != doc["serial"]:
             return Reloaded(item.path, "reloaded")
         return Reloaded(item.path, "failed", by_hand)
+
+
+def _plain_path(path: str) -> str:
+    """The plugin pastes the path into a Rhino command line, where a quote or a line break (possible in
+    file names on a Mac) would end the path and start another command."""
+    if '"' in path or any(ord(c) < 32 for c in path):
+        raise BridgeError("Rhino can't open a file whose name has a quote mark or a line break in it. "
+                          "Ask the user to rename the file or its folder.")
+    return path
 
 
 def _reason(problem: Exception) -> str:

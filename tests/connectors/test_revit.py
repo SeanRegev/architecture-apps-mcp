@@ -1,6 +1,7 @@
 """The Revit connector: a stand-in add-in socket, and fake Revit API objects that run the real scripts."""
 import asyncio
 import functools
+import inspect
 import json
 import socketserver
 import sys
@@ -286,7 +287,7 @@ def test_install(revit, tmp_path, monkeypatch):
     (addons / "arch_apps_revit.py").write_text("# handler")
     with zipfile.ZipFile(addons / "pylib.zip", "w") as z:
         z.writestr("json/__init__.py", "")
-    monkeypatch.setattr(setup, "ADDONS", addons)
+    monkeypatch.setattr(setup, "REVIT", addons)
     monkeypatch.setattr(system, "name", lambda: "win")
     monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
     monkeypatch.setenv("ProgramFiles", str(tmp_path / "PF"))
@@ -333,6 +334,7 @@ def _server(connector):
                 return f(*args, **kwargs)
 
             registered[f.__name__] = wrapper
+            wrapper.__doc__ = inspect.cleandoc(wrapper.__doc__)  # like the real one
             return mcp.tool(annotations=hints)(wrapper)
 
         return add(fn) if fn is not None else add

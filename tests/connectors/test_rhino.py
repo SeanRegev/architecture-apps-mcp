@@ -554,3 +554,12 @@ def test_a_plugin_that_cant_be_added_doesnt_stop_the_connection(by_hand, tmp_pat
     (tmp_path / "rhino" / "plugin.json").unlink()
     script.start()
     assert sys.modules["scriptcontext"].sticky[script.KEY].alive and loaded == []
+
+
+@pytest.mark.parametrize("name", ['a" _Enter _-SelAll _Delete ".3dm', "a\n_Delete.3dm", "a\r_Delete.dwg"])
+def test_a_file_name_cannot_start_a_rhino_command(monkeypatch, name):
+    sent = []
+    monkeypatch.setattr(client, "request", lambda op, *a, **k: sent.append(op) or {})
+    with pytest.raises(BridgeError, match="rename the file"):
+        RhinoConnector().open_file("/villa/" + name)
+    assert sent == []

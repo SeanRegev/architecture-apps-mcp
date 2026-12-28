@@ -2,6 +2,7 @@
 osascript on a Mac, and (when node is installed) the real ExtendScript against a fake Adobe DOM."""
 import asyncio
 import functools
+import inspect
 import json
 import re
 import shutil
@@ -224,7 +225,7 @@ def test_an_app_that_refuses_the_script(com, monkeypatch):
 
 
 def test_the_frame_shows_while_a_script_runs_and_stop_is_respected(com, monkeypatch):
-    glow.press_stop(settings.HOME, "photoshop", "win")
+    glow.markers.press_stop(settings.HOME, "photoshop", "win")
     with pytest.raises(BridgeError, match="pressed Stop"):
         PhotoshopConnector().run_script("return 1;")
     assert com["calls"] == []
@@ -496,6 +497,7 @@ class Tools:
                 return f(*args, **kwargs)
 
             self.functions[f.__name__] = f
+            wrapper.__doc__ = inspect.cleandoc(wrapper.__doc__)  # like the real one
             return self.mcp.tool(annotations=hints)(wrapper)
 
         return register(fn) if fn is not None else register

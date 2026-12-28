@@ -14,10 +14,7 @@ if TYPE_CHECKING:
 
 
 def register(connector: RhinoConnector, toolbox: Toolbox) -> None:
-    """Offer the rhino_* tools to Claude.
-
-    Claude gets the docstrings exactly as written, spaces included, so their second and later lines
-    are indented by four spaces like those of every other tool."""
+    """Offer the rhino_* tools to Claude."""
 
     @toolbox.tool(read_only=True)
     def rhino_info() -> dict:
@@ -32,10 +29,10 @@ def register(connector: RhinoConnector, toolbox: Toolbox) -> None:
     @toolbox.tool
     def rhino_run_python(code: str, allow_delete: bool = False, timeout_seconds: int = 120) -> dict:
         """Run Python inside Rhino. Available names: Rhino, rs (rhinoscriptsyntax), sc (scriptcontext),
-    doc, System, show. Assign the answer to a variable named `result`; print output is returned too.
-    Call show() after each part you build so the user watches the model grow live
-    (show(0.4) also pauses briefly). Write Python 2.7-compatible code (no f-strings).
-    The whole run is one Undo step."""
+        doc, System, show. Assign the answer to a variable named `result`; print output is returned too.
+        Call show() after each part you build so the user watches the model grow live
+        (show(0.4) also pauses briefly). Write Python 2.7-compatible code (no f-strings).
+        The whole run is one Undo step."""
         connector.check_script(code, allow_delete)
         activity.log(connector.name, "run_python", code)
         return toolbox.change(connector, lambda: connector.call("python", timeout=timeout_seconds, code=code))
@@ -50,7 +47,7 @@ def register(connector: RhinoConnector, toolbox: Toolbox) -> None:
     @toolbox.tool(read_only=True)
     def rhino_capture_view(width: int = 1400, height: int = 900, zoom_extents: bool = False) -> Image:
         """Take a picture of Rhino's active viewport so you can look at the model.
-    zoom_extents=true fits the whole model in the view first (this changes the user's view)."""
+        zoom_extents=true fits the whole model in the view first (this changes the user's view)."""
         data = connector.call("capture", timeout=60, width=width, height=height, zoom_extents=zoom_extents)
         return png(Path(data["path"]).read_bytes())
 

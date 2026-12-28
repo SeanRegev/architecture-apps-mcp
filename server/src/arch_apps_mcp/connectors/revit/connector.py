@@ -1,7 +1,6 @@
 """RevitConnector: everything the rest of the package needs from Revit."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from ...core import files
@@ -19,18 +18,13 @@ from ..base import (
     Toolbox,
     ToReload,
 )
+from ..scripting import python_value
 from . import client, scripts, setup, tools
 
 STATUS_SECONDS = 5
 CALL_SECONDS = 180
 OPEN_SECONDS = 600  # opening a big or workshared model takes minutes
 STEP_SILENT = "Reopen Revit and click Always Load."
-
-
-# shared with rhino: the lead merges this
-def _py_json(value: object) -> str:
-    """Python source that evaluates (inside the app) to `value`."""
-    return "json.loads(" + json.dumps(json.dumps(value)) + ")"
 
 
 class RevitConnector(AppConnector):
@@ -81,13 +75,13 @@ class RevitConnector(AppConnector):
         return self._run(scripts.ACTIVE_PATH, ASK_SECONDS) or None
 
     def save(self, paths: list[str]) -> list[Saved]:
-        answers = self._run(scripts.SAVE.replace("PATHS", _py_json(paths)), WORK_SECONDS) or []
+        answers = self._run(scripts.SAVE.replace("PATHS", python_value(paths)), WORK_SECONDS) or []
         return [Saved(a.get("path"), bool(a.get("ok")), str(a.get("error") or ""))
                 for a in answers if isinstance(a, dict)]
 
     def reload(self, items: list[ToReload]) -> list[Reloaded]:
         wanted = [{"path": item.path, "exists": item.exists} for item in items]
-        answers = self._run(scripts.RELOAD.replace("ITEMS", _py_json(wanted)), WORK_SECONDS) or []
+        answers = self._run(scripts.RELOAD.replace("ITEMS", python_value(wanted)), WORK_SECONDS) or []
         return [_reloaded(a) for a in answers if isinstance(a, dict)]
 
     def open_file(self, path: str) -> dict:

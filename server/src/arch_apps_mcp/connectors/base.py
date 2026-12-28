@@ -95,7 +95,8 @@ class Health:
 class Toolbox:
     """What a connector needs to offer its tools to Claude. tools/registration.py makes the real one.
 
-    tool:   decorator, `@toolbox.tool` or `@toolbox.tool(read_only=True, title="...")`.
+    tool:   decorator, `@toolbox.tool` or `@toolbox.tool(read_only=True, title="...")`. Claude reads
+            the function's docstring, without its indentation.
     change: `toolbox.change(connector, run)` for a tool that changes the document: keeps a version
             of the document first when it is in a project, calls run(), and adds "auto_version" to
             its answer."""

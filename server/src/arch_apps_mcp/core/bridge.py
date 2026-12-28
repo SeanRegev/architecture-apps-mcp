@@ -28,7 +28,7 @@ def socket_call(port: int, req: dict, timeout: float, not_running: str, label: s
                 buf += chunk
     except ConnectionRefusedError:
         raise BridgeError(not_running)
-    except (socket.timeout, TimeoutError, OSError) as e:
+    except (TimeoutError, OSError) as e:
         raise BridgeError(
             f"{label} didn't answer in time ({e}). It may be busy or showing a dialog; "
             f"ask the user to press Esc or answer the dialog in {label}. If the request hadn't started "

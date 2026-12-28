@@ -1,7 +1,7 @@
 """Python that runs inside Rhino. It must stay Python 2.7 compatible: Rhino 7 runs it in IronPython."""
 from __future__ import annotations
 
-import json
+from ..scripting import python_value
 
 _OPEN_DOCUMENTS = """
 import Rhino
@@ -52,4 +52,4 @@ result = _out
 
 def save_documents(paths: list[str]) -> str:
     """Script that saves these open documents. result = [{"path", "ok", "error"}]"""
-    return _SAVE_DOCUMENTS.replace("PATHS", f"json.loads({json.dumps(json.dumps(paths))})")
+    return _SAVE_DOCUMENTS.replace("PATHS", python_value(paths))

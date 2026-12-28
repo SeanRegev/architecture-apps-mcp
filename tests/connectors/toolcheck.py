@@ -5,6 +5,7 @@
     calls = Tools(connector)               # the plain functions: calls["rhino_info"]()
 """
 import asyncio
+import inspect
 import json
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def _toolbox(server: MCPServer, functions: dict, changes: list) -> Toolbox:
     def tool(fn=None, *, read_only: bool = False, title: str | None = None):
         def register(f):
             functions[f.__name__] = f
+            f.__doc__ = inspect.cleandoc(f.__doc__)  # like the real one
             hints = ToolAnnotations(title=title or f.__name__.replace("_", " ").capitalize(),
                                     readOnlyHint=read_only, destructiveHint=False if read_only else None,
                                     openWorldHint=False)

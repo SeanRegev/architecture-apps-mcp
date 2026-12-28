@@ -5,6 +5,10 @@ import math
 import re
 
 
+class NoFunction(AssertionError):
+    """AutoLISP's "no function definition": it also ends a script that is running."""
+
+
 class Str(str):
     """A text (a plain str is a symbol)."""
 
@@ -26,7 +30,7 @@ def read_lisp(code: str) -> list:
         if t == "'":
             return ["quote", one()]
         if t[0] == '"':
-            return Str(t[1:-1].replace("\\\\", "\\"))
+            return Str(re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), t[1:-1]))
         try:
             return int(t) if re.fullmatch(r"[+-]?\d+", t) else float(t)
         except ValueError:
@@ -48,6 +52,11 @@ def quoted(x):
             return Pair((quoted(x[0]), quoted(x[2])))
         return [quoted(i) for i in x]
     return x
+
+
+def true(v) -> bool:
+    """Everything but nil is true in AutoLISP (0 and "" too)."""
+    return v is not None and v is not False and v != []
 
 
 def cdr(x):
@@ -91,24 +100,27 @@ class Lisp:
 
     def eval(self, x):
         if not isinstance(x, list):
-            return x if isinstance(x, (Str, int, float)) else self.vars.get(x)
+            return x if isinstance(x, (Str, int, float)) else self.vars[x] if x in self.vars else self.fns.get(x)
         op, a = x[0], x[1:]
-        special = getattr(self, "do_" + str(op).replace("/=", "ne"), None)
+        special = getattr(self, "do_" + str(op).replace("-", "_"), None)
         if special:
             return special(a)
         if op in self.fns:
             return self.apply(self.fns[op], [self.eval(i) for i in a])
         fn = self.calls().get(op)
-        assert fn, f"the guide uses a function the interpreter doesn't know: {op}"
+        if not fn:
+            raise NoFunction(f"no function definition: {op}")
         return fn(*[self.eval(i) for i in a])
 
     # --- special forms
     def do_quote(self, a): return quoted(a[0])
     def do_function(self, a): return a[0]
-    def do_and(self, a): return all(self.eval(i) for i in a) or None
+    def do_and(self, a): return all(true(self.eval(i)) for i in a) or None
 
     def do_defun(self, a):
         self.fns[a[0]] = (a[1], a[2:])
+
+    do_defun_q = do_defun
 
     def do_setq(self, a):
         assert len(a) % 2 == 0
@@ -118,12 +130,12 @@ class Lisp:
 
     def do_if(self, a):
         assert 2 <= len(a) <= 3
-        return self.eval(a[1]) if self.eval(a[0]) else self.eval(a[2]) if len(a) > 2 else None
+        return self.eval(a[1]) if true(self.eval(a[0])) else self.eval(a[2]) if len(a) > 2 else None
 
     def do_cond(self, a):
         for test, *body in a:
             hit = self.eval(test)
-            if hit:
+            if true(hit):
                 for f in body:
                     hit = self.eval(f)
                 return hit
@@ -140,7 +152,7 @@ class Lisp:
         return out
 
     def do_while(self, a):
-        while self.eval(a[0]):
+        while true(self.eval(a[0])):
             self.do_progn(a[1:])
 
     def do_foreach(self, a):
@@ -163,7 +175,10 @@ class Lisp:
         return {
             "+": lambda *v: sum(v), "-": minus, "*": lambda *v: math.prod(v),
             "/": lambda n, d: n // d if isinstance(n, int) and isinstance(d, int) else n / d,
-            "1+": lambda v: v + 1, "=": lambda p, q: p == q or None, "not": lambda v: not v or None,
+            "1+": lambda v: v + 1, "=": lambda p, q: p == q or None, "not": lambda v: not true(v) or None,
+            "/=": lambda p, q: p != q or None, "equal": lambda p, q: p == q or None,
+            "logand": lambda p, q: p & q, "strcase": lambda v: Str(v.upper()),
+            "atof": lambda v: float(re.match(r"\s*[-+]?[\d.]*", v)[0] or 0),
             ">": lambda p, q: p > q or None, "<": lambda p, q: p < q or None,
             "list": lambda *v: list(v), "cons": cons, "car": lambda v: v[0] if v else None, "cdr": cdr,
             "cadr": lambda v: v[1], "last": lambda v: v[-1], "length": len,

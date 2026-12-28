@@ -14,7 +14,6 @@ thinning always run on the real clock.
 import datetime as real_dt
 import hashlib
 import json
-import os
 import random
 import sys
 import time as real_time

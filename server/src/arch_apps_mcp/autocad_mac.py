@@ -2,7 +2,8 @@
 
 AutoCAD for Mac can't be controlled by other programs, but it loads our AutoLISP with every
 drawing it opens. So when Claude has work, knock() opens a tiny helper drawing; that closes itself
-and starts live mode in the drawing the user was in. If that fails, the user types claude instead.
+and starts live mode in the drawing the user was in (loading our current AutoLISP there first, if the
+drawing was opened with an older one). If that fails, the user types claude instead.
 Live mode is a self-repeating AutoCAD script (archapps_live.scr) which,
 a few times a second, calls aa-tick (from archapps_live.lsp, added to acaddoc.lsp by
 the installer): it runs any job Claude put in the folder, redraws and writes the result.
@@ -26,16 +27,20 @@ last step, and live mode ends after 2 minutes without work, unless ARCH_APPS_KEE
 ARCH_APPS_AUTOCAD_IDLE_SECONDS say otherwise.
 
 Files in ~/ArchApps/autocad: live.txt (heartbeat, "2 <date>"), job-<id>.lsp/.busy/.result.txt,
-live.log (what live mode did), stopped.txt (why it last stopped), last-job.txt.
+live.log (what live mode did; it starts over each time), knock.log (the steps of connecting, written by
+both sides; it is kept), stopped.txt (why it last stopped), last-job.txt.
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import plistlib
 import re
 import subprocess
 import threading
 import time
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 from .core import settings
@@ -46,17 +51,20 @@ KEEPALIVE_EVERY = 30.0          # seconds between health checks while live mode 
 CHECK_PREFIX = "check-"         # job id prefix of health checks (their busy file: job-check-<id>.busy)
 _lock = threading.Lock()        # one job at a time: AutoCAD reads one pending job
 _keep = {"thread": None, "last_step": 0.0, "last_check": None}
+_worked = {"here": False}  # a real job ran in AutoCAD since this server started (end_live keeps it)
 HEARTBEAT_SECONDS = 10.0  # live mode writes every half second; this leaves room for slow moments
 LIVE_VERSION = "2"  # what live.txt starts with when the current archapps_live.lsp is loaded
 
 ASK_USER = "Click in AutoCAD, type claude and press Enter."
 KNOCK_WAIT = 25.0       # seconds AutoCAD gets to open the helper drawing and let Claude in
-KNOCK_TRIES = 2         # after this many failures in a row, ask the user instead (until Claude restarts)
+KNOCK_TRIES = 2         # after this many failures in a row, ask the user instead for a while
+KNOCK_PAUSE = 60.0      # how long (seconds) before Claude tries by itself again
 HELPER = "Claude is connecting.dwg"  # the same name is in archapps_live.lsp
 USER_STOPS = ("key pressed", "the Stop button", "the Stop Claude app")
 TAKEN_HOLD = 20.0       # seconds Claude stays out after the user takes AutoCAD back
 _knock_lock = threading.Lock()
-_knock = {"failed": 0}
+_knock = {"failed": 0, "last": 0.0}  # failures in a row, when the last one was (monotonic)
+_this_call: ContextVar[dict | None] = ContextVar("autocad_tool_call", default=None)
 
 NOT_OPEN = "AutoCAD isn't open. Open it with open_app, with the user's drawing if you know which one."
 READY = ("AutoCAD is open. Just call the AutoCAD tool you need: Claude connects by itself. Don't ask the "
@@ -65,6 +73,7 @@ BUSY = ("The user is in the middle of a command in AutoCAD, so nothing was done.
         "finish it or press Esc, then call the tool again.")
 TAKEN = ("The user took AutoCAD back. Stop working in AutoCAD, say in one line what is done so far, and "
          "wait. When they ask you to go on, just call the tool again.")
+AGAIN = "AutoCAD was handed back to the user before this step ran. Call the tool again to go on."
 LIVE_HINT = (
     "AutoCAD isn't letting Claude in right now, and connecting by itself didn't work. Ask the user exactly this, as one "
     f"short line, then try again: \"{ASK_USER}\" Don't turn it on yourself, don't write commands in "
@@ -233,21 +242,68 @@ def knock_works() -> bool:
     return (settings.HOME / "autocad" / "knock-ok.txt").exists()
 
 
+def _process_pattern(app: str) -> str:
+    """For pgrep -f (POSIX extended, so a space stays a space): the app's main program at the start of the
+    command line, alone or with a file or an option after it. Not its helpers, and not another program
+    that merely has this path among its arguments."""
+    contents = app.rstrip("/") + "/Contents/"
+    try:
+        with open(contents + "Info.plist", "rb") as f:
+            program = str(plistlib.load(f)["CFBundleExecutable"])
+    except Exception:  # noqa: BLE001 - unreadable or damaged: then any program in the app's own folder
+        program = ""
+    path = re.sub(r"([][\\.^$*+?(){}|])", r"\\\1", contents + "MacOS/" + program)
+    return f"^{path}( [-/]|$)" if program else f"^{path}"
+
+
+def _runs_from_another_folder() -> bool:
+    """An AutoCAD that isn't in the usual folder may be open. Claude can't connect to it by itself, but
+    the user must hear that work in it wasn't saved. True also when macOS can't tell."""
+    try:
+        return subprocess.run(["pgrep", "-f", r"AutoCAD [0-9]{4}\.app/Contents/MacOS"],
+                              capture_output=True, timeout=10).returncode != 1
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def look_for_app() -> tuple[str | None, bool]:
+    """(the AutoCAD that is open now, or None; whether macOS could tell)."""
+    from . import launcher
+    copies = launcher.find("autocad")
+    if not copies:
+        return None, not _runs_from_another_folder()
+    sure = True
+    for app in copies:
+        try:
+            code = subprocess.run(["pgrep", "-f", _process_pattern(app)], capture_output=True, timeout=10).returncode
+        except (OSError, subprocess.SubprocessError):
+            code = -1
+        if code == 0:
+            return app, True
+        sure = sure and code == 1  # 1: no such program; anything else: pgrep itself failed
+    return None, sure
+
+
 def running_app() -> str | None:
     """The AutoCAD that is open now. With several versions installed, never start another one."""
-    from . import launcher
-    for app in launcher.find("autocad"):
-        pattern = re.escape(app.rstrip("/") + "/Contents/MacOS/")
-        try:
-            if subprocess.run(["pgrep", "-f", pattern], capture_output=True, timeout=10).returncode == 0:
-                return app
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return None
+    return look_for_app()[0]
+
+
+@contextlib.contextmanager
+def one_call():
+    """Around one tool call: Claude opens the helper drawing at most once in it."""
+    token = _this_call.set({})
+    try:
+        yield
+    finally:
+        _this_call.reset(token)
 
 
 def can_knock() -> bool:
-    return _knock["failed"] < KNOCK_TRIES and (folder() / HELPER).exists()
+    if (_this_call.get() or {}).get("knocked"):
+        return False
+    paused = _knock["failed"] >= KNOCK_TRIES and time.monotonic() - _knock.get("last", 0.0) < KNOCK_PAUSE
+    return not paused and (folder() / HELPER).exists()
 
 
 def user_took_over() -> bool:
@@ -259,9 +315,81 @@ def user_took_over() -> bool:
     return age < TAKEN_HOLD and last_stop_reason() in USER_STOPS
 
 
+# The steps of connecting, in knock.log. These are Claude's; archapps_live.lsp writes its own there.
+KNOCK_LOG_LINES = 200
+ASKED = "asked AutoCAD to open the helper"
+OPEN_FAILED = "couldn't open the helper"
+CONNECTED = "connected"
+WAS_BUSY = "busy"
+NO_ANSWER = "no answer after"
+CANT_TELL = "couldn't tell whether AutoCAD is open"
+# AutoCAD's last step -> where connecting stopped.
+STOPPED_AFTER = {
+    "helper opened": "Claude's small helper drawing opened, but its work didn't start.",
+    "closing helper": ("Claude's small helper drawing was closing, but Claude didn't get into the user's drawing "
+                       "after it. Maybe no drawing is open."),
+    "helper still open": "Claude's small helper drawing didn't close.",
+    "script loaded in drawing": "Claude's part was loaded in the user's drawing, but connecting didn't start there.",
+    "connecting": "Claude reached the user's drawing, but AutoCAD didn't answer after that.",
+    "user in a command": "The user was in the middle of a command in AutoCAD.",
+    "part of the setup is missing": "The helper drawing opened, but part of Claude's setup is missing.",
+}
+
+
+def knock_log(lines: int = 12) -> list[str]:
+    try:
+        text = (folder() / "knock.log").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return text.splitlines()[-lines:]
+
+
+def _log_step(step: str) -> None:
+    """One line in the same form AutoCAD writes. Never drawing names or folders."""
+    try:
+        with open(folder() / "knock.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y%m%d.%H%M%S')} {step}\n")
+    except OSError:
+        pass
+
+
+def _trim_knock_log() -> None:
+    try:
+        f = folder() / "knock.log"
+        if f.exists() and len(f.read_text(encoding="utf-8", errors="replace").splitlines()) > KNOCK_LOG_LINES:
+            f.write_text("\n".join(knock_log(KNOCK_LOG_LINES)) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def stopped_at() -> str | None:
+    """At which step the last try to connect stopped, in plain words. None: it worked, or never tried."""
+    steps = [line.partition(" ")[2] for line in knock_log(KNOCK_LOG_LINES)]
+    if CANT_TELL in steps[-1:]:
+        return "Claude couldn't see whether AutoCAD is open."
+    if ASKED not in steps:
+        return None
+    steps = steps[len(steps) - steps[::-1].index(ASKED):]  # only the last try
+    if CONNECTED in steps:
+        return None
+    if OPEN_FAILED in steps:
+        return "AutoCAD couldn't be asked to open Claude's small helper drawing."
+    if any(s in STOPPED_AFTER for i, s in enumerate(steps) if any(x.startswith(NO_ANSWER) for x in steps[:i])):
+        return "AutoCAD was slow: it opened Claude's small helper drawing after Claude had stopped waiting."
+    last = next((s for s in reversed(steps) if s in STOPPED_AFTER), None)
+    return STOPPED_AFTER[last] if last else (
+        "AutoCAD didn't open Claude's small helper drawing, or didn't load Claude's part with it. If a drawing "
+        "called Claude is connecting is open, the user can close it.")
+
+
 def knock(app: str) -> bool:
     """Open the helper drawing, and wait until AutoCAD lets Claude into the user's drawing."""
     d = folder()
+    call = _this_call.get()
+    if call is not None:
+        call["knocked"] = True
+    _trim_knock_log()
+    _log_step(ASKED)
     ok, busy = d / "knock-ok.txt", d / "knock-busy.txt"
     busy.unlink(missing_ok=True)
     (d / "knock.txt").write_text(f"{time.time()}\n", encoding="utf-8")
@@ -272,16 +400,22 @@ def knock(app: str) -> bool:
             if is_live():
                 _knock["failed"] = 0
                 ok.write_text("yes\n", encoding="utf-8")
+                _log_step(CONNECTED)
+                if call is not None:
+                    call["connected"] = True
                 return True
             if busy.exists():
+                _log_step(WAS_BUSY)
                 raise BridgeError(BUSY)
             time.sleep(0.2)
+        _log_step(f"{NO_ANSWER} {KNOCK_WAIT:g} s")
     except (OSError, subprocess.SubprocessError):
-        pass
+        _log_step(OPEN_FAILED)
     finally:
         busy.unlink(missing_ok=True)
         (d / "knock.txt").unlink(missing_ok=True)  # a late helper must not connect any more
     _knock["failed"] += 1
+    _knock["last"] = time.monotonic()
     ok.unlink(missing_ok=True)
     return False
 
@@ -298,12 +432,14 @@ def ensure_live() -> None:
     with _knock_lock:
         if is_live():
             return
-        app = running_app()
-        if app is None:
+        app, sure = look_for_app()
+        if app is None and sure:
             raise BridgeError(NOT_OPEN)
-        if can_knock() and knock(app):
+        if app is None:
+            _log_step(CANT_TELL)  # and don't knock: that would open AutoCAD if it is closed
+        elif can_knock() and knock(app):
             return
-    raise BridgeError(LIVE_HINT)
+    raise BridgeError(AGAIN if (_this_call.get() or {}).get("connected") else LIVE_HINT)
 
 
 def state() -> dict:
@@ -312,9 +448,10 @@ def state() -> dict:
         return {"connected": True, "mode": "live mode (Mac)"}
     from . import launcher
     if launcher.find("autocad"):
-        if running_app() is None:
+        app, sure = look_for_app()
+        if app is None and sure:
             return {"connected": False, "mode": "Mac", "note": NOT_OPEN}
-        if can_knock():
+        if app and can_knock():
             return {"connected": knock_works(), "mode": "Mac: ready", "note": READY}
     return {"connected": False, "mode": "Mac: live mode is off", "note": LIVE_HINT}
 
@@ -336,6 +473,11 @@ def _mark_real_job_end() -> None:
         (folder() / "last-job.txt").write_text(f"{time.time()}\n", encoding="utf-8")
     except OSError:
         pass
+
+
+def claude_worked_here() -> bool:
+    """True once AutoCAD answered a real job of Claude's (not a health check) in this server process."""
+    return _worked["here"]
 
 
 def health_check(timeout: float = 20) -> bool:
@@ -420,6 +562,7 @@ def _run(code: str, timeout: float = 60, check: bool = False) -> dict:
             pass
     if not check:
         _mark_real_job_end()  # the blue frame lingers a few seconds after a real job
+        _worked["here"] = True
     if text.startswith("ERROR: "):
         raise BridgeError(f"AutoCAD reported an error: {text[7:]}")
     value = parse(text)
@@ -571,23 +714,30 @@ def capture(zoom_extents: bool = False, app_path: str | None = None) -> Path:
 
 
 # ------------------------------------------------------------------ checking the connection
+REOPEN = "Close the drawing in AutoCAD and open it again, then ask me once more."
+
+
 def _setup_state() -> list[dict]:
     """Each AutoCAD settings folder: is Claude's part installed, and does it use Claude's folder?"""
     from . import installer
     want = str(folder()).rstrip("/") + "/"
+
+    def read(f: Path) -> str:
+        try:
+            return f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+
     out = []
     for d in installer._autocad_support_dirs():
-        f = d / "acaddoc.lsp"
-        try:
-            text = f.read_text(encoding="utf-8")
-        except OSError:
-            text = ""
+        block, files = installer.autocad_block(d), installer.autocad_files(d)
+        text = read(d / "acaddoc.lsp")
         m = re.search(r'\(setq \*aa-dir\* "([^"]*)"\)', text)
         out.append({
             "autocad": installer._autocad_version(d),
-            "installed": installer.BEGIN in text and (d / "archapps_live.scr").exists(),
+            "installed": installer.BEGIN in text and all((d / name).exists() for name in files),
             "same_folder": bool(m) and m.group(1) == want.replace("\\", "/"),
-            "current": "aa-ring" in text,
+            "current": block in text and all(read(d / name) == wanted for name, wanted in files.items()),
         })
     return out
 
@@ -595,6 +745,11 @@ def _setup_state() -> list[dict]:
 def check_connection(repair: bool = True) -> dict:
     """Why Claude can or can't work in AutoCAD for Mac right now, in plain words, with the one
     line to tell the user. Repairs Claude's setup in AutoCAD when it is missing or outdated."""
+    out = _check_connection(repair)
+    return {**out, "connecting_stopped_at": stopped_at(), "connecting_steps": knock_log()}
+
+
+def _check_connection(repair: bool) -> dict:
     write_settings()
     age = heartbeat_age()
     live = is_live()
@@ -620,9 +775,8 @@ def check_connection(repair: bool = True) -> dict:
         from . import installer
         out["repair"] = installer.install_autocad_mac()
         out["problem"] = ("Claude's part in AutoCAD was missing, outdated or pointed at another folder. "
-                          "It has been repaired; drawings that were already open still use the old one.")
-        out["tell_user"] = "Close the drawing in AutoCAD and open it again, then ask me once more."
-        return out
+                          "It has been repaired.")
+        out["tell_user"] = REOPEN  # only if Claude can't get into the open drawing below
     if live:
         try:
             first = (folder() / "live.txt").read_text(encoding="utf-8").split(" ", 1)[0]
@@ -630,10 +784,11 @@ def check_connection(repair: bool = True) -> dict:
             first = ""
         if first != LIVE_VERSION and not job_running():
             out["problem"] = "This drawing was opened before Claude's part was updated."
-            out["tell_user"] = "Close the drawing in AutoCAD and open it again, then ask me once more."
+            out["tell_user"] = REOPEN
             return out
         out["status"] = "Connected: Claude can work in AutoCAD now."
         out["tell_user"] = None
+        out.pop("problem", None)
         return out
     if user_took_over():
         out["status"] = "The user took AutoCAD back a moment ago."
@@ -642,13 +797,14 @@ def check_connection(repair: bool = True) -> dict:
         return out
     from . import launcher
     if launcher.find("autocad"):
-        app = running_app()
-        if app is None:
+        app, sure = look_for_app()
+        if app is None and sure:
             out["problem"], out["tell_user"], out["next"] = "AutoCAD isn't open.", None, NOT_OPEN
             return out
         _knock["failed"] = 0  # asked to check: try again even if it failed before
         try:
-            connected = can_knock() and knock(app)
+            with _knock_lock:
+                connected = is_live() or (app is not None and can_knock() and knock(app))
         except BridgeError as e:
             out["status"], out["next"] = "Not connected yet.", str(e)
             out["tell_user"] = "Finish the command in AutoCAD or press Esc, then I'll go on."
@@ -656,11 +812,16 @@ def check_connection(repair: bool = True) -> dict:
         if connected:
             out["live_mode"], out["status"] = "on", "Connected: Claude can work in AutoCAD now."
             out["tell_user"] = None
+            out.pop("problem", None)  # repaired, and loaded in the drawing that is open
             return out
+        if app is None:
+            _log_step(CANT_TELL)
         out["recent_events"] = log_tail()
     out["status"] = "Not connected: AutoCAD has live mode off, and Claude couldn't connect by itself."
     if out["last_stop"]:
         out["why_it_stopped"] = out["last_stop"]
+    if "repair" in out:
+        return out  # the drawing that is open still has the old part: tell_user says to reopen it
     out["tell_user"] = ASK_USER
     out["if_typing_claude_does_nothing"] = (
         "If AutoCAD says the command is unknown, ask them to close and reopen the drawing (and click "

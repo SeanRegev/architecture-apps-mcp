@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import time
 from pathlib import Path
 from typing import Literal
@@ -66,12 +67,14 @@ def tool(fn=None, *, read_only: bool = False, title: str | None = None, ui: str 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
             try:
-                return f(*args, **kwargs)
+                with autocad.mac.one_call():
+                    return f(*args, **kwargs)
             except BridgeError:
                 raise
             except Exception as e:
                 raise BridgeError(f"{type(e).__name__}: {e}") from e
 
+        wrapper.__doc__ = inspect.cleandoc(f.__doc__ or "")  # the same text on every Python version
         hints = ToolAnnotations(
             title=title or f.__name__.replace("_", " ").capitalize(),
             readOnlyHint=read_only,

@@ -123,6 +123,9 @@ def _process_open(app: str) -> bool:
     copies = launcher.find(app)
     if not copies:
         return False
+    if app == "autocad" and not launcher.IS_WIN:
+        found, sure = autocad_mac.look_for_app()
+        return found is not None or not sure  # can't tell: don't call it closed, that would open AutoCAD
     try:
         if launcher.IS_WIN:
             exe = Path(copies[0]).name

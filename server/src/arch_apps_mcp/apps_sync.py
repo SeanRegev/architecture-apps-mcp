@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -187,12 +186,8 @@ def _autocad_surely_closed_on_mac() -> bool:
     """True only when this is a Mac and AutoCAD is known not to run (live mode off)."""
     if sys.platform != "darwin":
         return False
-    try:
-        r = subprocess.run(["pgrep", "-f", r"AutoCAD [0-9]{4}\.app/Contents/MacOS"],
-                           capture_output=True, text=True, timeout=5)
-        return r.returncode == 1  # 1 = no such process; anything else = can't tell
-    except (OSError, subprocess.SubprocessError):
-        return False
+    app, sure = mac.look_for_app()
+    return app is None and sure
 
 
 def _reachable(app: str) -> bool:
@@ -708,8 +703,12 @@ def save_documents(root: str, files: list[str] | None = None) -> dict:
 
 def _connect_autocad_on_mac(files) -> bool:
     """Before saving: let Claude into an open AutoCAD by itself, so unsaved work there is kept too.
+    Connecting brings AutoCAD to the front, so only when the save is about AutoCAD: a .dwg is named,
+    or Claude already worked there. Otherwise AutoCAD is reported as skipped.
     True if this connected it (it was off before)."""
     if autocad.IS_WIN or (files is not None and not any(_may_hold_dwg(f) for f in files)):
+        return False
+    if not (mac.claude_worked_here() or any(Path(str(f)).suffix.lower() == ".dwg" for f in files or [])):
         return False
     try:
         if mac.is_live() or not mac.can_knock():

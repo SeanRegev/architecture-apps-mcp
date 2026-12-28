@@ -255,11 +255,24 @@ def _process_pattern(app: str) -> str:
     return f"^{path}( [-/]|$)" if program else f"^{path}"
 
 
+def _runs_from_another_folder() -> bool:
+    """An AutoCAD that isn't in the usual folder may be open. Claude can't connect to it by itself, but
+    the user must hear that work in it wasn't saved. True also when macOS can't tell."""
+    try:
+        return subprocess.run(["pgrep", "-f", r"AutoCAD [0-9]{4}\.app/Contents/MacOS"],
+                              capture_output=True, timeout=10).returncode != 1
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
 def look_for_app() -> tuple[str | None, bool]:
     """(the AutoCAD that is open now, or None; whether macOS could tell)."""
     from . import launcher
+    copies = launcher.find("autocad")
+    if not copies:
+        return None, not _runs_from_another_folder()
     sure = True
-    for app in launcher.find("autocad"):
+    for app in copies:
         try:
             code = subprocess.run(["pgrep", "-f", _process_pattern(app)], capture_output=True, timeout=10).returncode
         except (OSError, subprocess.SubprocessError):

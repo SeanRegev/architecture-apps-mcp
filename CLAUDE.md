@@ -46,11 +46,12 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check).
 
 ## State (28 Dec 2026)
-- **Release 0.7.6** (`main`): first release with version control: engine (PR #11), versions work with
-  the apps (#12), storage (#13), timeline screen (#14). Also the pilot fixes (#24): Rhino and AutoCAD
-  on a Mac connect by themselves, changes never run twice, the architect guide.
-- Tested with stand-ins only: the AutoCAD helper drawing and the Rhino recipes still need a try on a
-  real Mac.
+- **0.7.7 on `dev`, not released yet** (`main` is 0.7.5): first release with version control: engine
+  (PR #11), versions work with the apps (#12), storage (#13), timeline screen (#14). Also the pilot
+  fixes (#24, #25) and, after the first try on a real Mac (28 Dec): saving a version no longer brings
+  AutoCAD forward during work in other apps, and AutoCAD connects by itself in drawings that were open
+  before an update. The pilot user tries these before the release.
+- When connecting fails on a Mac, `autocad_check_connection` says at which step (`knock.log`).
 - **#19** (Phases 4 + 5: drawing compare, combining options) is open and needs updating to `dev`.
 - **Parti** ships its own pinned copy of these tools (`ref:` in its release workflow): fixes here reach
   Parti users only after that pin is moved and Parti is released.

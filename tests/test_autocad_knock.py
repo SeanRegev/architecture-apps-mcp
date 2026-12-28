@@ -3,6 +3,7 @@ archapps_live.lsp, run by a tiny AutoLISP interpreter; the Mac side runs against
 import os
 import plistlib
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -557,3 +558,11 @@ def test_look_only_message_is_plain(monkeypatch):
     with pytest.raises(BridgeError, match="Look only is switched on") as e:
         util.guard("rhino", "x", False)
     assert "ARCH_APPS" not in str(e.value)
+
+
+@pytest.mark.parametrize("code, sure", [(1, True), (0, False), (3, False)])
+def test_an_autocad_outside_the_usual_folder_is_not_called_closed(monkeypatch, code, sure):
+    monkeypatch.setattr(launcher, "find", lambda app, version="": [])
+    monkeypatch.setattr(autocad_mac.subprocess, "run",
+                        lambda cmd, **k: subprocess.CompletedProcess(cmd, code, "", ""))
+    assert autocad_mac.look_for_app() == (None, sure)

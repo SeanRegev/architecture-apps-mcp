@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from ..core.errors import BridgeError
 from .base import AppConnector
+from .rhino import RhinoConnector
 
-CONNECTORS: tuple[AppConnector, ...] = ()
+CONNECTORS: tuple[AppConnector, ...] = (
+    RhinoConnector(),
+)
 
 
 def names() -> tuple[str, ...]:

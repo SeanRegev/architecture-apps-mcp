@@ -60,6 +60,16 @@ Dependencies go one way: `core` <- `glow` <- `connectors` <- `versions` <- `tool
 - No leftover aliases for old module names once the last step is done.
 - Files over about 400 lines need a reason.
 
+## Parallel work on the connectors
+- During step C the old modules stay in use and are not edited. A new connector is new files only, plus
+  its line in `connectors/registry.py`. Step D switches the callers and removes the old modules.
+- Each connector is a class in `connectors/<app>/connector.py`; its `__init__.py` exports only that class.
+- User-facing texts, time limits and the order of calls are copied exactly from the old code.
+- `client.py` reads time limits from its arguments. `save` and `reload` use `WORK_SECONDS`, looking
+  uses `ASK_SECONDS`.
+- Tests go to `tests/connectors/test_<app>.py`, ported from the old ones and written against the
+  connector's methods. Fake apps shared by several tests go to `tests/fakes/`.
+
 ## Order
 A. Pilot fixes (`fix/pilot-autocad`, own PR). B. Tool lock, `core/`, `AppConnector`. C. In parallel:
 Rhino, Revit, AutoCAD, Adobe, blue frame. D. In parallel: tools, versions and sync, setup and

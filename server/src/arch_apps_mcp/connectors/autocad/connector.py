@@ -18,7 +18,6 @@ from .mac.backend import MacAutocad
 from .program import PROGRAM
 from .windows import WindowsAutocad
 
-
 DRAWINGS = (".dwg", ".dxf", ".dwt", ".dws")  # AutoCAD would run other files, such as scripts
 
 

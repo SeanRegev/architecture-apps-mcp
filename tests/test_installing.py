@@ -58,3 +58,10 @@ def test_autocad_without_its_shipped_part_installs_nothing(tmp_path, monkeypatch
     monkeypatch.setattr(system, "name", lambda: "mac")
     monkeypatch.setattr(addons, "ADDONS", tmp_path / "empty")
     assert setup.install() == []
+
+
+def test_nothing_missing_means_no_waiting_for_a_running_installation(apps):
+    done = threading.Event()
+    with installing._lock:  # another thread is installing
+        threading.Thread(target=lambda: (installing.install_missing(), done.set()), daemon=True).start()
+        assert done.wait(5)

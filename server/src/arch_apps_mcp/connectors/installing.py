@@ -16,7 +16,7 @@ _last: dict[str, list[dict]] = {}  # connector name -> its last results
 
 def last_results() -> list[dict]:
     """What the last installation said, for all apps. -> [{"app", "status", ...}]"""
-    return [result for results in _last.values() for result in results]
+    return [result for results in list(_last.values()) for result in results]
 
 
 def install_all() -> list[dict]:
@@ -28,10 +28,13 @@ def install_all() -> list[dict]:
 
 
 def install_missing() -> None:
-    """Try again for the apps whose settings folder wasn't found last time."""
-    with _lock:
-        for connector in registry.CONNECTORS:
-            if any(NOT_FOUND in result.get("status", "") for result in _last.get(connector.name, [])):
+    """Try again for the apps whose settings folder wasn't found last time. Doesn't wait for an
+    installation that is still running when nothing is known to be missing."""
+    missing = [connector for connector in registry.CONNECTORS
+               if any(NOT_FOUND in result.get("status", "") for result in _last.get(connector.name, []))]
+    if missing:
+        with _lock:
+            for connector in missing:
                 _install(connector)
 
 

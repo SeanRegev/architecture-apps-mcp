@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ...core import files
 from ...core.errors import BridgeError
+from ...app_windows import REVIT
 from ...core.programs import Program
 from ..base import (
     ASK_SECONDS,
@@ -31,10 +32,10 @@ class RevitConnector(AppConnector):
     """Revit 2023-2026 on Windows, through the add-in that starts with it."""
 
     name = "revit"
-    label = "Revit"
+    label = REVIT.label
     guide = "revit"
     program = Program(windows=(r"{pf}\Autodesk\Revit *\Revit.exe",), start_seconds=240,
-                      windows_exe="Revit.exe")
+                      windows_exe=REVIT.exe)
     destructive = (r"\.Delete\(", r"\bPurge\w*\b")
 
     def call(self, op: str, payload: dict | None = None, timeout: float = CALL_SECONDS) -> dict:

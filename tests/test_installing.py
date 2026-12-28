@@ -4,7 +4,9 @@ import threading
 import pytest
 from fakes.connector import FakeConnector
 
-from arch_apps_mcp.connectors import installing, registry
+from arch_apps_mcp.connectors import addons, installing, registry
+from arch_apps_mcp.connectors.autocad import setup
+from arch_apps_mcp.core import system
 
 
 @pytest.fixture
@@ -50,3 +52,9 @@ def test_it_runs_in_the_background_unless_switched_off(monkeypatch, off):
     monkeypatch.setenv("ARCH_APPS_NO_AUTO_INSTALL", off)
     installing.install_in_background()
     assert ran.wait(0.3 if off else 5) is (not off)
+
+
+def test_autocad_without_its_shipped_part_installs_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(system, "name", lambda: "mac")
+    monkeypatch.setattr(addons, "ADDONS", tmp_path / "empty")
+    assert setup.install() == []

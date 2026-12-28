@@ -172,6 +172,14 @@ class LiveMode:
             time.sleep(0.2)
         return {"live_mode": "stopping; it ends within a few seconds"}
 
+    def release(self) -> bool:
+        """hand_back(), but only when live mode is on and idle: a job that runs is left to finish."""
+        age = heartbeat_age()
+        if age is None or age >= HEARTBEAT_SECONDS or job_running():
+            return False
+        self.hand_back()
+        return True
+
     def _do_job(self, code: str, timeout: float, check: bool = False) -> dict:
         limits.write_for_autocad()
         if not is_live():

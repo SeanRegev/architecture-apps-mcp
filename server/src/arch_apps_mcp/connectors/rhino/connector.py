@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ...core import activity, files, settings
 from ...core.errors import BridgeError
+from ...app_windows import RHINO
 from ...core.programs import Program
 from ..base import (
     ASK_SECONDS,
@@ -29,14 +30,14 @@ class RhinoConnector(AppConnector):
     """Rhino 7 and 8 on Windows and Mac, through the plugin that starts with it."""
 
     name = "rhino"
-    label = "Rhino"
+    label = RHINO.label
     guide = "rhino"
     program = Program(
         windows=(r"{pf}\Rhino *\System\Rhino.exe",),
         mac=("/Applications/Rhino *.app", "/Applications/Rhinoceros.app"),
         start_seconds=90,
-        windows_exe="Rhino.exe",
-        mac_window_names=("rhinoceros", "rhino "),
+        windows_exe=RHINO.exe,
+        mac_window_names=RHINO.mac,
     )
     destructive = (
         r"\bDelete\w*\(",

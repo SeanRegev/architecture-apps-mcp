@@ -4,6 +4,7 @@ from __future__ import annotations
 from string import Template
 from typing import Any
 
+from ...app_windows import INDESIGN
 from ...core.programs import Program
 from .base import AdobeConnector
 from .scripts import Dialect
@@ -38,13 +39,13 @@ return {document:d.name, page:pg.name, of:d.pages.length};""")
 
 class InDesignConnector(AdobeConnector):
     name = "indesign"
-    label = "InDesign"
+    label = INDESIGN.label
     program = Program(
         windows=(r"{pf}\Adobe\Adobe InDesign *\InDesign.exe",),
         mac=("/Applications/Adobe InDesign */Adobe InDesign*.app",),
         start_seconds=90,
-        windows_exe="InDesign.exe",
-        mac_window_names=("adobe indesign",),
+        windows_exe=INDESIGN.exe,
+        mac_window_names=INDESIGN.mac,
     )
     progid = "InDesign.Application"
     bundle = "com.adobe.InDesign"

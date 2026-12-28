@@ -9,11 +9,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import glow  # noqa: E402
 from arch_apps_mcp.connectors import registry  # noqa: E402
 from arch_apps_mcp.connectors.base import AppConnector, Document, Health, Reloaded, ToReload  # noqa: E402
 from arch_apps_mcp.core import programs, settings, system  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
+from glow_util import replace_ensure_running  # noqa: E402
 from sample_connector import SampleConnector  # noqa: E402
 
 GUIDES = ROOT / "server" / "src" / "arch_apps_mcp" / "guides"
@@ -70,7 +70,7 @@ def test_looking_never_opens_the_app_or_shows_the_frame(app, computer, monkeypat
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(subprocess, "Popen", run)
-    monkeypatch.setattr(glow, "ensure_running", lambda: frames.append(app.name))
+    replace_ensure_running(monkeypatch, lambda: frames.append(app.name))
     assert isinstance(app.status()["connected"], bool)
     assert isinstance(app.health(), Health)
     try:

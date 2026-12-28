@@ -3,6 +3,10 @@
 [run]
 source = arch_apps_mcp
 relative_files = true
+# These draw the blue frame on a real screen: checked by eye, and each loads on one system only.
+omit =
+    */glow/screen_mac.py
+    */glow/screen_windows.py
 
 [paths]
 # Mac, Linux and Windows runs are added together into one number.

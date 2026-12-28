@@ -1,4 +1,4 @@
-"""Tests for the blue glow around every app Claude works in (glow.py): when it shows, the Stop
+"""Tests for the blue glow around every app Claude works in (glow/): when it shows, the Stop
 button, finding each app's window on Mac and Windows, and the hooks in each app's bridge."""
 import importlib
 import os
@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "server" / "src"))
 from arch_apps_mcp import adobe, glow, revit, rhino  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
+from arch_apps_mcp.glow import animation, apps, files, helper_process, layout, markers  # noqa: E402
 
 OTHER_APPS = ["rhino", "revit", "illustrator", "indesign", "photoshop"]
 
@@ -29,35 +30,38 @@ def dead_pid() -> int:
 
 
 @pytest.fixture
-def g(tmp_path, monkeypatch):
-    """glow with the real server-side functions, a temporary home and no helper process."""
-    mod = importlib.reload(glow)
+def started(tmp_path, monkeypatch):
+    """A temporary home and no helper process: the list notes each time it would have started."""
     monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_GLOW", raising=False)
-    monkeypatch.setattr(mod, "platform", lambda: "win")
-    started = []
-    monkeypatch.setattr(mod, "ensure_running", lambda: started.append(1) or True)
-    monkeypatch.setattr(mod, "_cleanup_installed", True)  # no atexit/signal hooks in the test process
-    mod.started = started
-    yield mod
-    importlib.reload(glow)
+    monkeypatch.setattr(apps, "platform", lambda: "win")
+    starts = []
+    monkeypatch.setattr(helper_process, "ensure_running", lambda: starts.append(1) or True)
+    monkeypatch.setattr(markers, "_cleanup_installed", True)  # no atexit/signal hooks in the test process
+    return starts
+
+
+@pytest.fixture
+def g(started):
+    """The real markers, on the temporary home."""
+    return markers
 
 
 def test_every_app_has_a_frame():
-    assert set(glow.APPS) == {"autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"}
-    assert "revit" not in glow.apps_for("mac") and len(glow.apps_for("win")) == 6
-    assert glow.button_title("indesign") == "Claude is working in InDesign  ·  Stop"
+    assert set(apps.APPS) == {"autocad", "rhino", "revit", "illustrator", "indesign", "photoshop"}
+    assert "revit" not in apps.apps_for("mac") and len(apps.apps_for("win")) == 6
+    assert apps.button_title("indesign") == "Claude is working in InDesign  ·  Stop"
 
 
 @pytest.mark.parametrize("app", OTHER_APPS)
-def test_frame_shows_while_a_call_runs_and_a_few_seconds_after(g, app):
+def test_frame_shows_while_a_call_runs_and_a_few_seconds_after(g, started, app):
     home = settings.HOME
     assert not g.should_show(home, app, "win")
     with g.working(app):
         assert g.should_show(home, app, "win") and g.should_show(home, app, "mac")
         assert not g.should_show(home, "autocad", "win")                 # only that app
         assert g.should_show(home, app, "win", time.time() + g.BUSY_MAX - 60)  # a long call keeps it on
-    assert g.started
+    assert started
     assert not list(settings.home("glow").glob("busy-*"))                     # cleaned up after the call
     assert g.should_show(home, app, "win", time.time() + g.LINGER - 1)  # bridges Claude's thinking
     assert not g.should_show(home, app, "win", time.time() + g.LINGER + 1)  # then it fades
@@ -105,15 +109,15 @@ def test_stop_on_windows_autocad_refuses_the_next_call(g):
         g.mark_active()
 
 
-def test_no_frame_where_there_is_none_or_when_switched_off(g, monkeypatch):
-    monkeypatch.setattr(g, "platform", lambda: None)
+def test_no_frame_where_there_is_none_or_when_switched_off(g, started, monkeypatch):
+    monkeypatch.setattr(apps, "platform", lambda: None)
     with g.working("rhino"):
         pass
-    monkeypatch.setattr(g, "platform", lambda: "mac")
+    monkeypatch.setattr(apps, "platform", lambda: "mac")
     monkeypatch.setenv("ARCH_APPS_GLOW", "false")
     with g.working("rhino"):
         pass
-    assert not g.started and not (settings.HOME / "glow").exists()
+    assert not started and not (settings.HOME / "glow").exists()
 
 
 def test_finding_the_window_on_mac():
@@ -124,27 +128,27 @@ def test_finding_the_window_on_mac():
                w("Adobe InDesign 2025", 4, 1200, 800), w("Adobe Illustrator", 5, 1000, 700),
                w("AutoCAD 2025", 6, 1500, 950), w("AutoCAD Plot Style Editor", 7, 1800, 1000),
                w("Finder", 8, 3000, 2000)]
-    assert glow.pick_mac_window(windows, "rhino")[0] == 2          # the big one, not panels or menus
-    assert glow.pick_mac_window(windows, "indesign")[0] == 4
-    assert glow.pick_mac_window(windows, "illustrator")[1]["Width"] == 1000
-    assert glow.pick_mac_window(windows, "autocad")[0] == 6
-    assert glow.pick_mac_window(windows, "photoshop") is None
-    assert glow.pick_mac_window(windows, "revit") is None
+    assert layout.pick_mac_window(windows, "rhino")[0] == 2          # the big one, not panels or menus
+    assert layout.pick_mac_window(windows, "indesign")[0] == 4
+    assert layout.pick_mac_window(windows, "illustrator")[1]["Width"] == 1000
+    assert layout.pick_mac_window(windows, "autocad")[0] == 6
+    assert layout.pick_mac_window(windows, "photoshop") is None
+    assert layout.pick_mac_window(windows, "revit") is None
 
 
 def test_finding_the_app_on_windows():
-    assert glow.app_for_exe(r"C:\Program Files\McNeel\Rhino 8\System\Rhino.exe") == "rhino"
-    assert glow.app_for_exe(r"C:\Program Files\Autodesk\Revit 2025\Revit.exe") == "revit"
-    assert glow.app_for_exe(r"C:\Program Files\Autodesk\AutoCAD 2025\acad.exe") == "autocad"
-    assert glow.app_for_exe(r"C:\Program Files\Adobe\Adobe Photoshop 2025\Photoshop.exe") == "photoshop"
-    assert glow.app_for_exe(r"C:\Program Files\Adobe\Adobe InDesign 2025\InDesign.exe") == "indesign"
-    assert glow.app_for_exe(r"C:\Program Files\Adobe\Adobe Illustrator 2025\Support Files\Contents\Windows\Illustrator.exe") == "illustrator"
-    assert glow.app_for_exe(r"C:\Windows\explorer.exe") is None
+    assert apps.app_for_exe(r"C:\Program Files\McNeel\Rhino 8\System\Rhino.exe") == "rhino"
+    assert apps.app_for_exe(r"C:\Program Files\Autodesk\Revit 2025\Revit.exe") == "revit"
+    assert apps.app_for_exe(r"C:\Program Files\Autodesk\AutoCAD 2025\acad.exe") == "autocad"
+    assert apps.app_for_exe(r"C:\Program Files\Adobe\Adobe Photoshop 2025\Photoshop.exe") == "photoshop"
+    assert apps.app_for_exe(r"C:\Program Files\Adobe\Adobe InDesign 2025\InDesign.exe") == "indesign"
+    assert apps.app_for_exe(r"C:\Program Files\Adobe\Adobe Illustrator 2025\Support Files\Contents\Windows\Illustrator.exe") == "illustrator"
+    assert apps.app_for_exe(r"C:\Windows\explorer.exe") is None
 
 
 def test_stop_button_sits_at_the_top_middle():
-    x, y, w, h = glow.button_rect(100, 50, 1100)
-    assert (x + w / 2, y, w, h) == (600, 56, glow.BUTTON_W, glow.BUTTON_H)
+    x, y, w, h = layout.button_rect(100, 50, 1100)
+    assert (x + w / 2, y, w, h) == (600, 56, layout.BUTTON_W, layout.BUTTON_H)
 
 
 # ------------------------------------------------------------ hooks in each app's bridge
@@ -160,7 +164,7 @@ def _record(g, monkeypatch):
 
         def __exit__(self, *a):
             return False
-    monkeypatch.setattr(g, "working", Rec)
+    monkeypatch.setattr(glow, "working", Rec)
     return seen
 
 
@@ -196,17 +200,17 @@ def test_linger_comes_from_the_environment_within_limits(monkeypatch, value, exp
     else:
         monkeypatch.setenv("ARCH_APPS_GLOW_LINGER", value)
     try:
-        assert importlib.reload(glow).LINGER == expected
+        assert importlib.reload(markers).LINGER == expected
     finally:
         monkeypatch.delenv("ARCH_APPS_GLOW_LINGER", raising=False)
-        importlib.reload(glow)
-    assert glow.LINGER == 8.0
+        importlib.reload(markers)
+    assert markers.LINGER == 8.0
 
 
 def test_pid_alive():
-    assert glow.pid_alive(os.getpid())
-    assert not glow.pid_alive(0) and not glow.pid_alive(-1)
-    assert not glow.pid_alive(dead_pid())
+    assert markers.pid_alive(os.getpid())
+    assert not markers.pid_alive(0) and not markers.pid_alive(-1)
+    assert not markers.pid_alive(dead_pid())
 
 
 def test_active_marker_counts_only_while_its_server_lives(g):
@@ -245,16 +249,16 @@ def test_mac_autocad_heartbeat_and_jobs(tmp_path):
     now = time.time()
     job = a / "job-1.busy"
     job.write_text("1")
-    assert not glow.should_show(tmp_path, "autocad", "mac", now)        # no live mode: job ignored
+    assert not markers.should_show(tmp_path, "autocad", "mac", now)        # no live mode: job ignored
     live = a / "live.txt"
     live.write_text("2 1")
-    assert glow.should_show(tmp_path, "autocad", "mac", now + 1)        # a real job: frame on
+    assert markers.should_show(tmp_path, "autocad", "mac", now + 1)        # a real job: frame on
     os.utime(live, (now - 60, now - 60))                                # heartbeat old, job running
-    assert glow.should_show(tmp_path, "autocad", "mac", now)
-    assert not glow.should_show(tmp_path, "autocad", "mac", now + glow.JOB_MAX + 1)  # left over
+    assert markers.should_show(tmp_path, "autocad", "mac", now)
+    assert not markers.should_show(tmp_path, "autocad", "mac", now + markers.JOB_MAX + 1)  # left over
     job.unlink()
     live.write_text("2 1")                                              # heartbeat only, no job
-    assert not glow.should_show(tmp_path, "autocad", "mac", now + 1)
+    assert not markers.should_show(tmp_path, "autocad", "mac", now + 1)
 
 
 # ------------------------------------------------------------ cleanup when Claude or the server ends
@@ -368,7 +372,7 @@ def test_autocad_work_calls_glow_on_windows_only(g, monkeypatch):
 def test_autocad_end_live_ends_the_frame_on_both(g, monkeypatch, win):
     from arch_apps_mcp import autocad
     ended = []
-    monkeypatch.setattr(g, "end_all", lambda include_busy=True: ended.append(include_busy))
+    monkeypatch.setattr(glow, "end_all", lambda include_busy=True: ended.append(include_busy))
     monkeypatch.setattr(autocad, "IS_WIN", win)
     monkeypatch.setattr(autocad.mac, "end_live", lambda: {"live_mode": "off"})
     out = autocad.end_live()
@@ -377,7 +381,7 @@ def test_autocad_end_live_ends_the_frame_on_both(g, monkeypatch, win):
 
 
 def test_end_all_can_keep_running_calls(g):
-    d = g._folder()
+    d = files.folder()
     mine = d / f"busy-rhino-{os.getpid()}-abc.txt"
     mine.write_text("x")
     (d / "active-rhino.txt").write_text(f"{os.getpid()} 1")
@@ -386,7 +390,7 @@ def test_end_all_can_keep_running_calls(g):
 
 
 def test_running_servers_long_call_keeps_the_frame(g):
-    d = g._folder()
+    d = files.folder()
     (d / f"busy-rhino-{os.getpid()}-abc.txt").write_text("x")
     assert g.should_show(d.parent, "rhino", "win", time.time() + g.BUSY_MAX * 3)
 
@@ -405,28 +409,28 @@ def test_ignored_signal_stays_ignored(g, monkeypatch):
 # ------------------------------------------------------------ the animation (pure functions)
 def test_pulse_breathes_slowly_and_smoothly():
     ts = [i / 30 for i in range(30 * 10 + 1)]
-    vals = [glow.pulse(t) for t in ts]
+    vals = [animation.pulse(t) for t in ts]
     assert all(0.60 - 1e-9 <= v <= 1.0 + 1e-9 for v in vals)
     assert min(vals) == pytest.approx(0.60) and max(vals) == pytest.approx(1.0)
-    assert glow.pulse(0) == pytest.approx(glow.pulse(5)) == pytest.approx(0.60)
-    assert glow.pulse(2.5) == pytest.approx(1.0)
+    assert animation.pulse(0) == pytest.approx(animation.pulse(5)) == pytest.approx(0.60)
+    assert animation.pulse(2.5) == pytest.approx(1.0)
     assert max(abs(a - b) for a, b in zip(vals, vals[1:])) < 0.02
 
 
 def test_fade_ends_exactly_on_target():
-    assert glow.fade(0.0, 1.0, 0) == 0.0 and glow.fade(0.0, 1.0, glow.FADE_IN) == 1.0
-    assert glow.fade(1.0, 0.0, 0) == 1.0 and glow.fade(1.0, 0.0, glow.FADE_OUT) == 0.0
-    assert glow.fade(0.0, 1.0, 99) == 1.0 and glow.fade(1.0, 0.0, 99) == 0.0
-    assert glow.fade(0.7, 0.7, 0) == 0.7
-    assert glow.fade(0.5, 1.0, glow.FADE_IN / 2) == 1.0                  # half the way: half the time
-    assert glow.fade(0.5, 0.0, glow.FADE_OUT / 2) == 0.0
-    assert 0.5 < glow.fade(0.5, 1.0, glow.FADE_IN / 4) < 1.0
-    ups = [glow.fade(0, 1, i / 100) for i in range(100)]
+    assert animation.fade(0.0, 1.0, 0) == 0.0 and animation.fade(0.0, 1.0, animation.FADE_IN) == 1.0
+    assert animation.fade(1.0, 0.0, 0) == 1.0 and animation.fade(1.0, 0.0, animation.FADE_OUT) == 0.0
+    assert animation.fade(0.0, 1.0, 99) == 1.0 and animation.fade(1.0, 0.0, 99) == 0.0
+    assert animation.fade(0.7, 0.7, 0) == 0.7
+    assert animation.fade(0.5, 1.0, animation.FADE_IN / 2) == 1.0                  # half the way: half the time
+    assert animation.fade(0.5, 0.0, animation.FADE_OUT / 2) == 0.0
+    assert 0.5 < animation.fade(0.5, 1.0, animation.FADE_IN / 4) < 1.0
+    ups = [animation.fade(0, 1, i / 100) for i in range(100)]
     assert ups == sorted(ups)                                            # never goes back
 
 
 def test_envelope_never_jumps_when_reversed():
-    env = glow.Envelope()
+    env = animation.Envelope()
     assert env.level(0) == 0.0
     plan = {0: True, 9: False, 24: True, 30: False}                      # frames; reversed mid-fade
     last, steps = 0.0, []

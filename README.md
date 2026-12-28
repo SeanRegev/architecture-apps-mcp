@@ -329,7 +329,7 @@ server/                the MCP server (Python)
     installer.py       puts the Rhino and Revit add-ons in place on start
     autocad.py         COM automation (Windows)
     autocad_mac.py     live mode for AutoCAD for Mac
-    glow.py            the blue frame around each app while Claude works in it (Mac and Windows)
+    glow/              the blue frame around each app while Claude works in it (Mac and Windows)
     rhino.py, revit.py clients for the add-ons (local socket)
     adobe.py           ExtendScript through COM or AppleScript
     project.py         project versions ("git for architects"): one hidden history per project folder

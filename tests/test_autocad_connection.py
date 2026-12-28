@@ -12,9 +12,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import autocad, autocad_mac, glow, installer  # noqa: E402
+from arch_apps_mcp import autocad, autocad_mac, installer  # noqa: E402
 from arch_apps_mcp.core import settings  # noqa: E402
 from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
+from arch_apps_mcp.glow import animation, apps, helper_process, layout, markers  # noqa: E402
+from arch_apps_mcp.glow import __main__ as helper  # noqa: E402
+from glow_util import replace_ensure_running  # noqa: E402
+
+REAL_ENSURE_RUNNING = helper_process.ensure_running
 
 ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons" / "autocad"
 
@@ -23,8 +28,8 @@ ADDONS = ROOT / "server" / "src" / "arch_apps_mcp" / "addons" / "autocad"
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.setattr(autocad, "IS_WIN", False)
-    monkeypatch.setattr(glow, "ensure_running", lambda: False)  # no helper processes in tests
-    monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
+    replace_ensure_running(monkeypatch, lambda: False)  # no helper processes in tests
+    monkeypatch.setattr(markers, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
@@ -133,7 +138,7 @@ def test_handed_back_mid_task_says_why(monkeypatch):
 
 def test_more_slack_and_glow_on_live(monkeypatch):
     started = []
-    monkeypatch.setattr(glow, "ensure_running", lambda: started.append(1) or True)
+    replace_ensure_running(monkeypatch, lambda: started.append(1) or True)
     assert autocad_mac.HEARTBEAT_SECONDS >= 10
     (folder() / "live.txt").write_text("2 1")
     old = time.time() - 8
@@ -220,37 +225,37 @@ def test_glow_shows_while_claude_works(tmp_path):
     (home / "glow").mkdir()
     d = home / "autocad"
     now = time.time()
-    assert not glow.should_show(home, "autocad", "mac", now)
+    assert not markers.should_show(home, "autocad", "mac", now)
     (d / "live.txt").write_text("2 1")
-    assert not glow.should_show(home, "autocad", "mac", time.time())   # live mode alone: no frame
+    assert not markers.should_show(home, "autocad", "mac", time.time())   # live mode alone: no frame
     (d / "job-ab.busy").write_text("1")                   # a real job shows the frame
-    assert glow.should_show(home, "autocad", "mac", time.time())
+    assert markers.should_show(home, "autocad", "mac", time.time())
     os.utime(d / "live.txt", (now - 60, now - 60))     # heartbeat gone quiet during the job
-    assert glow.should_show(home, "autocad", "mac", time.time())
+    assert markers.should_show(home, "autocad", "mac", time.time())
     (d / "live.txt").unlink()                             # live mode over: a leftover job doesn't count
-    assert not glow.should_show(home, "autocad", "mac", time.time())
+    assert not markers.should_show(home, "autocad", "mac", time.time())
     (home / "glow" / "active-autocad.txt").write_text(f"{os.getpid()} {now}")
-    assert glow.should_show(home, "autocad", "win", time.time() + glow.LINGER - 1)
-    assert not glow.should_show(home, "autocad", "win", time.time() + glow.LINGER + 1)
+    assert markers.should_show(home, "autocad", "win", time.time() + markers.LINGER - 1)
+    assert not markers.should_show(home, "autocad", "win", time.time() + markers.LINGER + 1)
 
 
 def test_glow_stop_button_on_mac_ends_live_mode(tmp_path):
     (tmp_path / "autocad").mkdir()
-    glow.press_stop(tmp_path, "autocad", "mac")
+    markers.press_stop(tmp_path, "autocad", "mac")
     assert (tmp_path / "autocad" / "stop.txt").read_text() == "button\n"   # read by AutoCAD itself
 
 
 def test_glow_drawing_math():
-    assert all(0.60 <= glow.pulse(t / 10) <= 1.0 for t in range(60))
-    assert glow.cocoa_frame({"X": 100, "Y": 50, "Width": 800, "Height": 600}, 1000, 10) == (90, 340, 820, 620)
-    assert glow.edge_rects(10, 20, 110, 70, 5) == [(10, 20, 100, 5), (10, 65, 100, 5), (10, 20, 5, 50), (105, 20, 5, 50)]
+    assert all(0.60 <= animation.pulse(t / 10) <= 1.0 for t in range(60))
+    assert layout.cocoa_frame({"X": 100, "Y": 50, "Width": 800, "Height": 600}, 1000, 10) == (90, 340, 820, 620)
+    assert layout.edge_rects(10, 20, 110, 70, 5) == [(10, 20, 100, 5), (10, 65, 100, 5), (10, 20, 5, 50), (105, 20, 5, 50)]
 
 
 def test_glow_helper_started_once(monkeypatch):
-    import importlib
-    g = importlib.reload(glow)  # the real ensure_running
+    monkeypatch.setattr(helper_process, "ensure_running", REAL_ENSURE_RUNNING)
+    g = helper_process
     spawned = []
-    monkeypatch.setattr(g, "platform", lambda: "mac")
+    monkeypatch.setattr(apps, "platform", lambda: "mac")
     monkeypatch.setattr(g.subprocess, "Popen", lambda cmd, **kw: spawned.append((cmd, kw)))
     monkeypatch.setattr(g, "_last_spawn", 0.0)
     assert g.ensure_running() and len(spawned) == 1
@@ -266,25 +271,23 @@ def test_glow_helper_started_once(monkeypatch):
 
 
 def test_glow_on_windows_marks_activity(monkeypatch):
-    import importlib
-    g = importlib.reload(glow)
-    monkeypatch.setattr(g, "platform", lambda: "win")
-    monkeypatch.setattr(g, "_cleanup_installed", True)
+    monkeypatch.setattr(apps, "platform", lambda: "win")
+    monkeypatch.setattr(markers, "_cleanup_installed", True)
     calls = []
-    monkeypatch.setattr(g, "ensure_running", lambda: calls.append(1) or True)
+    replace_ensure_running(monkeypatch, lambda: calls.append(1) or True)
     marker = settings.home("glow") / "active-autocad.txt"
-    g.mark_active()
+    markers.mark_active()
     assert marker.exists() and calls
-    monkeypatch.setattr(g, "platform", lambda: "mac")
+    monkeypatch.setattr(apps, "platform", lambda: "mac")
     marker.unlink()
-    g.mark_active()                                                   # only Windows needs it
+    markers.mark_active()                                                   # only Windows needs it
     assert not marker.exists()
 
 
 def test_glow_helper_exits_cleanly_where_there_is_nothing_to_draw(tmp_path, monkeypatch):
-    monkeypatch.setattr(glow, "platform", lambda: None)
-    assert glow.main(["--home", str(tmp_path)]) == 0
-    assert not (tmp_path / "glow" / glow.ALIVE_FILE).exists()
+    monkeypatch.setattr(apps, "platform", lambda: None)
+    assert helper.main(["--home", str(tmp_path)]) == 0
+    assert not (tmp_path / "glow" / helper_process.ALIVE_FILE).exists()
 
 
 # ------------------------------------------------------------ the rules Claude follows
@@ -363,17 +366,17 @@ def test_health_check_never_cuts_into_a_running_step():
 # ------------------------------------------------------------ the frame shows only while Claude works
 def test_mac_frame_off_when_live_mode_idle(tmp_path):
     (folder() / "live.txt").write_text("2 1")                     # fresh heartbeat, no job
-    assert not glow.should_show(settings.HOME, "autocad", "mac", time.time())
+    assert not markers.should_show(settings.HOME, "autocad", "mac", time.time())
 
 
 def test_mac_frame_on_during_real_job(tmp_path):
     d = folder()
     (d / "live.txt").write_text("2 1")
     (d / "job-ab12cd34ef.busy").write_text("1")                   # a real job
-    assert glow.should_show(settings.HOME, "autocad", "mac", time.time())
+    assert markers.should_show(settings.HOME, "autocad", "mac", time.time())
     old = time.time() - 60
     os.utime(d / "live.txt", (old, old))                          # quiet heartbeat during a long job
-    assert glow.should_show(settings.HOME, "autocad", "mac", time.time())
+    assert markers.should_show(settings.HOME, "autocad", "mac", time.time())
 
 
 def test_mac_frame_lingers_after_real_job(monkeypatch):
@@ -384,15 +387,15 @@ def test_mac_frame_lingers_after_real_job(monkeypatch):
     finally:
         fake.stop()
     assert not list(folder().glob("job-*.busy"))
-    assert glow.should_show(settings.HOME, "autocad", "mac", time.time() + glow.LINGER - 1)
-    assert not glow.should_show(settings.HOME, "autocad", "mac", time.time() + glow.LINGER + 1)
+    assert markers.should_show(settings.HOME, "autocad", "mac", time.time() + markers.LINGER - 1)
+    assert not markers.should_show(settings.HOME, "autocad", "mac", time.time() + markers.LINGER + 1)
 
 
 def test_mac_health_check_never_shows_frame(monkeypatch):
     d = folder()
     (d / "live.txt").write_text("2 1")
     (d / "job-check-ab12cd34ef.busy").write_text("1")             # a health check running
-    assert not glow.should_show(settings.HOME, "autocad", "mac", time.time())
+    assert not markers.should_show(settings.HOME, "autocad", "mac", time.time())
     (d / "job-check-ab12cd34ef.busy").unlink()
     monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
     fake = FakeAutoCAD(folder())
@@ -401,7 +404,7 @@ def test_mac_health_check_never_shows_frame(monkeypatch):
     finally:
         fake.stop()
     assert not (d / "last-job.txt").exists()                      # and it leaves no linger behind
-    assert not glow.should_show(settings.HOME, "autocad", "mac", time.time())
+    assert not markers.should_show(settings.HOME, "autocad", "mac", time.time())
 
 
 # ------------------------------------------------------------ how long live mode lasts

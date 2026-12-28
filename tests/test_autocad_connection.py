@@ -170,8 +170,8 @@ def support(tmp_path, monkeypatch):
             mine = str(folder()).replace("\\", "/").rstrip("/") + "/"
             assert mine in block
             block = block.replace(mine, dir_text)
+        installer.write_autocad_files(sup)
         (sup / "acaddoc.lsp").write_text(block, encoding="utf-8")
-        (sup / "archapps_live.scr").write_text("x")
     return types.SimpleNamespace(dir=sup, install=install, repaired=repaired)
 
 

@@ -268,6 +268,7 @@ def test_open_file_on_mac_uses_the_autocad_found(monkeypatch, tmp_path):
     f.write_bytes(b"AC1032")
     ran = []
     monkeypatch.setattr(autocad.subprocess, "run", lambda args, check: ran.append(args))
+    monkeypatch.setattr(launcher, "open_copy", lambda app: None)  # none is open yet
     monkeypatch.setattr(launcher, "find", lambda app: ["/Applications/AutoCAD 2026/AutoCAD 2026.app"])
     autocad.open_file(str(f))
     monkeypatch.setattr(launcher, "find", lambda app: [])

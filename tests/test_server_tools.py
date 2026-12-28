@@ -44,6 +44,7 @@ def apps(tmp_path, monkeypatch):
         return {"op": op}
 
     monkeypatch.setattr(autocad, "running", lambda: {"connected": connected["autocad"]})
+    monkeypatch.setattr(autocad.mac, "ensure_live", lambda: None)  # on a Mac: already connected
     monkeypatch.setattr(rhino, "running", lambda: {"connected": connected["rhino"]})
     monkeypatch.setattr(revit, "running", lambda: {"connected": connected["revit"]})
     monkeypatch.setattr(adobe, "is_running", lambda app: connected.get(app, False))

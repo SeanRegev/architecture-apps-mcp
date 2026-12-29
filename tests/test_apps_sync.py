@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import adobe, apps_sync, autocad, project, revit, rhino, util  # noqa: E402
+from arch_apps_mcp import adobe, apps_sync, autocad, launcher, project, revit, rhino, util  # noqa: E402
 from arch_apps_mcp import autocad_mac as mac  # noqa: E402
 from arch_apps_mcp.util import BridgeError  # noqa: E402
 
@@ -608,15 +608,16 @@ def test_mac_autocad_live_mode_off_is_skipped_with_a_reason(apps, proj, monkeypa
 def test_mac_autocad_not_running_at_all_is_skipped_silently(apps, proj, monkeypatch):
     monkeypatch.setattr(autocad, "IS_WIN", False)
     monkeypatch.setattr(apps_sync.sys, "platform", "darwin")
-    monkeypatch.setattr(apps_sync.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", ""))
+    monkeypatch.setattr(launcher, "find", lambda app, version="": ["/Applications/Autodesk/AutoCAD 2026/AutoCAD 2026.app"])
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", ""))
     assert apps_sync.open_documents(str(proj))["skipped"] == []
-    monkeypatch.setattr(apps_sync.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "12\n", ""))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "12\n", ""))
     assert apps_sync.open_documents(str(proj))["skipped"][0]["app"] == "autocad"
 
     def broken(*a, **k):
         raise OSError("no pgrep")
 
-    monkeypatch.setattr(apps_sync.subprocess, "run", broken)
+    monkeypatch.setattr(subprocess, "run", broken)
     assert apps_sync._autocad_surely_closed_on_mac() is False
 
 

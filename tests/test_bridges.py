@@ -701,7 +701,7 @@ def test_install_autocad_mac(fake_addons, monkeypatch):
     monkeypatch.setattr(installer.subprocess, "run", fake_osacompile)
     res = [r for r in installer.install_all() if r["app"].startswith("autocad")]
     stop_app = str(t / "home" / "Applications" / "Stop Claude in AutoCAD.app")
-    assert res == [{"app": "autocad 2025", "status": "installed; reopen drawings that are open",
+    assert res == [{"app": "autocad 2025", "status": installer._AUTOCAD_INSTALLED,
                     "path": str(sup / "acaddoc.lsp"), "stop_app": stop_app}]
     assert made[0][0] == "osacompile" and "stop.txt" in made[0][-1] and "printf app" in made[0][-1]
     text = (sup / "acaddoc.lsp").read_text(encoding="utf-8")

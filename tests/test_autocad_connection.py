@@ -26,6 +26,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(glow, "_cleanup_installed", True)       # no atexit/signal hooks in tests
     monkeypatch.setattr(autocad_mac, "_knock", {"failed": 0})
     monkeypatch.setattr(autocad_mac, "_keep", {"thread": None, "last_step": 0.0, "last_check": None})
+    monkeypatch.setattr(autocad_mac, "_worked", {"at": 0.0})
     for v in ("ARCH_APPS_GLOW", "ARCH_APPS_AUTOCAD_IDLE_SECONDS", "ARCH_APPS_HOST", "ARCH_APPS_KEEPALIVE_MAX"):
         monkeypatch.delenv(v, raising=False)
     yield
@@ -164,13 +165,13 @@ def support(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "install_autocad_mac", lambda: repaired.append(1) or [{"status": "installed"}])
 
     def install(dir_text=None):
-        block = installer.autocad_block()
+        block = installer.autocad_block(sup)
         if dir_text:  # the block holds the folder with forward slashes, on every system
             mine = str(folder()).replace("\\", "/").rstrip("/") + "/"
             assert mine in block
             block = block.replace(mine, dir_text)
+        installer.write_autocad_files(sup)
         (sup / "acaddoc.lsp").write_text(block, encoding="utf-8")
-        (sup / "archapps_live.scr").write_text("x")
     return types.SimpleNamespace(dir=sup, install=install, repaired=repaired)
 
 
@@ -196,6 +197,13 @@ def test_check_repairs_wrong_folder_or_old_setup(support):
     assert support.repaired and "pointed at another folder" in out["problem"]
     assert out["tell_user"].startswith("Close the drawing in AutoCAD and open it again")
     assert out["setup"][0]["same_folder"] is False
+
+
+def test_check_repairs_while_connected_without_reopening(support):
+    (folder() / "live.txt").write_text("2 46000.5")          # it works; only the installed files are old
+    out = autocad.check_connection()
+    assert support.repaired and out["status"].startswith("Connected")
+    assert out["tell_user"] is None and "problem" not in out
 
 
 def test_check_drawing_opened_with_the_old_version(support):
@@ -357,6 +365,35 @@ def test_health_check_never_cuts_into_a_running_step():
     with autocad_mac._lock:                                       # a real step is running
         assert autocad_mac.health_check() is True                 # skipped, no second job sent
     assert not (folder() / "pending.txt").exists()
+
+
+# ------------------------------------------------------------ did Claude work in AutoCAD
+def test_a_real_step_counts_as_having_worked_there(monkeypatch):
+    monkeypatch.setattr(autocad_mac, "HEARTBEAT_SECONDS", 0.3)
+    fake = FakeAutoCAD(folder())
+    try:
+        assert autocad_mac.health_check() is True
+        assert not autocad_mac.claude_worked_here()               # a health check is not work
+        autocad_mac.run("(princ)", timeout=5)
+        autocad_mac.end_live(wait=2)
+    finally:
+        fake.stop()
+    assert autocad_mac.claude_worked_here()                       # still known after handing back
+    (folder() / "stopped.txt").write_text(sorted(autocad_mac.USER_STOPS)[0], encoding="utf-8")
+    assert not autocad_mac.claude_worked_here()                   # the user took AutoCAD back
+    (folder() / "stopped.txt").unlink()
+    monkeypatch.setattr(autocad_mac, "WORKED_RECENTLY", 0)
+    assert not autocad_mac.claude_worked_here()                   # too long ago
+
+
+
+def test_a_refused_connection_is_not_work(monkeypatch):
+    def refused():
+        raise BridgeError(autocad_mac.BUSY)
+    monkeypatch.setattr(autocad_mac, "ensure_live", refused)
+    with pytest.raises(BridgeError):
+        autocad_mac.run("(princ)", timeout=1)
+    assert not autocad_mac.claude_worked_here()
 
 
 # ------------------------------------------------------------ the frame shows only while Claude works

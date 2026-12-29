@@ -142,7 +142,7 @@ To take over yourself at any moment:
 - tell Claude "stop", or
 - open **Stop Claude in AutoCAD** (installed automatically: press Cmd+Space and type *Stop Claude*).
 
-If it doesn't connect, tell Claude: it checks the connection, repairs its setup in AutoCAD when needed, and tells you the one thing to do (usually: close and reopen the drawing).
+If it doesn't connect, tell Claude: it checks the connection, repairs its setup in AutoCAD when needed, and tells you the one thing to do (usually: type `claude` in AutoCAD once).
 
 - Pictures show only the AutoCAD window. The first one asks for macOS Screen Recording permission for Claude.
 
@@ -417,5 +417,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.7.6</sub>
+<sub>Built with Claude · v0.7.7</sub>
 </div>

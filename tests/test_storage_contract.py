@@ -14,7 +14,6 @@ thinning always run on the real clock.
 import datetime as real_dt
 import hashlib
 import json
-import os
 import random
 import sys
 import time as real_time
@@ -26,9 +25,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import (apps_sync, project, server, storage, storage_pack,  # noqa: E402
-                           storage_thin, util, version_pictures)
-from arch_apps_mcp.util import BridgeError  # noqa: E402
+from arch_apps_mcp.tools import project as project_tools  # noqa: E402
+from arch_apps_mcp.versions import pictures, project, storage, storage_pack, storage_thin, sync  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.core.errors import BridgeError  # noqa: E402
 
 GD = project.REPO_DIR
 MiB = 1024 * 1024
@@ -788,12 +788,12 @@ def test_compact_after_thinning_keeps_every_kept_version(tmp_path, clock):
     assert project.stash_pop(h.r, 0)["conflicts"] == []
 
 
-# ================================================================== server wiring (storage faked)
+# ================================================================== the tools (storage faked)
 
 @pytest.fixture
 def wiring(tmp_path, monkeypatch):
     """storage functions replaced by recorders; apps and pictures never touched."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     calls: list[tuple] = []
 
@@ -810,28 +810,28 @@ def wiring(tmp_path, monkeypatch):
                                                                  "kept_loose": [], "seconds": 0.1}))
     monkeypatch.setattr(storage_pack, "maybe_compact", rec("maybe_compact", None))
     monkeypatch.setattr(storage, "usage", rec("usage", {"history_bytes": 123}))
-    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(apps_sync, "unsaved_documents", lambda root, files=None: [])
-    monkeypatch.setattr(apps_sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(sync, "unsaved_documents", lambda root, files=None: [])
+    monkeypatch.setattr(sync, "reload_documents", lambda root, files: {"reloaded": [], "closed": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     return calls
 
 
 def test_tool_tidy_needs_the_token(wiring, tmp_path):
     for token in ("", "  "):
         with pytest.raises(BridgeError, match="tidy needs version"):
-            server.project_versions(str(tmp_path), "tidy", version=token)
+            project_tools.project_versions(str(tmp_path), "tidy", version=token)
     assert wiring == []
 
 
 def test_tool_plan_tidy_only_plans(wiring, tmp_path):
-    out = server.project_versions(str(tmp_path), "plan_tidy")
+    out = project_tools.project_versions(str(tmp_path), "plan_tidy")
     assert out == {"token": "T1", "thin": []}
     assert wiring == [("plan_thin", (str(tmp_path),), {})]
 
 
 def test_tool_tidy_thins_with_the_token_then_compacts(wiring, tmp_path):
-    out = server.project_versions(str(tmp_path), "tidy", version="T1")
+    out = project_tools.project_versions(str(tmp_path), "tidy", version="T1")
     assert [c[0] for c in wiring] == ["apply_thin", "compact"]
     assert wiring[0][1] == (str(tmp_path), "T1")
     assert wiring[1][1][0] == str(tmp_path)
@@ -845,7 +845,7 @@ def test_tool_tidy_does_not_compact_when_thinning_fails(wiring, tmp_path, monkey
 
     monkeypatch.setattr(storage_thin, "apply_thin", stale)
     with pytest.raises(project.ProjectError, match="plan again"):
-        server.project_versions(str(tmp_path), "tidy", version="old")
+        project_tools.project_versions(str(tmp_path), "tidy", version="old")
     assert [c[0] for c in wiring] == []
 
 
@@ -853,12 +853,12 @@ def test_tool_tidy_does_not_compact_when_thinning_fails(wiring, tmp_path, monkey
 def test_tool_tidy_and_plan_tidy_blocked_in_read_only_mode(wiring, tmp_path, monkeypatch, action, version):
     monkeypatch.setenv("ARCH_APPS_READ_ONLY", "1")
     with pytest.raises(BridgeError, match="read-only"):
-        server.project_versions(str(tmp_path), action, version=version)
+        project_tools.project_versions(str(tmp_path), action, version=version)
     assert wiring == []
 
 
 def test_tool_history_storage_returns_the_overview(wiring, tmp_path):
-    assert server.project_history(str(tmp_path), show="storage") == {"storage": {"history_bytes": 123}}
+    assert project_tools.project_history(str(tmp_path), show="storage") == {"storage": {"history_bytes": 123}}
     assert wiring == [("usage", (str(tmp_path),), {})]
 
 
@@ -870,7 +870,7 @@ def test_tool_history_storage_on_a_real_project(tmp_path, monkeypatch):
     h.commit("one")
     h.write("plan.dwg", b"y" * 6000)
     h.commit("two")
-    out = server.project_history(str(root), show="storage")["storage"]
+    out = project_tools.project_history(str(root), show="storage")["storage"]
     assert set(out) >= {"project", "history_bytes", "loose_bytes", "packed_bytes", "pictures_bytes",
                         "files_bytes", "versions", "thinned_versions", "tip"}
     assert out["project"] == "Test House" and out["versions"] == 2
@@ -887,7 +887,7 @@ def test_tool_save_never_fails_because_of_maybe_compact(wiring, tmp_path, monkey
         raise RuntimeError("disk full while packing")
 
     monkeypatch.setattr(storage_pack, "maybe_compact", boom)
-    out = server.project_save(str(root), "first plan")
+    out = project_tools.project_save(str(root), "first plan")
     assert out["message"] == "first plan" and "compacted" not in out
     assert project.log(str(root), limit=5)[0]["message"] == "first plan"
     assert project.status(str(root))["clean"]
@@ -904,7 +904,7 @@ def test_tool_save_calls_maybe_compact_after_saving_and_reports_it(wiring, tmp_p
         return {"before": 10, "after": 5, "packed": 3, "kept_loose": [], "seconds": 0.0}
 
     monkeypatch.setattr(storage_pack, "maybe_compact", compacted)
-    out = server.project_save(str(root), "first plan")
+    out = project_tools.project_save(str(root), "first plan")
     assert seen == {"path": str(root), "saved": "first plan"}
     assert out["compacted"]["packed"] == 3
 
@@ -912,19 +912,19 @@ def test_tool_save_calls_maybe_compact_after_saving_and_reports_it(wiring, tmp_p
 def test_tool_save_without_compaction_has_no_compacted_key(wiring, tmp_path):
     root = new_project(tmp_path)
     (root / "plan.dwg").write_bytes(b"plan")
-    out = server.project_save(str(root), "first plan")
+    out = project_tools.project_save(str(root), "first plan")
     assert "compacted" not in out
     assert [c[0] for c in wiring] == ["maybe_compact"]
 
 
 def test_tool_save_with_the_real_maybe_compact_never_fails(tmp_path, monkeypatch):
     """Whatever state storage_pack is in (even unfinished), saving a version works."""
-    monkeypatch.setattr(util, "HOME", tmp_path / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
-    monkeypatch.setattr(apps_sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
-    monkeypatch.setattr(version_pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
+    monkeypatch.setattr(sync, "save_documents", lambda root, files=None: {"saved": [], "failed": [], "skipped": []})
+    monkeypatch.setattr(pictures, "capture_for_version", lambda root, cid, files: {"pictures": [], "skipped": []})
     root = new_project(tmp_path)
     (root / "plan.dwg").write_bytes(b"plan")
-    out = server.project_save(str(root), "first plan")
+    out = project_tools.project_save(str(root), "first plan")
     assert out["message"] == "first plan"
     assert project.status(str(root))["clean"]

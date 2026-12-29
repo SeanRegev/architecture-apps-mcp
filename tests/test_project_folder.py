@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from arch_apps_mcp import project, util
-from arch_apps_mcp import project_folder as pf
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp.versions import project
+from arch_apps_mcp.core import settings
+from arch_apps_mcp.versions import folder as pf
+from arch_apps_mcp.versions.project import ProjectError
 
 
 @pytest.fixture
@@ -17,7 +18,7 @@ def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
     h.mkdir()
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: h))
-    monkeypatch.setattr(util, "HOME", tmp_path / "archapps")
+    monkeypatch.setattr(settings, "HOME", tmp_path / "archapps")
     return h
 
 
@@ -47,7 +48,7 @@ def snapshot(folder: Path) -> dict:
 
 
 def stored(plan_id: str) -> dict:
-    return json.loads((util.home("projects/plans") / f"{plan_id}.json").read_text("utf-8"))
+    return json.loads((settings.home("projects/plans") / f"{plan_id}.json").read_text("utf-8"))
 
 
 DXF_XREF = "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nBASE\n70\n4\n1\nbase.dwg\n0\nENDBLK\n0\nENDSEC\n0\nEOF\n"
@@ -411,7 +412,7 @@ def test_load_plan_unknown(home):
     for pid in ("nope", "../../etc/passwd", "", 5):
         with pytest.raises(ProjectError, match="can't find that folder plan"):
             pf.load_plan(pid)
-    w(util.home("projects/plans") / "broken.json", "{not json")
+    w(settings.home("projects/plans") / "broken.json", "{not json")
     with pytest.raises(ProjectError, match="can't find"):
         pf.load_plan("broken")
 

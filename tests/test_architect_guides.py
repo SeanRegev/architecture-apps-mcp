@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from arch_apps_mcp import server, util  # noqa: E402
+from arch_apps_mcp.connectors import registry  # noqa: E402
+from arch_apps_mcp.connectors.autocad.mac import messages  # noqa: E402
+from arch_apps_mcp.tools import general  # noqa: E402
 from mini_lisp import Lisp, dict_get, points, read_lisp  # noqa: E402
 
 GUIDES = ROOT / "server" / "src" / "arch_apps_mcp" / "guides"
@@ -105,7 +107,7 @@ def test_drawing_recipes_work_on_a_mac_and_delete_nothing():
     for code in blocks("autocad", "lisp"):
         bare = re.sub(r';[^\n]*|"[^"]*"', "", code)
         assert read_lisp(code) and bare.count("(") == bare.count(")")
-        util.guard("autocad", code, False)
+        registry.get("autocad").check_script(code, False)
         if "(Windows)" not in code:
             assert not re.search(r"\b(vla|vlax|vlr)-", code)
 
@@ -114,13 +116,13 @@ def test_drawing_recipes_work_on_a_mac_and_delete_nothing():
 def test_python_recipes_parse_and_delete_nothing(name):
     for code in blocks(name, "python"):
         ast.parse(code)
-        util.guard(name, code, False)
+        registry.get(name).check_script(code, False)
         if name == "rhino":
             assert not re.search(r"""\bf["']""", code)                      # Rhino 7: Python 2.7
 
 
 def test_architect_guide():
-    text = server.app_guide("architect")
+    text = general.app_guide("architect")
     for must in ("One change, all its consequences", "own standard always wins", "Real", "structural engineer",
                  "never say a drawing complies", "חתך A-A", "add up"):
         assert must.lower() in text.lower(), must
@@ -128,3 +130,24 @@ def test_architect_guide():
     assert 'app_guide("architect")' in core and "No DIMENSION" not in core
     for old in ("cad-print-sheets", "No DIMENSION objects"):
         assert not any(old in g.read_text(encoding="utf-8") for g in GUIDES.glob("*.md"))
+
+
+# ------------------------------------------------------------ the rules Claude follows
+def test_rulebook():
+    core = (GUIDES / "core.md").read_text(encoding="utf-8")
+    assert "## The AutoCAD connection: rules" in core
+    for rule in ("Check, never guess", "Never** write commands or instructions in capitals",
+                 "## No technical steps", "Never ask for the same thing twice", "last resort",
+                 "Never** ask the user to use APPLOAD, the terminal", "autocad_check_connection",
+                 "Click in AutoCAD, type claude and press Enter.", "blue frame", "autocad_end_live"):
+        assert rule in core, rule
+    for g in GUIDES.glob("*.md"):
+        text = g.read_text(encoding="utf-8")
+        assert "type CLAUDE" not in text and "type `CLAUDE`" not in text, g.name
+    assert "APPLOAD" not in messages.ASK_USER and messages.ASK_USER.islower() is False
+
+
+def test_guides_never_send_the_user_to_a_technical_step():
+    for guide in GUIDES.glob("*.md"):
+        text = guide.read_text(encoding="utf-8")
+        assert "RunPythonScript" not in text and "arch_apps_rhino_bridge.py" not in text, guide.name

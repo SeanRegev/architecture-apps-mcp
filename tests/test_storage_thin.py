@@ -15,11 +15,11 @@ import zlib
 from pathlib import Path
 
 import pytest
-from arch_apps_mcp import project as pj
-from arch_apps_mcp import storage
-from arch_apps_mcp import storage_thin as st
-from arch_apps_mcp.apps_sync import AUTO_AUTHOR, AUTO_MESSAGE
-from arch_apps_mcp.project import ProjectError
+from arch_apps_mcp.versions import project as pj
+from arch_apps_mcp.versions import storage
+from arch_apps_mcp.versions import storage_thin as st
+from arch_apps_mcp.versions.sync import AUTO_AUTHOR, AUTO_MESSAGE
+from arch_apps_mcp.versions.project import ProjectError
 from dulwich.objects import Blob
 from dulwich.pack import (
     OFS_DELTA,
@@ -615,7 +615,7 @@ def _edit(data: bytes, r: random.Random) -> bytes:
 def test_thinning_a_compacted_history_never_makes_it_bigger(tmp_path, clock):
     """Finding 1+2: thinning packed contents grew the history (deltas rebuilt against far
     bases) and reported 0 freed. Now: smaller, and freed_bytes is exactly the real change."""
-    from arch_apps_mcp import storage_pack
+    from arch_apps_mcp.versions import storage_pack
     d = tmp_path / "p"
     d.mkdir()
     r = random.Random(5)

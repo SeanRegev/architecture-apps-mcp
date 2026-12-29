@@ -1,6 +1,6 @@
-"""Black-box tests of the project_folder contract (project_folder.py docstrings, Phase 2D).
+"""Black-box tests of the project_folder contract (versions/folder.py docstrings, Phase 2D).
 
-Real folders in a temporary home (Path.home, $HOME and util.HOME point there). The dangerous
+Real folders in a temporary home (Path.home, $HOME and settings.HOME point there). The dangerous
 promises first: risky folders are never ok, a plan never moves anything, files that may link to
 other files are copied (never moved), apply never overwrites, undo puts every byte back and
 keeps a copy the user changed.
@@ -15,9 +15,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import project, util  # noqa: E402
-from arch_apps_mcp import project_folder as pf  # noqa: E402
-from arch_apps_mcp.project import ProjectError  # noqa: E402
+from arch_apps_mcp.versions import project  # noqa: E402
+from arch_apps_mcp.core import settings  # noqa: E402
+from arch_apps_mcp.versions import folder as pf  # noqa: E402
+from arch_apps_mcp.versions.project import ProjectError  # noqa: E402
 
 
 def blob(tag: str, n: int = 1) -> bytes:
@@ -31,7 +32,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", staticmethod(lambda: h))
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("USERPROFILE", str(h))
-    monkeypatch.setattr(util, "HOME", h / "ArchApps")
+    monkeypatch.setattr(settings, "HOME", h / "ArchApps")
     monkeypatch.delenv("ARCH_APPS_READ_ONLY", raising=False)
     return h
 
@@ -262,7 +263,7 @@ def test_plan_is_stored_as_json_and_loads_back(downloads, home):
     for k in ("plan_id", "source", "target", "move", "copy", "leave", "summary"):
         assert loaded[k] == p[k]
     assert loaded["applied"] is False and loaded["undone"] is False
-    stored = list((util.HOME / "projects" / "plans").glob("*.json"))
+    stored = list((settings.HOME / "projects" / "plans").glob("*.json"))
     assert stored and any(p["plan_id"] in f.read_text(encoding="utf-8") for f in stored)
 
 

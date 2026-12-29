@@ -29,19 +29,30 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   contract: fix the contract, then whichever side is wrong.
 - **No real apps on the owner's computer**, and he doesn't want to give personal or payment details
   for trials. App behaviour is tested with fake apps (see tests/test_apps_sync.py,
-  tests/test_server_tools.py). No release to `main` until Phase 2 has been tried in a real app once
+  tests/tools/). No release to `main` until Phase 2 has been tried in a real app once
   (e.g. by a pilot user with Rhino or AutoCAD).
 
 ## Where things are
-- `server/src/arch_apps_mcp/server.py`: all MCP tools (36), the `@tool` wrapper (read-only hints,
-  MCP Apps `ui=`/`visibility=`), app bridges wiring.
-- App bridges: `rhino.py`, `autocad.py` (+ `autocad_mac.py`), `revit.py`, `adobe.py`; add-ins in `addons/`.
-- Version control: `project.py` (engine: real git via dulwich, bare repo in `<project>/.archgit`,
-  own streaming blob code, operation log + undo), `apps_sync.py` (save open documents before a
-  version, reload after going back, automatic version before Claude's first change),
-  `version_pictures.py`, `project_folder.py` (arrange a proper project folder),
-  `storage_pack.py` (compact as deltas, own encoder), `storage_thin.py` (Time Machine thinning),
-  `storage.py` (space overview), `timeline.py` + `apps/timeline.html` (timeline screen, MCP Apps).
+All in `server/src/arch_apps_mcp/`. Dependencies go one way: `core` <- `glow` <- `connectors` <- `versions`
+<- `tools` <- `server.py`. Design: `docs/superpowers/specs/2026-12-28-connectors-design.md`.
+- `server.py`: starts everything. `keeper.py`: the commands the desktop app (Parti) runs. Both are entry
+  points (`python -m arch_apps_mcp.server` / `.keeper`), like `python -m arch_apps_mcp.glow`: keep them.
+- `connectors/`: one folder per app, each a class that inherits from `AppConnector` (`base.py`), listed in
+  `registry.py`. **To add an app follow `docs/adding-a-connector.md`.** No app names in code outside
+  this folder and `app_windows.py` (a test checks it).
+- `tools/`: `registration.py` (the `tool` decorator, `change` = keep a version first), `general.py`,
+  `project.py`. Each app's own tools are in its connector folder. 36 tools, locked by
+  `tests/snapshots/tool_surface.json` (change on purpose only: `UPDATE_SNAPSHOT=1`).
+- `versions/`: `project.py` (engine: real git via dulwich, bare repo in `<project>/.archgit`, own
+  streaming blob code, operation log + undo), `sync.py` (save open documents before a version, reload
+  after going back, automatic version before Claude's first change), `pictures.py`, `folder.py`
+  (arrange a proper project folder), `storage_pack.py` (compact as deltas, own encoder),
+  `storage_thin.py` (Time Machine thinning), `storage.py` (space overview), `timeline.py`.
+- `glow/`: the blue frame, its own small process. `core/`: errors, settings, safety, activity log, files,
+  sockets, time limits, finding programs, and the only place that asks for the operating system.
+- `addons/` (built by a workflow), `guides/`, `apps/timeline.html`: data files.
+- Tests: `tests/connectors/` per app, `tests/fakes/` stand-in apps, `tests/test_connector_contract.py`
+  general rules for every connector.
 - `tools/storage_benchmark.py` (6-month simulated project; results in `tools/storage_benchmark_results.md`),
   `tools/timeline_preview/` (stand-in MCP Apps host, sample data, screenshots, protocol check).
 
@@ -53,6 +64,7 @@ Long-term goal: the main AI platform for architects ("Base44 for architects"): h
   before an update. The pilot user tries these before the release.
 - When connecting fails on a Mac, `autocad_check_connection` says at which step (`knock.log`).
 - **#19** (Phases 4 + 5: drawing compare, combining options) is open and needs updating to `dev`.
+  Since the connector refactor its files live in `versions/`, so its imports need adjusting.
 - **Parti** ships its own pinned copy of these tools (`ref:` in its release workflow): fixes here reach
   Parti users only after that pin is moved and Parti is released.
 - **#1** (office memory) is parked on purpose: later, take only the office-memory part.

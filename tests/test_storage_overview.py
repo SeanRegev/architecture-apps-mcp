@@ -7,7 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server" / "src"))
 
-from arch_apps_mcp import project, storage, storage_pack, storage_thin  # noqa: E402
+from arch_apps_mcp.versions import project, storage, storage_pack, storage_thin  # noqa: E402
 
 
 def _project(tmp_path, versions=3):

@@ -22,15 +22,18 @@
         "runtime": {
           "lib/net8.0/Microsoft.Dynamic.dll": {
             "assemblyVersion": "1.3.5.0",
-            "fileVersion": "1.3.5.1000"
+            "fileVersion": "1.3.5.1000",
+            "localPath": "Microsoft.Dynamic.dll"
           },
           "lib/net8.0/Microsoft.Scripting.Metadata.dll": {
             "assemblyVersion": "1.3.5.0",
-            "fileVersion": "1.3.5.1000"
+            "fileVersion": "1.3.5.1000",
+            "localPath": "Microsoft.Scripting.Metadata.dll"
           },
           "lib/net8.0/Microsoft.Scripting.dll": {
             "assemblyVersion": "1.3.5.0",
-            "fileVersion": "1.3.5.1000"
+            "fileVersion": "1.3.5.1000",
+            "localPath": "Microsoft.Scripting.dll"
           }
         }
       },
@@ -42,19 +45,23 @@
         "runtime": {
           "lib/net8.0/IronPython.Modules.dll": {
             "assemblyVersion": "3.4.2.0",
-            "fileVersion": "3.4.2.1000"
+            "fileVersion": "3.4.2.1000",
+            "localPath": "IronPython.Modules.dll"
           },
           "lib/net8.0/IronPython.SQLite.dll": {
             "assemblyVersion": "3.4.2.0",
-            "fileVersion": "3.4.2.1000"
+            "fileVersion": "3.4.2.1000",
+            "localPath": "IronPython.SQLite.dll"
           },
           "lib/net8.0/IronPython.Wpf.dll": {
             "assemblyVersion": "3.4.2.0",
-            "fileVersion": "3.4.2.1000"
+            "fileVersion": "3.4.2.1000",
+            "localPath": "IronPython.Wpf.dll"
           },
           "lib/net8.0/IronPython.dll": {
             "assemblyVersion": "3.4.2.0",
-            "fileVersion": "3.4.2.1000"
+            "fileVersion": "3.4.2.1000",
+            "localPath": "IronPython.dll"
           }
         }
       },
@@ -62,99 +69,118 @@
         "runtime": {
           "lib/net6.0/Mono.Unix.dll": {
             "assemblyVersion": "7.1.0.0",
-            "fileVersion": "7.100.21.45801"
+            "fileVersion": "7.100.21.45801",
+            "localPath": "Mono.Unix.dll"
           }
         },
         "runtimeTargets": {
           "runtimes/android-arm/native/libMono.Unix.so": {
             "rid": "android-arm",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/android-arm/native/libMono.Unix.so"
           },
           "runtimes/android-arm64/native/libMono.Unix.so": {
             "rid": "android-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/android-arm64/native/libMono.Unix.so"
           },
           "runtimes/android-x64/native/libMono.Unix.so": {
             "rid": "android-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/android-x64/native/libMono.Unix.so"
           },
           "runtimes/android-x86/native/libMono.Unix.so": {
             "rid": "android-x86",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/android-x86/native/libMono.Unix.so"
           },
           "runtimes/ios-arm/native/libMono.Unix.a": {
             "rid": "ios-arm",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/ios-arm/native/libMono.Unix.a"
           },
           "runtimes/ios-arm64/native/libMono.Unix.a": {
             "rid": "ios-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/ios-arm64/native/libMono.Unix.a"
           },
           "runtimes/ios-armv7s/native/libMono.Unix.a": {
             "rid": "ios-armv7s",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/ios-armv7s/native/libMono.Unix.a"
           },
           "runtimes/iossimulator-arm64/native/libMono.Unix.a": {
             "rid": "iossimulator-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/iossimulator-arm64/native/libMono.Unix.a"
           },
           "runtimes/iossimulator-x64/native/libMono.Unix.a": {
             "rid": "iossimulator-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/iossimulator-x64/native/libMono.Unix.a"
           },
           "runtimes/linux-arm/native/libMono.Unix.so": {
             "rid": "linux-arm",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/linux-arm/native/libMono.Unix.so"
           },
           "runtimes/linux-arm64/native/libMono.Unix.so": {
             "rid": "linux-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/linux-arm64/native/libMono.Unix.so"
           },
           "runtimes/linux-x64/native/libMono.Unix.so": {
             "rid": "linux-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/linux-x64/native/libMono.Unix.so"
           },
           "runtimes/maccatalyst-arm64/native/libMono.Unix.a": {
             "rid": "maccatalyst-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/maccatalyst-arm64/native/libMono.Unix.a"
           },
           "runtimes/maccatalyst-x64/native/libMono.Unix.a": {
             "rid": "maccatalyst-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/maccatalyst-x64/native/libMono.Unix.a"
           },
           "runtimes/osx-arm64/native/libMono.Unix.dylib": {
             "rid": "osx-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/osx-arm64/native/libMono.Unix.dylib"
           },
           "runtimes/osx-x64/native/libMono.Unix.dylib": {
             "rid": "osx-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/osx-x64/native/libMono.Unix.dylib"
           },
           "runtimes/tvos-arm64/native/libMono.Unix.a": {
             "rid": "tvos-arm64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/tvos-arm64/native/libMono.Unix.a"
           },
           "runtimes/tvossimulator-x64/native/libMono.Unix.a": {
             "rid": "tvossimulator-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/tvossimulator-x64/native/libMono.Unix.a"
           }
         }
       },
@@ -162,7 +188,8 @@
         "runtime": {
           "lib/net8.0/System.CodeDom.dll": {
             "assemblyVersion": "8.0.0.0",
-            "fileVersion": "8.0.23.53103"
+            "fileVersion": "8.0.23.53103",
+            "localPath": "System.CodeDom.dll"
           }
         }
       },

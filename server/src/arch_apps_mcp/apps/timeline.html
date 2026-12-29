@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Project timeline</title>
+<style>
+/* Arch Apps: project timeline screen (MCP App guest). One file, no network. */
+:root{
+  --f-bg:#fbfbfa;--f-bg2:#f2f4f3;--f-bg3:#e7eaea;--f-ink:#1b252a;--f-ink2:#56626a;--f-ink3:#879297;
+  --f-line:#d3d9db;--f-line2:#e5e9ea;--f-ok:#2b6a49;--f-ring:#2d5cad;--f-danger:#a1372b;
+  --l0:#26333a;--l1:#3962a9;--l2:#8f6a24;--l3:#4a7a66;--paper:#fff;
+}
+:root[data-theme=dark]{
+  --f-bg:#151a1c;--f-bg2:#1b2124;--f-bg3:#242b2f;--f-ink:#e2e7e8;--f-ink2:#a0aaae;--f-ink3:#6f7a7f;
+  --f-line:#353d41;--f-line2:#293033;--f-ok:#6dbf8f;--f-ring:#7ea4ea;--f-danger:#e08a7c;
+  --l0:#c5cfd2;--l1:#7fa4ea;--l2:#d4ae62;--l3:#86c1a7;--paper:#f4f5f3;
+}
+:root{
+  --bg:var(--color-background-primary,var(--f-bg));--bg2:var(--color-background-secondary,var(--f-bg2));
+  --bg3:var(--color-background-tertiary,var(--f-bg3));--ink:var(--color-text-primary,var(--f-ink));
+  --ink2:var(--color-text-secondary,var(--f-ink2));--ink3:var(--color-text-tertiary,var(--f-ink3));
+  --line:var(--color-border-primary,var(--f-line));--line2:var(--color-border-secondary,var(--f-line2));
+  --ok:var(--color-text-success,var(--f-ok));--ring:var(--color-ring-primary,var(--f-ring));
+  --danger:var(--color-text-danger,var(--f-danger));
+  --sans:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif);
+  --r:var(--border-radius-sm,3px);--hair:var(--border-width-regular,1px);
+  --fs:var(--font-text-sm-size,13.5px);--fxs:var(--font-text-xs-size,12px);--fmd:var(--font-text-md-size,15px);
+  --w5:var(--font-weight-medium,500);--w6:var(--font-weight-semibold,600);
+  --gw:56px;--cap:640px;--thumb:92px;
+  color-scheme:light;
+}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:var(--fs);line-height:1.45}
+html.fixed,html.fixed body{height:100%;overflow:hidden}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.app{display:flex;flex-direction:column;padding:var(--sat,0) var(--sar,0) var(--sab,0) var(--sal,0)}
+html.fixed .app{height:100%}
+/* title block */
+.tb{display:grid;grid-template-columns:minmax(0,2.1fr) repeat(3,minmax(0,1fr));border:var(--hair) solid var(--line);margin:12px 12px 0}
+.tb>div{padding:8px 12px 9px;border-inline-start:var(--hair) solid var(--line);min-width:0}
+.tb>div:first-child{border-inline-start:0}
+.tb .k{color:var(--ink3);font-size:var(--fxs);display:block;margin-bottom:1px}
+.tb .v{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:var(--w5)}
+.tb h1{margin:0;font-size:var(--font-heading-sm-size,19px);line-height:1.25;font-weight:var(--w6);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb .s{color:var(--ink2);font-size:var(--fxs);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb .warn{color:var(--ink)}
+.tb .warn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--l2);margin-inline-end:6px;vertical-align:1px}
+@media (max-width:600px){
+  .tb{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tb>div:first-child{grid-column:1/-1;border-bottom:var(--hair) solid var(--line)}
+  .tb>div:nth-child(2){border-inline-start:0}
+}
+/* toolbar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 12px;padding:7px 0;border-bottom:var(--hair) solid var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:2px 4px;flex:1 1 auto;min-width:0;margin:0;padding:0;list-style:none}
+.lg{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:3px 6px;margin-inline-start:-6px;border-radius:var(--r);cursor:pointer;color:var(--ink2)}
+.lg:hover{background:var(--bg2);color:var(--ink)}
+.lg svg{flex:none}
+.lg.quiet{cursor:default;color:var(--ink3)}.lg.quiet:hover{background:none}.lg.quiet b{color:var(--ink3);font-weight:400}
+.legend li{flex:none}
+.lg b{font-weight:var(--w5);color:var(--ink);text-align:start}
+.lg .cur{font-size:var(--fxs);color:var(--ink3)}
+.tools{display:flex;gap:6px;align-items:center}
+.tbtn{border:var(--hair) solid var(--line);background:var(--bg);border-radius:var(--r);padding:3px 9px;cursor:pointer;color:var(--ink2);font-size:var(--fxs);white-space:nowrap}
+.tbtn:hover{color:var(--ink);border-color:var(--ink3)}
+.tbtn[aria-pressed=true]{color:var(--ink);background:var(--bg2)}
+.note{margin:8px 12px 0;color:var(--ink2);font-size:var(--fxs)}
+/* main area */
+.main{display:grid;grid-template-columns:minmax(0,1fr);flex:1 1 auto;min-height:0}
+.list,.detail{overflow:auto;max-height:var(--cap);min-height:0;overscroll-behavior:contain}
+html.fixed .list,html.fixed .detail{max-height:none}
+.detail{display:none}
+@media (min-width:760px){
+  :root{--thumb:116px}
+  .main{grid-template-columns:minmax(0,1fr) minmax(300px,.95fr)}
+  .detail{display:block;border-inline-start:var(--hair) solid var(--line)}
+  .back{display:none!important}
+}
+@media (max-width:759px){
+  .app[data-view=detail] .list{display:none}
+  .app[data-view=detail] .detail{display:block}
+}
+@media (max-width:420px){:root{--thumb:72px}.row:not(.auto) .meta .id{display:none}}
+.rows{position:relative;list-style:none;margin:0;padding:6px 12px 12px}
+.graph{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.day{display:grid;grid-template-columns:var(--gw) 1fr;align-items:end;height:30px}
+.day span{grid-column:2;font-size:var(--fxs);color:var(--ink3);padding:0 8px 3px;border-bottom:var(--hair) solid var(--line2)}
+.row{display:grid;grid-template-columns:var(--gw) 1fr}
+.card{grid-column:2;display:grid;grid-template-columns:var(--thumb) minmax(0,1fr);gap:12px;width:100%;text-align:start;border:0;background:none;padding:9px 8px;cursor:pointer;border-radius:var(--r);border-bottom:var(--hair) solid var(--line2);border-end-start-radius:0;border-end-end-radius:0}
+.card:hover{background:var(--bg2)}
+.card[aria-current=true]{background:var(--bg2);box-shadow:inset 2px 0 0 var(--ring)}
+[dir=rtl] .card[aria-current=true]{box-shadow:inset -2px 0 0 var(--ring)}
+.nopics .card{grid-template-columns:minmax(0,1fr)}
+.nopics .thumb{display:none}
+.thumb{aspect-ratio:3/2;border:var(--hair) solid var(--line);background:var(--paper);overflow:hidden;position:relative}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.thumb.none,.big.none{background:repeating-linear-gradient(135deg,var(--line2) 0 1px,transparent 1px 7px),var(--bg)}
+.thumb.none span,.big.none span{position:absolute;inset:auto 0 0;padding:2px 5px;font-size:11px;color:var(--ink3);background:var(--bg);border-top:var(--hair) solid var(--line2)}
+.thumb.wait{background:var(--bg2)}
+.msg{margin:0;font-size:var(--fmd);font-weight:var(--w5);line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{margin:2px 0 0;color:var(--ink2);font-size:var(--fxs);display:flex;flex-wrap:wrap;gap:0 10px}
+.meta .id{color:var(--ink3)}
+.tags{display:flex;flex-wrap:wrap;gap:5px 8px;margin-top:6px;font-size:var(--fxs);align-items:center}
+.counts{color:var(--ink3)}
+.stamp{display:inline-flex;align-items:center;gap:5px;color:var(--ok);border:var(--hair) solid currentColor;outline:var(--hair) solid currentColor;outline-offset:1px;padding:0 6px;border-radius:1px;font-weight:var(--w6);line-height:1.6;margin:1px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.stamp svg{flex:none}
+.head{color:var(--lc,var(--ink));font-weight:var(--w5)}
+.head::before{content:"";display:inline-block;width:7px;height:7px;border:1.5px solid currentColor;margin-inline-end:5px;vertical-align:-.5px}
+.thin{color:var(--ink3);border:var(--hair) dashed var(--ink3);padding:0 6px;border-radius:1px;line-height:1.6}
+.row.auto .card{grid-template-columns:minmax(0,1fr);padding:4px 8px;border-bottom-style:dashed}
+.row.auto .msg{font-size:var(--fxs);font-weight:400;color:var(--ink3);-webkit-line-clamp:1}
+.row.auto .meta{display:inline-flex;margin:0 0 0 8px}
+.qline{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.more{grid-column:2;margin:12px 8px 4px;justify-self:start}
+.state{padding:36px 24px 40px;text-align:center;color:var(--ink2);max-width:440px;margin:0 auto}
+.state h2{color:var(--ink);font-size:var(--fmd);font-weight:var(--w6);margin:0 0 6px}
+.state p{margin:0 0 14px}
+.frame{width:120px;height:80px;margin:0 auto 18px;border:var(--hair) solid var(--line);position:relative;background:repeating-linear-gradient(135deg,var(--line2) 0 1px,transparent 1px 7px)}
+.frame::after{content:"";position:absolute;inset:auto 0 0;height:18px;border-top:var(--hair) solid var(--line);background:var(--bg)}
+/* detail */
+.dwrap{padding:14px 16px 24px}
+.dtop{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;color:var(--ink3);font-size:var(--fxs)}
+.back{border:0;background:none;padding:2px 0;cursor:pointer;color:var(--ink2);font-size:var(--fxs);text-decoration:underline;text-underline-offset:3px}
+.dtitle{margin:0 0 4px;font-size:var(--font-heading-xs-size,17px);font-weight:var(--w6);line-height:1.3;overflow-wrap:anywhere}
+.dmeta{color:var(--ink2);font-size:var(--fxs);margin:0 0 10px}
+.big{position:relative;border:var(--hair) solid var(--line);background:var(--paper);aspect-ratio:3/2;margin:12px 0 0}
+.big.none{aspect-ratio:4/1}
+.big img{width:100%;height:100%;object-fit:contain;display:block}
+.cap{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0;font-size:var(--fxs);color:var(--ink3)}
+.ptab{border:var(--hair) solid var(--line);background:none;border-radius:var(--r);padding:1px 8px;cursor:pointer;color:var(--ink2);font-size:var(--fxs);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptab[aria-selected=true]{color:var(--ink);border-color:var(--ink2);background:var(--bg2)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.btn{border:var(--hair) solid var(--line);background:var(--bg);border-radius:var(--r);padding:6px 12px;cursor:pointer;font-weight:var(--w5)}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary:hover{opacity:.88}
+.btn[disabled]{opacity:.55;cursor:default}
+.notice{margin:10px 0 0;font-size:var(--fxs);color:var(--ink2);min-height:0}
+.notice:empty{display:none}
+.notice.err{color:var(--danger)}
+.notice q{color:var(--ink)}
+.sec{margin:20px 0 0;border-top:var(--hair) solid var(--line);padding-top:10px}
+.sec h3{margin:0 0 6px;font-size:var(--fs);font-weight:var(--w6)}
+.sec .lead{margin:0 0 8px;color:var(--ink2);font-size:var(--fxs)}
+.fl{list-style:none;margin:0 0 8px;padding:0}
+.fl li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:2px 0;font-size:var(--fxs);border-bottom:var(--hair) solid var(--line2)}
+.fl .kind{color:var(--ink3)}
+.fl .p{overflow-wrap:anywhere}
+.fl .dir{color:var(--ink3)}
+.thinnote{margin:14px 0 0;padding:8px 10px;border:var(--hair) dashed var(--ink3);color:var(--ink2);font-size:var(--fxs)}
+.hint{padding:28px 18px;color:var(--ink2)}
+.hint h3{margin:0 0 6px;color:var(--ink);font-size:var(--fs);font-weight:var(--w6)}
+.hint ul{list-style:none;padding:0;margin:14px 0 0}
+.hint li{border-top:var(--hair) solid var(--line2)}
+.hint li button{display:flex;gap:10px;align-items:center;width:100%;text-align:start;border:0;background:none;padding:7px 0;cursor:pointer}
+.hint li button:hover .lnk{text-decoration:underline}
+.hint .stamp{flex:none;max-width:60%}
+.hint .lnk{color:var(--ink);overflow-wrap:anywhere}
+.hint .small{color:var(--ink3);font-size:var(--fxs);margin-inline-start:auto;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.thumb img,.big img{animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-view="list">
+  <header class="tb" id="tb" hidden></header>
+  <div class="bar" id="bar" hidden></div>
+  <div id="note"></div>
+  <div class="main" id="main">
+    <div class="list" id="list" tabindex="-1"><div class="state" id="boot"><div class="frame"></div><p id="bootmsg">Loading the timeline…</p></div></div>
+    <aside class="detail" id="detail" aria-live="polite"></aside>
+  </div>
+  <p class="sr" id="live" aria-live="polite"></p>
+</div>
+<script>
+(() => {
+"use strict";
+/* ------------------------------------------------------------- words (English, Hebrew) */
+const W = {
+  en: {
+    loading: "Loading the timeline…", standalone: "This screen opens inside the chat, next to the project timeline tool.",
+    cancelled: "The timeline wasn't loaded: the request was cancelled.", failed: "The timeline couldn't be loaded.",
+    project: "Project", option: "Option", unsaved: "Unsaved changes", history: "History",
+    none: "None", sinceLast: "since the last version", files: n => n === 1 ? "1 file" : `${n} files`,
+    versions: n => n === 1 ? "1 version" : `${n} versions`, others: n => n === 1 ? "and 1 other option" : `and ${n} other options`,
+    onlyOption: "the only option", current: "current", autoToggle: n => `Automatic versions (${n})`,
+    fullscreen: "Full screen", exitFull: "Back to chat size",
+    noPics: "No pictures yet. A picture is kept with each version saved while the drawing is open in AutoCAD, Rhino or Revit.",
+    noPic: "No picture", thinnedShort: "Contents thinned", auto: "Before Claude's changes",
+    latestOn: o => `Latest on ${o}`, approved: "Approved",
+    counts: (a, c, d) => [c && `${c} changed`, a && `${a} added`, d && `${d} deleted`].filter(Boolean).join(", ") || "No file changes",
+    loadOlder: "Load older versions", loadingOlder: "Loading older versions…",
+    askedOlder: "Asked in the chat for older versions.",
+    olderMsg: p => `Show older versions of ${p} in the timeline.`,
+    emptyT: "No versions yet", emptyP: "Versions appear here once the project has a saved version. Ask in the chat, for example: save a version, first layout.",
+    saveFirst: "Ask to save a first version", saveFirstMsg: p => `Save a first version of ${p}.`,
+    back: "Back to timeline", version: (s, o) => `Version ${s}, on ${o}`,
+    startedFrom: (s, o) => `Started from ${s} on ${o}`, by: a => `by ${a}`,
+    compare: "Compare with now", comparing: "Comparing…", goBack: "Go back to this version", askChat: "Ask about it in the chat",
+    goBackMsg: (s, m, p) => `Go back to version ${s} ("${m}") of ${p}.`,
+    askMsg: (s, m, p) => `Tell me about version ${s} ("${m}") of ${p}: what changed, and how it differs from now.`,
+    sent: "Asked in the chat. Claude will say what would change and wait for your yes before touching any file.",
+    sentAsk: "Asked in the chat.",
+    notSent: t => `The chat didn't take the message. You can type it yourself:`,
+    cmpTitle: "Compared with the files now", cmpSame: "Nothing differs: the files on disk are the same as in this version.",
+    cmpLead: (s, n) => `Files that are different now from version ${s}: ${n}.`,
+    cmpFail: "The comparison couldn't be made", inVersion: "Files in this version", inVersionLead: "Compared with the version before it.",
+    added: "Added", changed: "Changed", deleted: "Deleted", noFiles: "No files changed in this version.",
+    thinNote: "Contents thinned: this version keeps its message and file list, but its files were removed to save space, so it can't be brought back.",
+    picFail: "Picture unavailable", hintT: "Select a version", hintP: "Its pictures, the files it changed, and a comparison with the files now open here.",
+    approvalsT: "Approvals", optionsT: "Options", noApprovals: "No approvals yet.", headOf: "latest version",
+    deletedOpts: "Deleted options", deletedOne: "a deleted option",
+    now: "just now", selected: m => `Selected: ${m}`,
+  },
+  he: {
+    loading: "טוען את ציר הזמן…", standalone: "המסך הזה נפתח בתוך הצ'אט, ליד כלי ציר הזמן של הפרויקט.",
+    cancelled: "ציר הזמן לא נטען: הבקשה בוטלה.", failed: "לא ניתן לטעון את ציר הזמן.",
+    project: "פרויקט", option: "חלופה", unsaved: "שינויים שלא נשמרו", history: "היסטוריה",
+    none: "אין", sinceLast: "מאז הגרסה האחרונה", files: n => n === 1 ? "קובץ אחד" : `${n} קבצים`,
+    versions: n => n === 1 ? "גרסה אחת" : `${n} גרסאות`, others: n => n === 1 ? "ועוד חלופה אחת" : `ועוד ${n} חלופות`,
+    onlyOption: "החלופה היחידה", current: "נוכחית", autoToggle: n => `גרסאות אוטומטיות (${n})`,
+    fullscreen: "מסך מלא", exitFull: "חזרה לגודל הצ'אט",
+    noPics: "עדיין אין תמונות. תמונה נשמרת עם כל גרסה שנשמרת כשהשרטוט פתוח ב-AutoCAD, Rhino או Revit.",
+    noPic: "אין תמונה", thinnedShort: "התוכן דולל", auto: "לפני השינויים של Claude",
+    latestOn: o => `האחרונה ב${o}`, approved: "מאושר",
+    counts: (a, c, d) => [c && `${c} שונו`, a && `${a} נוספו`, d && `${d} נמחקו`].filter(Boolean).join(", ") || "אין שינויים בקבצים",
+    loadOlder: "טעינת גרסאות ישנות יותר", loadingOlder: "טוען גרסאות ישנות…",
+    askedOlder: "ביקשנו בצ'אט את הגרסאות הישנות.",
+    olderMsg: p => `הצג בציר הזמן גרסאות ישנות יותר של ${p}.`,
+    emptyT: "עדיין אין גרסאות", emptyP: "גרסאות יופיעו כאן אחרי שתישמר גרסה ראשונה. אפשר לבקש בצ'אט, למשל: שמור גרסה, סקיצה ראשונה.",
+    saveFirst: "לבקש לשמור גרסה ראשונה", saveFirstMsg: p => `שמור גרסה ראשונה של ${p}.`,
+    back: "חזרה לציר הזמן", version: (s, o) => `גרסה ${s}, בחלופה ${o}`,
+    startedFrom: (s, o) => `התחילה מ-${s} בחלופה ${o}`, by: a => a,
+    compare: "השוואה למצב הנוכחי", comparing: "משווה…", goBack: "חזרה לגרסה הזו", askChat: "לשאול עליה בצ'אט",
+    goBackMsg: (s, m, p) => `חזרה לגרסה ${s} ("${m}") של ${p}.`,
+    askMsg: (s, m, p) => `ספר לי על גרסה ${s} ("${m}") של ${p}: מה השתנה בה ובמה היא שונה מהמצב הנוכחי.`,
+    sent: "ביקשנו בצ'אט. Claude יסביר מה ישתנה ויחכה לאישור שלך לפני שייגע בקובץ כלשהו.",
+    sentAsk: "ביקשנו בצ'אט.",
+    notSent: t => "הצ'אט לא קיבל את ההודעה. אפשר להקליד אותה בעצמך:",
+    cmpTitle: "השוואה לקבצים עכשיו", cmpSame: "אין הבדלים: הקבצים בדיסק זהים לגרסה הזו.",
+    cmpLead: (s, n) => `קבצים ששונים עכשיו מגרסה ${s}: ${n}.`,
+    cmpFail: "לא ניתן היה להשוות", inVersion: "קבצים בגרסה הזו", inVersionLead: "לעומת הגרסה שלפניה.",
+    added: "נוסף", changed: "שונה", deleted: "נמחק", noFiles: "בגרסה הזו לא שונו קבצים.",
+    thinNote: "התוכן דולל: נשמרו ההודעה ורשימת הקבצים של הגרסה, אבל הקבצים עצמם הוסרו כדי לחסוך מקום, ולכן אי אפשר לחזור אליה.",
+    picFail: "התמונה לא זמינה", hintT: "בחרו גרסה", hintP: "התמונות שלה, הקבצים שהשתנו בה והשוואה לקבצים עכשיו ייפתחו כאן.",
+    approvalsT: "אישורים", optionsT: "חלופות", noApprovals: "עדיין אין אישורים.", headOf: "הגרסה האחרונה",
+    deletedOpts: "חלופות שנמחקו", deletedOne: "שנמחקה",
+    now: "עכשיו", selected: m => `נבחרה: ${m}`,
+  },
+};
+let L = W.en, locale = "en-US", timeZone, rtl = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ------------------------------------------------------------- JSON-RPC over postMessage */
+const host = window.parent;
+let nextId = 1, hostCaps = {}, ctx = {}, initialized = false;
+const pending = new Map();
+function post(msg) { try { host.postMessage(msg, "*"); } catch (e) { /* host gone */ } }
+function request(method, params, ms = 30000) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error("No answer from the host")); }, ms);
+    pending.set(id, { resolve, reject, timer });
+    post({ jsonrpc: "2.0", id, method, params });
+  });
+}
+function notify(method, params) { post({ jsonrpc: "2.0", method, params: params || {} }); }
+window.addEventListener("message", ev => {
+  if (ev.source !== host) return;
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.method === undefined && m.id !== undefined) {
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id); clearTimeout(p.timer);
+    if (m.error) p.reject(Object.assign(new Error(m.error.message || "Error"), { code: m.error.code }));
+    else p.resolve(m.result || {});
+    return;
+  }
+  if (m.id !== undefined) { onRequest(m); return; }
+  onNotification(m.method, m.params || {});
+});
+function onRequest(m) {
+  const reply = result => post({ jsonrpc: "2.0", id: m.id, result });
+  if (m.method === "ui/resource-teardown") { teardown(); reply({}); }
+  else if (m.method === "ping") reply({});
+  else post({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found: " + m.method } });
+}
+function onNotification(method, p) {
+  switch (method) {
+    case "ui/notifications/tool-input": toolArgs = p.arguments || {}; if (toolArgs.path) path = toolArgs.path; break;
+    case "ui/notifications/tool-input-partial": if (!toolArgs.path && p.arguments && typeof p.arguments.path === "string") path = p.arguments.path; break;
+    case "ui/notifications/tool-result": onResult(p); break;
+    case "ui/notifications/tool-cancelled": if (!S.data) bootMessage(L.cancelled + (p.reason ? " " + p.reason : "")); break;
+    case "ui/notifications/host-context-changed": applyContext(p, true); break;
+    default: break;
+  }
+}
+function teardown() { io && io.disconnect(); ro && ro.disconnect(); }
+
+/* ------------------------------------------------------------- host context */
+function applyContext(c, merge) {
+  ctx = merge ? { ...ctx, ...c } : { ...c };
+  const root = document.documentElement;
+  if (c.theme) { root.dataset.theme = c.theme === "dark" ? "dark" : "light"; }
+  if (c.styles) {
+    const v = c.styles.variables || {};
+    for (const k in v) if (k.startsWith("--") && v[k] != null && v[k] !== "") root.style.setProperty(k, String(v[k]));
+    const fonts = c.styles.css && c.styles.css.fonts;
+    if (fonts) { let st = $("hostfonts"); if (!st) { st = document.createElement("style"); st.id = "hostfonts"; document.head.appendChild(st); } st.textContent = fonts; }
+  }
+  if (c.locale || !merge) setLocale(c.locale || navigator.language || "en-US");
+  if (c.timeZone) timeZone = c.timeZone;
+  const sa = c.safeAreaInsets;
+  if (sa) for (const [k, n] of [["top", "sat"], ["right", "sar"], ["bottom", "sab"], ["left", "sal"]]) root.style.setProperty("--" + n, (sa[k] || 0) + "px");
+  layoutMode();
+  if (S.data) render(); else $("bootmsg").textContent = L.loading;
+}
+function setLocale(loc) {
+  try { locale = Intl.getCanonicalLocales(loc)[0]; } catch (e) { locale = "en-US"; }
+  const lang = locale.slice(0, 2).toLowerCase();
+  L = (lang === "he" || lang === "iw") ? W.he : W.en;
+  rtl = ["he", "iw", "ar", "fa", "ur"].includes(lang);
+  document.documentElement.lang = locale; document.documentElement.dir = rtl ? "rtl" : "ltr";
+  fmtCache = {};
+}
+function layoutMode() {
+  const cd = ctx.containerDimensions || {}, root = document.documentElement;
+  const fixed = ctx.displayMode === "fullscreen" || typeof cd.height === "number";
+  root.classList.toggle("fixed", fixed);
+  if (!fixed) {
+    const max = typeof cd.maxHeight === "number" ? cd.maxHeight : 0;
+    const head = ($("tb").offsetHeight || 90) + ($("bar").offsetHeight || 40) + 24;
+    const cap = max ? Math.max(220, Math.min(720, max - head)) : 620;
+    root.style.setProperty("--cap", cap + "px");
+  }
+}
+let lastH = 0, ro;
+function reportSize() {
+  const h = Math.ceil(document.documentElement.classList.contains("fixed") ? window.innerHeight : $("app").getBoundingClientRect().height);
+  if (h && h !== lastH && initialized) { lastH = h; notify("ui/notifications/size-changed", { height: h }); }
+}
+
+/* ------------------------------------------------------------- data */
+const S = { data: null, byShort: new Map(), sel: null, showAuto: true, pic: {}, cmp: {}, notice: {}, loadingOlder: false };
+let toolArgs = {}, path = "";
+const projectPath = () => (S.data && S.data.root) || path; /* tools get the project root (any path inside works) */
+function textOf(r) { return (r && r.content || []).filter(c => c && c.type === "text").map(c => c.text).join("\n"); }
+function pickObject(r, test) {
+  if (!r) return null;
+  const s = r.structuredContent;
+  if (s && test(s)) return s;
+  if (s && s.result && test(s.result)) return s.result;
+  try { const j = JSON.parse(textOf(r)); if (test(j)) return j; if (j && j.result && test(j.result)) return j.result; } catch (e) { /* not JSON */ }
+  return null;
+}
+const isTimeline = o => o && typeof o === "object" && Array.isArray(o.versions);
+function onResult(r) {
+  if (r.isError) { bootMessage(L.failed + " " + (textOf(r) || "")); return; }
+  const d = pickObject(r, isTimeline);
+  if (!d) { bootMessage(L.failed); return; }
+  setData(d);
+}
+function setData(d) {
+  S.data = d;
+  if (!path) path = d.root || "";
+  S.byShort = new Map(d.versions.map(v => [v.short, v]));
+  if (S.sel && !S.byShort.has(S.sel)) S.sel = null;
+  render();
+}
+function bootMessage(t) { if (!S.data) { $("list").innerHTML = `<div class="state"><div class="frame"></div><p>${esc(t)}</p></div>`; } }
+
+/* ------------------------------------------------------------- dates */
+let fmtCache = {};
+function fmt(kind, opts) {
+  const k = kind + JSON.stringify(opts);
+  if (!fmtCache[k]) {
+    try { fmtCache[k] = kind === "rel" ? new Intl.RelativeTimeFormat(locale, opts) : new Intl.DateTimeFormat(locale, { ...opts, timeZone }); }
+    catch (e) { fmtCache[k] = kind === "rel" ? new Intl.RelativeTimeFormat("en", opts) : new Intl.DateTimeFormat("en", opts); }
+  }
+  return fmtCache[k];
+}
+function rel(d) {
+  const s = (d.getTime() - Date.now()) / 1000, a = Math.abs(s);
+  if (a < 45) return L.now;
+  const f = fmt("rel", { numeric: "auto" });
+  if (a < 2700) return f.format(Math.round(s / 60), "minute");
+  if (a < 79200) return f.format(Math.round(s / 3600), "hour");
+  if (a < 26 * 86400) return f.format(Math.round(s / 86400), "day");
+  if (a < 320 * 86400) return f.format(Math.round(s / 2592000), "month");
+  return f.format(Math.round(s / 31536000), "year");
+}
+const exact = d => fmt("dt", { dateStyle: "medium", timeStyle: "short" }).format(d);
+function dayKey(d) { return fmt("dt", { year: "numeric", month: "2-digit", day: "2-digit" }).format(d); }
+function dayLabel(d) {
+  const today = new Date(), k = dayKey(d);
+  for (const off of [0, 1]) {
+    const t = new Date(today.getTime() - off * 86400000);
+    if (dayKey(t) === k) { const s = fmt("rel", { numeric: "auto" }).format(-off, "day"); return s.charAt(0).toLocaleUpperCase(locale) + s.slice(1); }
+  }
+  const sameYear = d.getFullYear() === today.getFullYear();
+  return fmt("dt", { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }).format(d);
+}
+function timeHTML(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return `<time class="num">${esc(iso)}</time>`;
+  return `<time class="num" datetime="${esc(iso)}" title="${esc(exact(d))}">${esc(rel(d))}</time>`;
+}
+function bytes(n) {
+  if (!n) return "";
+  const u = ["B", "KB", "MB", "GB"]; let i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++; }
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: n < 10 && i ? 1 : 0 }).format(n) + " " + u[i];
+}
+
+/* ------------------------------------------------------------- lanes */
+const DASH = ["", "5 3", "9 3 2 3", "2 3"];
+const optOf = l => S.data && (S.data.options || []).find(o => o.lane === l);
+const orphan = l => !!S.data && !optOf(l); /* versions only an approval still reaches: their option was deleted */
+const laneColor = l => orphan(l) ? "var(--ink3)" : `var(--l${l % 4})`;
+const laneDash = l => orphan(l) ? "1.5 3" : DASH[l % 4];
+const laneName = l => { const o = optOf(l); return o ? o.name : L.deletedOne; };
+function laneSample(l) {
+  return `<svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="${laneColor(l)}" stroke-width="1.6" stroke-dasharray="${laneDash(l)}"/><circle cx="11" cy="4" r="3" fill="${laneColor(l)}"/></svg>`;
+}
+
+/* ------------------------------------------------------------- render */
+function visibleVersions() { return S.data.versions.filter(v => S.showAuto || !v.automatic || v.short === S.sel); }
+function render() {
+  const d = S.data, app = $("app");
+  const lanes = Math.max(1, ...(d.options || []).map(o => o.lane + 1), ...d.versions.map(v => v.lane + 1));
+  document.documentElement.style.setProperty("--gw", (14 + lanes * 16) + "px");
+  renderHeader(d);
+  const anyPics = d.versions.some(v => v.pictures && v.pictures.length);
+  app.classList.toggle("nopics", !anyPics);
+  $("note").innerHTML = d.versions.length && !anyPics ? `<p class="note">${esc(L.noPics)}</p>` : "";
+  renderList(d);
+  renderDetail();
+  layoutMode();
+  requestAnimationFrame(drawGraph);
+}
+function renderHeader(d) {
+  const tb = $("tb"), bar = $("bar");
+  tb.hidden = bar.hidden = false;
+  const u = d.uncommitted || {}, un = (u.added || []).length + (u.changed || []).length + (u.deleted || []).length;
+  const others = (d.options || []).length - 1;
+  const st = d.storage || {};
+  const nv = st.versions != null ? st.versions : d.versions.length;
+  tb.innerHTML =
+    `<div><span class="k">${esc(L.project)}</span><h1 dir="auto" title="${esc(d.root || "")}">${esc(d.project || "")}</h1></div>` +
+    `<div><span class="k">${esc(L.option)}</span><span class="v" dir="auto">${esc(d.option || "")}</span><span class="s">${esc(others > 0 ? L.others(others) : L.onlyOption)}</span></div>` +
+    `<div><span class="k">${esc(L.unsaved)}</span><span class="v num ${un ? "warn" : ""}">${esc(un ? L.files(un) : L.none)}</span><span class="s">${esc(L.sinceLast)}</span></div>` +
+    `<div><span class="k">${esc(L.history)}</span><span class="v num">${esc(L.versions(nv))}</span><span class="s"><bdi class="num" dir="ltr">${esc(bytes(st.history_bytes))}</bdi></span></div>`;
+  const autos = d.versions.filter(v => v.automatic).length;
+  const modes = ctx.availableDisplayModes || [];
+  const full = ctx.displayMode === "fullscreen";
+  const canFull = modes.includes("fullscreen") && modes.includes("inline");
+  bar.innerHTML =
+    `<ul class="legend" aria-label="${esc(L.optionsT)}">` + (d.options || []).slice().sort((a, b) => a.lane - b.lane).map(o =>
+      `<li><button class="lg" data-head="${esc(o.head || "")}" ${o.head ? "" : "disabled"}>${laneSample(o.lane)}<b dir="auto">${esc(o.name)}</b>${o.current ? `<span class="cur">${esc(L.current)}</span>` : ""}</button></li>`).join("") + orphanLanes(d).map(l => `<li><span class="lg quiet">${laneSample(l)}<b>${esc(L.deletedOpts)}</b></span></li>`).join("") + `</ul>` +
+    `<div class="tools">` +
+    (autos ? `<button class="tbtn" id="autoT" aria-pressed="${S.showAuto}">${esc(L.autoToggle(autos))}</button>` : "") +
+    (canFull ? `<button class="tbtn" id="fullT">${esc(full ? L.exitFull : L.fullscreen)}</button>` : "") + `</div>`;
+}
+function orphanLanes(d) { return [...new Set(d.versions.map(v => v.lane))].filter(l => !(d.options || []).some(o => o.lane === l)).sort((a, b) => a - b); }
+function countsText(v) { return L.counts((v.added || []).length, (v.changed || []).length, (v.deleted || []).length); }
+function stampHTML(name) {
+  return `<span class="stamp" dir="auto"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.2 4 7.6 8.6 2.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="sr">${esc(L.approved)}: </span>${esc(name)}</span>`;
+}
+function tagsHTML(v) {
+  let h = "";
+  for (const a of v.approvals || []) h += stampHTML(a);
+  for (const o of v.heads || []) { const op = (S.data.options || []).find(x => x.name === o); h += `<span class="head" style="--lc:${laneColor(op ? op.lane : v.lane)}" dir="auto">${esc(L.latestOn(o))}</span>`; }
+  if (v.thinned) h += `<span class="thin">${esc(L.thinnedShort)}</span>`;
+  return h;
+}
+function renderList(d) {
+  const list = $("list");
+  if (!d.versions.length) {
+    list.innerHTML = `<div class="state"><div class="frame"></div><h2>${esc(L.emptyT)}</h2><p>${esc(L.emptyP)}</p><button class="btn" id="saveFirst">${esc(L.saveFirst)}</button><p class="notice" id="emptyNotice"></p></div>`;
+    return;
+  }
+  const vis = visibleVersions();
+  let h = `<ol class="rows" id="rows" role="list"><svg class="graph" id="graph" aria-hidden="true"></svg>`, lastDay = "";
+  for (const v of vis) {
+    const dt = new Date(v.date), dk = isNaN(dt) ? "" : dayKey(dt);
+    if (dk && dk !== lastDay) { h += `<li class="day" aria-hidden="true"><span class="num">${esc(dayLabel(dt))}</span></li>`; lastDay = dk; }
+    const cur = v.short === S.sel;
+    const label = `${v.automatic ? L.auto : v.message}`;
+    if (v.automatic) {
+      h += `<li class="row auto" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}" aria-label="${esc(label + ", " + exact(dt))}">` +
+        `<span class="qline"><span class="msg" dir="auto">${esc(L.auto)}</span><span class="meta">${timeHTML(v.date)}<span class="id num">${esc(v.short)}</span></span></span></button></li>`;
+      continue;
+    }
+    const pic = (v.pictures || [])[0];
+    const thumb = pic ? `<span class="thumb wait" data-s="${esc(v.short)}" data-f="${esc(pic.file)}"></span>`
+      : `<span class="thumb none"><span>${esc(v.thinned ? L.thinnedShort : L.noPic)}</span></span>`;
+    h += `<li class="row" data-s="${esc(v.short)}"><button class="card" data-s="${esc(v.short)}" data-version="${esc(v.short)}" aria-current="${cur}">${thumb}<span class="tx">` +
+      `<span class="msg" dir="auto">${esc(v.message)}</span>` +
+      `<span class="meta">${timeHTML(v.date)}<span dir="auto">${esc(v.author || "")}</span><span class="id num">${esc(v.short)}</span></span>` +
+      `<span class="tags"><span class="counts num">${esc(countsText(v))}</span>${tagsHTML(v)}</span></span></button></li>`;
+  }
+  if (d.more) h += `<li class="row"><button class="btn more" id="older" ${S.loadingOlder ? "disabled" : ""}>${esc(S.loadingOlder ? L.loadingOlder : L.loadOlder)}</button></li><li class="row"><p class="notice" id="olderNotice" style="grid-column:2;margin:0 8px">${esc(S.notice.older || "")}</p></li>`;
+  h += `</ol>`;
+  const top = list.scrollTop;
+  list.innerHTML = h;
+  list.scrollTop = top;
+  observeThumbs();
+}
+
+/* the lane graph: lines between each version and its parents, drawn after layout */
+function dotY(row) { return row.offsetTop + (row.classList.contains("auto") ? 15 : 22); }
+function drawGraph() {
+  const rowsEl = $("rows"), svg = $("graph");
+  if (!rowsEl || !svg) return;
+  const W0 = rowsEl.clientWidth, H = rowsEl.scrollHeight;
+  svg.setAttribute("width", W0); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W0} ${H}`);
+  const pad = 12 + 8, LW = 16;
+  const gx = l => rtl ? W0 - (pad + l * LW) : pad + l * LW;
+  const pos = new Map();
+  rowsEl.querySelectorAll("li.row[data-s]").forEach(r => pos.set(r.dataset.s, dotY(r)));
+  const resolve = s => { // a hidden automatic parent: follow its first parent
+    let guard = 0;
+    while (s && !pos.has(s) && guard++ < 50) { const v = S.byShort.get(s); if (!v) return { s, missing: true }; s = (v.parents || [])[0]; }
+    return s ? { s, missing: !pos.has(s) } : null;
+  };
+  let lines = "", dots = "";
+  const bottom = H - 4;
+  for (const [s, y] of pos) {
+    const v = S.byShort.get(s), x = gx(v.lane);
+    for (const p0 of v.parents || []) {
+      const r = resolve(p0);
+      if (!r) continue;
+      const st = `stroke="${laneColor(v.lane)}" stroke-width="1.5" fill="none" stroke-dasharray="${laneDash(v.lane)}"`;
+      if (r.missing) { lines += `<path d="M${x} ${y}V${bottom}" ${st} opacity=".45"/>`; continue; }
+      const pv = S.byShort.get(r.s), py = pos.get(r.s), px = gx(pv.lane);
+      if (pv.lane === v.lane) lines += `<path d="M${x} ${y}V${py}" ${st}/>`;
+      else { const bend = Math.min(26, (py - y) / 2); lines += `<path d="M${x} ${y}V${py - bend}C${x} ${py - bend / 3} ${px} ${py - bend / 2} ${px} ${py}" ${st}/>`; }
+    }
+  }
+  for (const [s, y] of pos) {
+    const v = S.byShort.get(s), x = gx(v.lane), c = laneColor(v.lane);
+    if (s === S.sel) dots += `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="var(--ring)" stroke-width="1.5"/>`;
+    if ((v.approvals || []).length) dots += `<circle cx="${x}" cy="${y}" r="6.5" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.5"/>`;
+    if ((v.heads || []).length) dots += `<rect x="${x - 5.5}" y="${y - 5.5}" width="11" height="11" fill="var(--bg)" stroke="${c}" stroke-width="1.5"/>`;
+    if (v.automatic) dots += `<circle cx="${x}" cy="${y}" r="2.8" fill="var(--bg)" stroke="${c}" stroke-width="1.2"/>`;
+    else if (v.thinned) dots += `<circle cx="${x}" cy="${y}" r="3.6" fill="var(--bg)" stroke="${c}" stroke-width="1.4" stroke-dasharray="1.6 1.4"/>`;
+    else dots += `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" stroke="var(--bg)" stroke-width="1.5"/>`;
+  }
+  svg.innerHTML = lines + dots;
+}
+
+/* ------------------------------------------------------------- pictures: lazy, cached, max 4 at a time */
+const picCache = new Map(), queue = [];
+let active = 0, io;
+function getPicture(short, file, urgent) {
+  const key = short + "|" + file;
+  if (picCache.has(key)) return picCache.get(key);
+  const p = new Promise((resolve, reject) => { const job = { short, file, resolve, reject }; urgent ? queue.unshift(job) : queue.push(job); });
+  picCache.set(key, p);
+  p.catch(() => picCache.delete(key));
+  pump();
+  return p;
+}
+function pump() {
+  while (active < 4 && queue.length) {
+    const job = queue.shift(); active++;
+    request("tools/call", { name: "project_picture", arguments: { path: projectPath(), version: job.short, file: job.file } }, 45000)
+      .then(r => {
+        if (r.isError) throw new Error(textOf(r) || L.picFail);
+        const img = (r.content || []).find(c => c && c.type === "image" && c.data);
+        if (!img) throw new Error(L.picFail);
+        job.resolve(`data:${img.mimeType || "image/png"};base64,${img.data}`);
+      })
+      .catch(job.reject)
+      .finally(() => { active--; pump(); });
+  }
+}
+function fillThumb(el) {
+  const { s, f } = el.dataset;
+  getPicture(s, f).then(url => {
+    el.classList.remove("wait"); el.innerHTML = `<img alt="" src="${url}">`;
+  }, () => { el.classList.remove("wait"); el.classList.add("none"); el.innerHTML = `<span>${esc(L.picFail)}</span>`; });
+}
+function observeThumbs() {
+  if (io) io.disconnect();
+  const els = $("list").querySelectorAll(".thumb.wait");
+  if (!("IntersectionObserver" in window)) { els.forEach(fillThumb); return; }
+  io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); fillThumb(e.target); } }),
+    { root: $("list"), rootMargin: "120px 0px" });
+  els.forEach(el => io.observe(el));
+}
+
+/* ------------------------------------------------------------- detail panel */
+function fileRows(kind, label, files) {
+  return files.map(f => {
+    const i = f.lastIndexOf("/");
+    const p = i >= 0 ? `<span class="dir">${esc(f.slice(0, i + 1))}</span>${esc(f.slice(i + 1))}` : esc(f);
+    return `<li><span class="kind">${esc(label)}</span><span class="p" dir="auto">${p}</span></li>`;
+  }).join("");
+}
+function fileList(c) {
+  const h = fileRows("c", L.changed, c.changed || []) + fileRows("a", L.added, c.added || []) + fileRows("d", L.deleted, c.deleted || []);
+  return h ? `<ul class="fl">${h}</ul>` : "";
+}
+function renderDetail() {
+  const el = $("detail"), d = S.data, v = S.sel && S.byShort.get(S.sel);
+  $("app").dataset.view = v ? "detail" : "list";
+  if (!v) { el.innerHTML = d.versions.length ? hintHTML(d) : ""; return; }
+  const dt = new Date(v.date);
+  const pics = v.pictures || [];
+  const curFile = S.pic[v.short] && pics.some(p => p.file === S.pic[v.short]) ? S.pic[v.short] : (pics[0] && pics[0].file);
+  const parent = (v.parents || []).map(p => S.byShort.get(p)).find(Boolean);
+  const origin = parent && parent.lane !== v.lane ? `<p class="dmeta">${esc(L.startedFrom(parent.short, laneName(parent.lane)))}</p>` : "";
+  const msg = v.automatic ? L.auto : v.message;
+  let h = `<div class="dwrap"><div class="dtop"><button class="back" id="back">${esc(L.back)}</button><span class="num">${esc(L.version(v.short, laneName(v.lane)))}</span></div>` +
+    `<h2 class="dtitle" dir="auto" id="dtitle" tabindex="-1">${esc(msg)}</h2>` +
+    `<p class="dmeta"><span class="num">${isNaN(dt) ? esc(v.date) : esc(exact(dt))}</span>${v.author ? `, <span dir="auto">${esc(L.by(v.author))}</span>` : ""}</p>` + origin +
+    `<div class="tags">${tagsHTML(v)}</div>`;
+  if (pics.length) {
+    h += `<div class="big wait" id="big"></div>`;
+    h += `<div class="cap" role="tablist">` + (pics.length > 1 ? pics.map(p => `<button class="ptab" role="tab" data-f="${esc(p.file)}" aria-selected="${p.file === curFile}" dir="auto">${esc(p.file.split("/").pop())}</button>`).join("")
+      : `<span dir="auto">${esc(curFile)}</span>`) + `</div>`;
+  } else if (!d.versions.every(x => !(x.pictures || []).length)) {
+    h += `<div class="big none"><span>${esc(v.thinned ? L.thinnedShort : L.noPic)}</span></div>`;
+  }
+  h += `<div class="acts"><button class="btn" id="cmp" data-action="compare">${esc(S.cmp[v.short] === "busy" ? L.comparing : L.compare)}</button>` +
+    (v.thinned ? "" : `<button class="btn primary" id="goback" data-action="go-back">${esc(L.goBack)}</button>`) +
+    `<button class="btn" id="ask" data-action="ask">${esc(L.askChat)}</button></div>`;
+  const n = S.notice[v.short];
+  h += `<div class="notice ${n && n.err ? "err" : ""}" id="dnotice">${n ? n.html : ""}</div>`;
+  if (v.thinned) h += `<p class="thinnote">${esc(L.thinNote)}</p>`;
+  const c = S.cmp[v.short];
+  if (c && c !== "busy") {
+    if (c.error) h += `<section class="sec"><h3>${esc(L.cmpFail)}</h3><p class="lead">${esc(c.error)}</p></section>`;
+    else {
+      const total = (c.added || []).length + (c.changed || []).length + (c.deleted || []).length;
+      h += `<section class="sec" id="cmpres"><h3>${esc(L.cmpTitle)}</h3><p class="lead">${esc(total ? L.cmpLead(v.short, L.files(total)) : L.cmpSame)}</p>${fileList(c)}</section>`;
+    }
+  }
+  const own = fileList(v);
+  h += `<section class="sec"><h3>${esc(L.inVersion)}</h3>${own ? `<p class="lead">${esc(L.inVersionLead)}</p>` + own : `<p class="lead">${esc(L.noFiles)}</p>`}</section></div>`;
+  el.innerHTML = h;
+  if (pics.length) showBig(v.short, curFile);
+}
+function showBig(short, file) {
+  const big = $("big");
+  if (!big) return;
+  big.className = "big wait"; big.innerHTML = "";
+  getPicture(short, file, true).then(url => {
+    if (S.sel !== short || !$("big")) return;
+    $("big").className = "big"; $("big").innerHTML = `<img alt="${esc(file)}" src="${url}">`;
+  }, () => { if ($("big")) { $("big").className = "big none"; $("big").innerHTML = `<span>${esc(L.picFail)}</span>`; } });
+}
+function hintHTML(d) {
+  const ap = d.approvals || [];
+  return `<div class="hint"><h3>${esc(L.hintT)}</h3><p>${esc(L.hintP)}</p>` +
+    `<div class="sec"><h3>${esc(L.approvalsT)}</h3>` + (ap.length ? `<ul>` + ap.map(a => {
+      const v = S.byShort.get(a.version);
+      return `<li><button data-go="${esc(a.version)}" ${v ? "" : "disabled"}>${stampHTML(a.name)}<span class="lnk" dir="auto">${esc(a.message || (v ? v.message : ""))}</span><span class="small num">${v ? timeHTML(v.date) : esc(a.version)}</span></button></li>`;
+    }).join("") + `</ul>` : `<p class="lead">${esc(L.noApprovals)}</p>`) + `</div>` +
+    `<div class="sec"><h3>${esc(L.optionsT)}</h3><ul>` + (d.options || []).slice().sort((a, b) => a.lane - b.lane).map(o => {
+      const v = o.head && S.byShort.get(o.head);
+      return `<li><button data-go="${esc(o.head || "")}" ${v ? "" : "disabled"}>${laneSample(o.lane)}<span class="lnk" dir="auto">${esc(o.name)}</span><span class="small num">${v ? timeHTML(v.date) : ""}</span></button></li>`;
+    }).join("") + `</ul></div></div>`;
+}
+
+/* ------------------------------------------------------------- actions */
+function select(short, focusDetail) {
+  const v = S.byShort.get(short);
+  if (!v) return;
+  S.sel = short;
+  if (v.automatic && !S.showAuto) { /* keep it visible while selected */ }
+  renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
+  $("live").textContent = L.selected(v.automatic ? L.auto : v.message);
+  const narrow = !matchMedia("(min-width:760px)").matches;
+  if (narrow || focusDetail) { $("detail").scrollTop = 0; const t = $("dtitle"); t && t.focus({ preventScroll: !narrow }); if (narrow) window.scrollTo(0, 0); }
+  else { const c = $("list").querySelector(`.card[data-s="${short}"]`); c && c.scrollIntoView({ block: "nearest" }); }
+}
+function closeDetail() {
+  const s = S.sel; S.sel = null;
+  renderList(S.data); renderDetail(); requestAnimationFrame(drawGraph);
+  const c = s && $("list").querySelector(`.card[data-s="${s}"]`); c && c.focus();
+}
+function setNotice(short, html, err) { S.notice[short] = { html, err }; const n = $("dnotice"); if (n && S.sel === short) { n.className = "notice" + (err ? " err" : ""); n.innerHTML = html; } }
+async function sendMessage(text) {
+  return request("ui/message", { role: "user", content: [{ type: "text", text }] }, 120000);
+}
+async function compareNow(v) {
+  S.cmp[v.short] = "busy"; renderDetail();
+  try {
+    const r = await request("tools/call", { name: "project_history", arguments: { path: projectPath(), show: "changes", old: v.short, new: "" } }, 60000);
+    if (r.isError) throw new Error(textOf(r) || L.cmpFail);
+    const o = pickObject(r, x => x && typeof x === "object" && x.changes && typeof x.changes === "object");
+    if (!o) throw new Error(L.cmpFail);
+    S.cmp[v.short] = o.changes;
+  } catch (e) { S.cmp[v.short] = { error: e.message || String(e) }; }
+  if (S.sel === v.short) { renderDetail(); const s = $("cmpres"); s && s.scrollIntoView({ block: "nearest" }); }
+}
+async function chatAction(v, text, okText) {
+  try { await sendMessage(text); setNotice(v.short, esc(okText)); }
+  catch (e) { setNotice(v.short, `${esc(L.notSent())} <q dir="auto">${esc(text)}</q>`, true); }
+}
+async function loadOlder() {
+  const d = S.data, n = d.versions.length, want = Math.min(200, n + 60);
+  S.loadingOlder = true; S.notice.older = ""; renderList(d); requestAnimationFrame(drawGraph);
+  let ok = false;
+  if (want > n) {
+    try {
+      const r = await request("tools/call", { name: "project_timeline", arguments: { path: projectPath(), limit: want } }, 60000);
+      const nd = !r.isError && pickObject(r, isTimeline);
+      if (nd && nd.versions.length > n) { S.loadingOlder = false; setData(nd); ok = true; }
+    } catch (e) { /* fall back to asking in the chat */ }
+  }
+  if (!ok) {
+    try { await sendMessage(L.olderMsg(d.project)); S.notice.older = L.askedOlder; }
+    catch (e) { S.notice.older = L.notSent() + " " + L.olderMsg(d.project); }
+    S.loadingOlder = false; renderList(S.data); requestAnimationFrame(drawGraph);
+  }
+}
+document.addEventListener("click", ev => {
+  const t = ev.target.closest("button");
+  if (!t || t.disabled) return;
+  const v = S.sel && S.byShort.get(S.sel);
+  if (t.classList.contains("card")) { t.dataset.s === S.sel && matchMedia("(min-width:760px)").matches ? closeDetail() : select(t.dataset.s); }
+  else if (t.classList.contains("lg") || t.dataset.go) { const s = t.dataset.head || t.dataset.go; if (s) { if (S.byShort.get(s) && S.byShort.get(s).automatic) S.showAuto = true; select(s); } }
+  else if (t.id === "autoT") { S.showAuto = !S.showAuto; render(); }
+  else if (t.id === "fullT") {
+    const mode = ctx.displayMode === "fullscreen" ? "inline" : "fullscreen";
+    request("ui/request-display-mode", { mode }, 10000).then(r => { if (r && r.mode) applyContext({ displayMode: r.mode }, true); }).catch(() => {});
+  }
+  else if (t.id === "back") closeDetail();
+  else if (t.classList.contains("ptab") && v) { S.pic[v.short] = t.dataset.f; $("detail").querySelectorAll(".ptab").forEach(b => b.setAttribute("aria-selected", b === t)); showBig(v.short, t.dataset.f); }
+  else if (t.id === "cmp" && v) compareNow(v);
+  else if (t.id === "goback" && v && !v.thinned) chatAction(v, L.goBackMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sent);
+  else if (t.id === "ask" && v) chatAction(v, L.askMsg(v.short, v.automatic ? L.auto : v.message, S.data.project), L.sentAsk);
+  else if (t.id === "older") loadOlder();
+  else if (t.id === "saveFirst") sendMessage(L.saveFirstMsg(S.data.project)).then(() => { $("emptyNotice").textContent = L.sentAsk; }, () => { $("emptyNotice").textContent = L.notSent() + " " + L.saveFirstMsg(S.data.project); });
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && S.sel) { ev.preventDefault(); closeDetail(); return; }
+  const c = ev.target.closest && ev.target.closest(".card");
+  if (!c || !["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
+  const cards = [...$("list").querySelectorAll(".card")], i = cards.indexOf(c);
+  const j = ev.key === "Home" ? 0 : ev.key === "End" ? cards.length - 1 : i + (ev.key === "ArrowDown" ? 1 : -1);
+  if (cards[j]) { ev.preventDefault(); cards[j].focus(); }
+});
+
+/* ------------------------------------------------------------- start */
+let rt;
+ro = new ResizeObserver(() => { reportSize(); clearTimeout(rt); rt = setTimeout(drawGraph, 60); });
+ro.observe($("app"));
+setInterval(() => document.querySelectorAll("time[datetime]").forEach(t => { const d = new Date(t.getAttribute("datetime")); if (!isNaN(d)) t.textContent = rel(d); }), 60000);
+setLocale(navigator.language || "en-US");
+$("bootmsg").textContent = L.loading;
+if (host === window) { bootMessage(L.standalone); return; }
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "arch-apps-timeline", version: "1.0.0" },
+  appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+}, 15000).then(r => {
+  hostCaps = r.hostCapabilities || {};
+  applyContext(r.hostContext || {});
+  initialized = true;
+  notify("ui/notifications/initialized", {});
+  reportSize();
+}).catch(() => {
+  initialized = true; // a host that doesn't answer: still listen for data
+  notify("ui/notifications/initialized", {});
+  setTimeout(() => { if (!S.data) bootMessage(L.standalone); }, 8000);
+});
+})();
+</script>
+</body>
+</html>

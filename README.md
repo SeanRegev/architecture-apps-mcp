@@ -9,7 +9,7 @@ Claude works directly inside the architecture apps open on your computer:<br>
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Apps](https://img.shields.io/badge/apps-6-orange)
-![Tools](https://img.shields.io/badge/MCP%20tools-29-8A2BE2)
+![Tools](https://img.shields.io/badge/MCP%20tools-36-8A2BE2)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![Status](https://img.shields.io/badge/status-early%20(v0.7)-yellow)
 
@@ -49,7 +49,7 @@ No copying scripts, no terminal. Built for architects, interior designers and st
 
 | App | Windows | Mac | Setup needed |
 |---|:---:|:---:|---|
-| **AutoCAD** | ✅ Live | ✅ Live mode | None on Windows. Mac: type `claude` in AutoCAD when Claude asks. Full AutoCAD only, not LT |
+| **AutoCAD** | ✅ Live | ✅ Live mode | None on Windows. Mac: Claude connects by itself. Full AutoCAD only, not LT |
 | **Rhino 7 / 8** | ✅ Live | ✅ Live | None. Connects by itself when Rhino opens |
 | **Revit 2023–2026** | ✅ Live | ❌ Revit is Windows-only | None. Click **Always Load** once |
 | **Illustrator** | ✅ Live | ✅ Live | None |
@@ -85,7 +85,7 @@ In Claude: **Settings → Extensions → Architecture Apps**
 |---|---|
 | **Ask before opening apps** | Claude asks in the chat before it opens an app. Off by default: Claude follows your normal permission setting (in auto mode it just opens the app; otherwise Claude asks you to approve). |
 | **Look only** | Claude can read your files but never change them. |
-| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 600, that is 10 minutes). Raise it if you often have to type `claude` again between Claude's steps. |
+| **AutoCAD for Mac: give AutoCAD back after** | Seconds without work before AutoCAD goes back to you by itself (default 600). At the default, AutoCAD comes back after about a minute once Claude can connect by itself. |
 | **Blue frame while Claude works** | On by default. A pulsing light-blue frame around the app Claude is working in (AutoCAD, Rhino, Revit, Illustrator, InDesign, Photoshop), with a Stop button. |
 
 <details>
@@ -132,9 +132,9 @@ On **Mac**, the first time, macOS asks *"Claude wants to control …"*. Click **
 
 **Windows:** open AutoCAD with a drawing, and make sure no command is running (press Esc). Open AutoCAD normally, not "as administrator".
 
-**Mac:** AutoCAD for Mac doesn't let other programs control it, so it has **live mode**. When Claude has work to do in AutoCAD, it asks you: click in AutoCAD, type `claude` and press Enter. Claude then reads the drawing, makes changes you watch appear, and takes pictures.
+**Mac:** AutoCAD for Mac doesn't let other programs control it, so Claude lets itself in: when it has work to do, a small drawing called *Claude is connecting* opens and closes by itself, and Claude works in the drawing you were in. You don't type anything. (If that ever fails, Claude asks you to type `claude` in AutoCAD.) Claude then reads the drawing, makes changes you watch appear, and takes pictures.
 
-While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself after 10 minutes without work from Claude (a setting). Every step Claude takes resets that wait, and so does a health check Claude runs every 30 seconds between steps, so AutoCAD stays with Claude during long jobs on big projects. The checks stop two hours after Claude's last step, so AutoCAD is never locked for good.
+While Claude works, a **pulsing light-blue frame** glows around the AutoCAD window. When Claude finishes, the frame fades and AutoCAD is yours again. Press **Esc** to take it back at any moment. Otherwise AutoCAD goes back to you by itself a few minutes after Claude's last step.
 
 To take over yourself at any moment:
 - press **Esc** or any key in AutoCAD, or
@@ -142,7 +142,7 @@ To take over yourself at any moment:
 - tell Claude "stop", or
 - open **Stop Claude in AutoCAD** (installed automatically: press Cmd+Space and type *Stop Claude*).
 
-If it doesn't connect, tell Claude: it checks the connection, repairs its setup in AutoCAD when needed, and tells you the one thing to do (usually: close and reopen the drawing).
+If it doesn't connect, tell Claude: it checks the connection, repairs its setup in AutoCAD when needed, and tells you the one thing to do (usually: type `claude` in AutoCAD once).
 
 - Pictures show only the AutoCAD window. The first one asks for macOS Screen Recording permission for Claude.
 
@@ -155,10 +155,10 @@ If it doesn't connect, tell Claude: it checks the connection, repairs its setup 
 
 <br>
 
-Open Rhino. The command line shows **"ArchApps bridge is running"**. That's it.
+Open Rhino. The command line shows **"Claude is connected to this Rhino"**. That's it.
 
-- Type `ArchApps` in the command line to switch the connection off, and again to switch it on.
-- Not connecting? Close Rhino and open it again.
+- Type `ArchAppsOff` in the command line to disconnect, and `ArchApps` to connect again.
+- Not connecting? Quit Rhino completely (Mac: Cmd+Q, closing the window isn't enough) and open it again.
 
 </details>
 
@@ -178,7 +178,7 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 
 ## 🧰 What Claude can do
 
-29 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
+36 tools under one connection named `arch-apps`. Every app has a picture tool, so Claude looks at its own work and checks it before telling you it's done.
 
 ### General
 | Tool | What it does |
@@ -229,6 +229,17 @@ Open Revit with a project. The first time, Revit asks about the **ArchApps** add
 | `adobe_capture` | Picture of the image, artboard or page |
 | `adobe_open` | Open SVG, PDF, AI, PSD, PNG, INDD, IDML… |
 
+### Project versions
+| Tool | What it does |
+|---|---|
+| `project_status` | Is this file in a project, and what changed since the last saved version |
+| `project_history` | Saved versions, changes between versions, design options, approvals, put-aside changes |
+| `project_save` | Save a version with a short message (and start tracking a folder as a project) |
+| `project_versions` | Go back to a version, undo one, start or switch design options, approve, put aside, undo the last action |
+| `project_timeline` | Show the history as an interactive timeline in the chat: version cards with pictures, one lane per option, approvals |
+| `project_picture` | The picture saved with a version |
+| `project_folder` | Check a folder before it becomes a project and arrange a proper project folder (shows the plan first; linked files are copied, not moved) |
+
 ### Built-in know-how
 
 The connection carries its own instructions, so Claude always works the same way: read first, say what will change, back up, make the change, look at a picture, report. It includes the studio's drawing standards (1 unit = 1 cm, layer names, wall fills, Hebrew text handling) and a tested guide per app, which Claude reads with `app_guide` before its first script.
@@ -257,7 +268,7 @@ The connection carries its own instructions, so Claude always works the same way
 > [!WARNING]
 > The delete block is a pattern check, not a sandbox. Scripts run inside your apps with your own permissions, so an unusual script could get past it. Keep backups of important projects.
 >
-> The Rhino and Revit add-ons accept connections only from this computer, but any program on it could use them. Turn them off when you don't need them: type `ArchApps` in Rhino, or set `ARCH_APPS_NO_AUTO_INSTALL=1` and remove `ArchApps.addin` from Revit's add-ins folder.
+> The Rhino and Revit add-ons accept connections only from this computer, but any program on it could use them. Turn them off when you don't need them: type `ArchAppsOff` in Rhino, or set `ARCH_APPS_NO_AUTO_INSTALL=1` and remove `ArchApps.addin` from Revit's add-ins folder.
 
 ---
 
@@ -291,7 +302,7 @@ flowchart LR
 | Claude opens an app but can't connect | Wait a moment (Revit can take two minutes), then ask again. Otherwise see the Rhino/Revit steps above. |
 | An app "isn't open" but it is | It was opened as administrator, or a second copy is running. Close extras and open normally. |
 | "Busy" or "didn't answer" | A command or dialog is waiting in the app. Press Esc or answer the dialog. |
-| Rhino or Revit not connected | Close the app and open it again. In Rhino you can also type `ArchApps`. |
+| Rhino or Revit not connected | Quit the app completely (Mac: Cmd+Q, closing the window isn't enough) and open it again. |
 | Revit never connects | You may have clicked *Do Not Load*. Reopen Revit and click **Always Load**. |
 | Installed Rhino or Revit later | Ask Claude to "install the add-ons again", then reopen the app. |
 | Mac: "blocked Claude from controlling" | System Settings → Privacy & Security → Automation. |
@@ -312,16 +323,15 @@ extension/             the one-click Claude extension (.mcpb): manifest, entry p
 .mcp.json              Claude Code only: starts the server with  uvx --from ./server arch-apps-mcp
 server/                the MCP server (Python)
   src/arch_apps_mcp/
-    server.py          the 29 tools
-    launcher.py        finds and opens the apps on Windows and Mac
+    server.py          starts everything
+    tools/             the general tools, the project tools, and how every tool is registered
+    connectors/        one folder per app (how to reach it, its tools, its setup), and the list of apps
+    core/              shared basics: delete guard, activity log, backups, finding and starting programs
     guides/            the know-how: core rules (loaded with the connection) + one guide per app
-    installer.py       puts the Rhino and Revit add-ons in place on start
-    autocad.py         COM automation (Windows)
-    autocad_mac.py     live mode for AutoCAD for Mac
-    glow.py            the blue frame around each app while Claude works in it (Mac and Windows)
-    rhino.py, revit.py clients for the add-ons (local socket)
-    adobe.py           ExtendScript through COM or AppleScript
-    util.py            delete guard, activity log, backups
+    keeper.py          commands for the desktop app
+    glow/              the blue frame around each app while Claude works in it (Mac and Windows)
+    versions/          project versions ("git for architects"): one hidden history per project folder, its
+                       storage, timeline and pictures, and keeping open documents in step with it
     addons/            built add-ons, ready to install
       rhino/           ArchApps.rhp + the bridge script it starts
       revit/           add-in for net48 (2023-24) and net8 (2025-26), handler, Python stdlib
@@ -357,7 +367,13 @@ Set them in the `env` block of `.mcp.json` (Claude Code), or in `extension/manif
 uv run --no-project --with ./server --with pytest python -m pytest tests -q
 ```
 
-54 tests. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux, and a second workflow builds the C# add-ons.
+With test coverage (which lines of the server the tests run):
+
+```
+uv run --no-project --with ./server --with pytest --with pytest-cov python -m pytest tests -q --cov
+```
+
+152 tests, 94% coverage. They cover the server over stdio, the delete guard, the real Rhino bridge file against a stand-in for Rhino (including live drawing and change summaries), the real Revit handler against stand-ins for the Revit API (including view pictures), the automatic add-on install on Windows and Mac, AutoCAD for Mac live mode against a stand-in for AutoCAD, the Mac AppleScript path and the Adobe picture scripts, and the script wrapper used for the Adobe apps. The same tests run on GitHub Actions for Windows, Mac and Linux; the run's summary shows coverage per system and for all three together, and the check fails if total coverage drops below 90%. Fake AutoCAD and Adobe apps stand in for Windows COM, so the Windows paths are tested on every system. Only the two loops that draw the blue frame on screen are left out (checked by eye). A second workflow builds the C# add-ons.
 
 </details>
 
@@ -399,5 +415,5 @@ It speaks MCP over stdio and works with both version 1 and version 2 of the MCP 
 ---
 
 <div align="center">
-<sub>Built with Claude · v0.7.5</sub>
+<sub>Built with Claude · v0.7.7</sub>
 </div>

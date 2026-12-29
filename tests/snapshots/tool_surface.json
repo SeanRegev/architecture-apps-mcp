@@ -1,0 +1,1323 @@
+{
+  "prompts": [],
+  "resource_templates": [],
+  "resources": [
+    {
+      "description": null,
+      "mimeType": "text/html;profile=mcp-app",
+      "name": "ui://arch-apps/timeline.html",
+      "uri": "ui://arch-apps/timeline.html"
+    }
+  ],
+  "tool_count": 36,
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Adobe capture"
+      },
+      "description": "Take a picture of the open document so you can look at it: the whole image in Photoshop,\nan artboard in Illustrator (name or number; default the active one), a page in InDesign\n(page name; default the page on screen). Nothing in the document changes.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "enum": [
+              "illustrator",
+              "indesign",
+              "photoshop"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "max_size": {
+            "default": 1600,
+            "title": "Max Size",
+            "type": "integer"
+          },
+          "page_or_artboard": {
+            "default": "",
+            "title": "Page Or Artboard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "title": "adobe_captureArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "adobe_capture",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Adobe info"
+      },
+      "description": "Active document in Illustrator, InDesign or Photoshop: name, path, size, layers, artboards/pages.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "enum": [
+              "illustrator",
+              "indesign",
+              "photoshop"
+            ],
+            "title": "App",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "title": "adobe_infoArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "adobe_info",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Adobe open"
+      },
+      "description": "Open a file (SVG, PDF, AI, PSD, PNG, INDD, IDML ...) in Illustrator, InDesign or Photoshop.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "enum": [
+              "illustrator",
+              "indesign",
+              "photoshop"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "path"
+        ],
+        "title": "adobe_openArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "adobe_open",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Adobe run script"
+      },
+      "description": "Run ExtendScript (ES3 JavaScript) in Illustrator, InDesign or Photoshop.\nThe code is the body of a function: use `return value;` to send a result back\n(plain objects, arrays, strings and numbers). No alert()/confirm() dialogs: they block the app.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "app": {
+            "enum": [
+              "illustrator",
+              "indesign",
+              "photoshop"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "default": 120,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "code"
+        ],
+        "title": "adobe_run_scriptArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "adobe_run_script",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "App guide"
+      },
+      "description": "How to work like an architect, and how to work in one app. topic: architect (what a change to a\nbuilding brings with it, drafting rules, what to check: read it before drawing, changing or checking\na building); autocad, rhino, revit or adobe (Illustrator, InDesign, Photoshop): recipes for real\nelements, units, Hebrew text, traps, read before the first script for that app; setup (connecting\nand fixing connections).",
+      "inputSchema": {
+        "properties": {
+          "topic": {
+            "enum": [
+              "architect",
+              "autocad",
+              "rhino",
+              "revit",
+              "adobe",
+              "setup"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "title": "app_guideArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "app_guide",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "app_guideOutput",
+        "type": "object"
+      },
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Apps status"
+      },
+      "description": "Check which of the six apps are open and reachable right now. Call this first.",
+      "inputSchema": {
+        "properties": {},
+        "title": "apps_statusArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "apps_status",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Autocad capture view"
+      },
+      "description": "Take a picture of AutoCAD's drawing area so you can look at the drawing.\nzoom_extents=true shows the whole drawing for the picture, then puts the user's view back.\nMac: a screen picture (macOS asks once to allow Screen Recording).",
+      "inputSchema": {
+        "properties": {
+          "zoom_extents": {
+            "default": false,
+            "title": "Zoom Extents",
+            "type": "boolean"
+          }
+        },
+        "title": "autocad_capture_viewArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_capture_view",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check the AutoCAD connection"
+      },
+      "description": "Why Claude can or can't work in AutoCAD right now, in plain words, and the one line to say\nto the user (tell_user; null when all is well). Use it whenever an AutoCAD tool fails or the\nuser says the connection doesn't work, instead of guessing. On a Mac it also repairs Claude's\npart in AutoCAD when it is missing, outdated or points at the wrong folder, and shows why live\nmode last stopped.",
+      "inputSchema": {
+        "properties": {},
+        "title": "autocad_check_connectionArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_check_connection",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "End AutoCAD live mode"
+      },
+      "description": "Mac: hand AutoCAD back to the user (ends live mode; the blue glow fades). Call it as the last\nAutoCAD step of every reply that used AutoCAD, and at once when the user says stop. Then tell\nthem in a few words that AutoCAD is theirs again. Nothing in the drawing changes. On Windows it\ndoes nothing.",
+      "inputSchema": {
+        "properties": {},
+        "title": "autocad_end_liveArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_end_live",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Autocad entities"
+      },
+      "description": "Count model-space entities by type and by layer (optionally one layer only).",
+      "inputSchema": {
+        "properties": {
+          "layer": {
+            "default": "",
+            "title": "Layer",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20000,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "autocad_entitiesArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_entities",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Autocad info"
+      },
+      "description": "Active AutoCAD drawing: name, path, units, layouts, layer and entity counts.\nOn a Mac Claude connects by itself when needed.",
+      "inputSchema": {
+        "properties": {},
+        "title": "autocad_infoArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_info",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Autocad layers"
+      },
+      "description": "List every layer in the active AutoCAD drawing with colour (ACI), on/frozen/locked, linetype.",
+      "inputSchema": {
+        "properties": {},
+        "title": "autocad_layersArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_layers",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "autocad_layersOutput",
+        "type": "object"
+      },
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Autocad open"
+      },
+      "description": "Open a DWG or DXF file in AutoCAD.",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "autocad_openArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_open",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Autocad run commands"
+      },
+      "description": "Type command lines into AutoCAD exactly as a .scr script would, one string per line.\nA space or line end acts as Enter. Prefix commands with _ and . (e.g. \"_.-LAYER _M A-WALL-EXT _C 7  \").\nWindows only. Prefer autocad_run_lisp when you need a value back.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "commands": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Commands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "title": "autocad_run_commandsArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_run_commands",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Autocad run lisp"
+      },
+      "description": "Run AutoLISP in the active drawing and return the value of the last form, plus a\n`changes` summary (entity and layer counts). Windows: Visual LISP (vla-*, vlax-) is available.\nMac: connects by itself when needed; plain AutoLISP only, no\nvla-/vlax-/vlr- functions. The user watches each change appear.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "default": 60,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "autocad_run_lispArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "autocad_run_lisp",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Backup file"
+      },
+      "description": "Copy a saved file next to itself with a timestamp (name_backup-YYYYMMDD-HHMMSS.ext).\nUse before the first change to a user's DWG, 3DM, RVT, AI, INDD or PSD.",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "backup_fileArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "backup_file",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Install addons"
+      },
+      "description": "Install or repair the Rhino plugin and Revit add-in that let those apps connect by\nthemselves. This already runs automatically when the connection starts; call it after\nthe user installed Rhino or Revit, or when apps_status shows an add-on problem.",
+      "inputSchema": {
+        "properties": {},
+        "title": "install_addonsArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "install_addons",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "install_addonsOutput",
+        "type": "object"
+      },
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Open an app"
+      },
+      "description": "Open one of the apps on this computer, optionally with a file, and wait until Claude is\nconnected to it. If the app is already open and a file is given, the file opens in it.\nversion picks a specific copy (e.g. \"2025\" for Revit, \"8\" for Rhino); default the newest.\nUse this instead of asking the user to open the app. Never closes anything.",
+      "inputSchema": {
+        "properties": {
+          "app": {
+            "enum": [
+              "autocad",
+              "rhino",
+              "revit",
+              "illustrator",
+              "indesign",
+              "photoshop"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "file": {
+            "default": "",
+            "title": "File",
+            "type": "string"
+          },
+          "user_confirmed": {
+            "default": false,
+            "title": "User Confirmed",
+            "type": "boolean"
+          },
+          "version": {
+            "default": "",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "title": "open_appArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "open_app",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Arrange the project folder"
+      },
+      "description": "Before starting a project, check that the folder is a good one, and arrange a proper project\nfolder when it isn't (Desktop, Downloads, a folder mixing several projects...). action:\ncheck: is the folder of `path` a good project folder (risky?, how many files, suggested name);\nplan: propose a new folder `name` and which files move in (`files`, default: the drawing and\nwhat belongs to it). Files that may link to others are copied, not moved, so links never break.\n  Show the user the plan's summary and get a yes;\napply: carry out plan `plan_id` (only after a yes); undo: put everything back for `plan_id`.\nAfter apply, start the project in the new folder with project_save(start_project=...).",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "default": "check",
+            "enum": [
+              "check",
+              "plan",
+              "apply",
+              "undo"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Files"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "plan_id": {
+            "default": "",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "project_folderArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "project_folder",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Project history"
+      },
+      "description": "Look back in a project. show:\nversions (default): saved versions, newest first (file= only those that touched it; old= start\n  from that version or option);\nchanges: which files differ between version `old` (default the last one) and `new` (default\n  the files on disk now);\noptions: the design options and which one is current; approvals: approved versions;\nput_aside: changes put aside; operations: recent project actions (what undo_last would undo);\nstorage: how much space the history takes, with a tip when it can shrink.\nA version is named by its short id, an option or approval name, \"HEAD\" (last) or \"HEAD~1\".",
+      "inputSchema": {
+        "properties": {
+          "file": {
+            "default": "",
+            "title": "File",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "new": {
+            "default": "",
+            "title": "New",
+            "type": "string"
+          },
+          "old": {
+            "default": "",
+            "title": "Old",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "show": {
+            "default": "versions",
+            "enum": [
+              "versions",
+              "changes",
+              "options",
+              "approvals",
+              "put_aside",
+              "operations",
+              "storage"
+            ],
+            "title": "Show",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "project_historyArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "project_history",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Picture of a version"
+      },
+      "description": "The picture saved with a version (of `file`, or its first picture), e.g. to show the user\nwhat the drawing looked like then. version: id, option, approval or HEAD~N.",
+      "inputSchema": {
+        "properties": {
+          "file": {
+            "default": "",
+            "title": "File",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "version": {
+            "default": "HEAD",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "project_pictureArguments",
+        "type": "object"
+      },
+      "meta": {
+        "ui": {
+          "visibility": [
+            "model",
+            "app"
+          ]
+        }
+      },
+      "name": "project_picture",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Save a version"
+      },
+      "description": "Save a version of the project: all changes, or only `files` (relative to the project folder).\nmessage: short, in the user's language, says what changed (\"stairs moved to the north wall\").\nOnly after the user said yes. start_project=<name> first starts tracking the folder as a project\nwhen it isn't one yet (the user chose the name).",
+      "inputSchema": {
+        "properties": {
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Files"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "start_project": {
+            "default": "",
+            "title": "Start Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "title": "project_saveArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "project_save",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Project status"
+      },
+      "description": "Is this file or folder in a tracked project, and what changed since the last saved version?\nReturns project name, current option, last version, added/changed/deleted files, clean, large\nfiles, number of put-aside sets. Not in a project -> {\"project\": null, \"folder\", \"hint\"}.",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "project_statusArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "project_status",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Show the project timeline"
+      },
+      "description": "Show the project's history as an interactive timeline in the chat: every version as a card\nwith its picture, message, date and changed files, one lane per design option, approvals\nmarked. Use it when the user asks what was done lately, wants to see the versions or options,\nor to pick a version to compare or go back to. The screen can open pictures and compare a\nversion with now by itself; to go back it asks you in the chat, so confirm with the user\nas usual. Hosts without screens get the same data as text: summarize it in a few lines.",
+      "inputSchema": {
+        "properties": {
+          "limit": {
+            "default": 60,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "project_timelineArguments",
+        "type": "object"
+      },
+      "meta": {
+        "ui": {
+          "resourceUri": "ui://arch-apps/timeline.html",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        }
+      },
+      "name": "project_timeline",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Go back, options and approvals"
+      },
+      "description": "Change which version of the project is on disk. Say in one line what will happen to the files\nand get a yes first. action:\nrestore: files as they were in `version` (only `files`, or all); shows up as unsaved changes;\nundo_version: undo one saved `version` as a new version, keeping later work;\nnew_option: start design option `name` (from `version`, default the current one) and switch to it;\nswitch_option: files become option `name`; delete_option: remove option `name`;\napprove: give `version` (default the last) the permanent name `name`, optional `message`;\nput_aside: put all unsaved changes aside (`message` optional); bring_back: bring back put-aside\n  set number `version` (default 0 = newest);\nundo_last: undo the last project action of any kind;\nplan_tidy: what thinning old in-between versions would free (changes nothing; named approvals,\n  option tips and recent versions keep everything). Show the summary and ask: it can't be undone;\ntidy: do it, with the plan's token in `version`, then compact the history.\nIf unsaved changes are in the way the tool refuses: offer to save a version first, or call again\nwith put_aside=true (restore, undo_version, switch_option).",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "enum": [
+              "restore",
+              "undo_version",
+              "new_option",
+              "switch_option",
+              "delete_option",
+              "approve",
+              "put_aside",
+              "bring_back",
+              "undo_last",
+              "plan_tidy",
+              "tidy"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Files"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "put_aside": {
+            "default": false,
+            "title": "Put Aside",
+            "type": "boolean"
+          },
+          "version": {
+            "default": "",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "action"
+        ],
+        "title": "project_versionsArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "project_versions",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Revit capture view"
+      },
+      "description": "Take a picture of a Revit view or sheet so you can look at it. Empty view_name = the view\nthe user has open. Works for plans, sections, elevations, 3D views and sheets (not schedules).\nSheets can be named by number (e.g. \"A101\").",
+      "inputSchema": {
+        "properties": {
+          "size": {
+            "default": 1600,
+            "title": "Size",
+            "type": "integer"
+          },
+          "view_name": {
+            "default": "",
+            "title": "View Name",
+            "type": "string"
+          }
+        },
+        "title": "revit_capture_viewArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "revit_capture_view",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Revit info"
+      },
+      "description": "Active Revit project: title, path, Revit version, levels, and element counts for common categories.",
+      "inputSchema": {
+        "properties": {},
+        "title": "revit_infoArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "revit_info",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Revit query"
+      },
+      "description": "List elements of one category (e.g. \"Doors\", \"Walls\", \"Rooms\", \"Sheets\", \"Windows\", \"Views\")\nwith id, name, type, level, and any extra parameter names you ask for.",
+      "inputSchema": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "limit": {
+            "default": 500,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parameters"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "title": "revit_queryArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "revit_query",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Revit run python"
+      },
+      "description": "Run Python 3 (IronPython 3.4) inside Revit. Available names: doc, uidoc, uiapp,\nDB (Autodesk.Revit.DB), UI, System. Assign the answer to `result`. Give transaction_name to\nwrap the code in one transaction (rolled back on error); leave it empty for read-only code.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "default": 180,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
+          "transaction_name": {
+            "default": "",
+            "title": "Transaction Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "revit_run_pythonArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "revit_run_python",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Revit set parameters"
+      },
+      "description": "Set parameter values in one undoable transaction.\nchanges: [{\"id\": 12345, \"parameter\": \"Fire Rating\", \"value\": \"60\"}, ...].\ndry_run=true (default) only returns the preview (old -> new). Show the user the first 10\nand the count, get a yes, then call again with dry_run=false.",
+      "inputSchema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "dry_run": {
+            "default": true,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "title": "revit_set_parametersArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "revit_set_parameters",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Rhino capture view"
+      },
+      "description": "Take a picture of Rhino's active viewport so you can look at the model.\nzoom_extents=true fits the whole model in the view first (this changes the user's view).",
+      "inputSchema": {
+        "properties": {
+          "height": {
+            "default": 900,
+            "title": "Height",
+            "type": "integer"
+          },
+          "width": {
+            "default": 1400,
+            "title": "Width",
+            "type": "integer"
+          },
+          "zoom_extents": {
+            "default": false,
+            "title": "Zoom Extents",
+            "type": "boolean"
+          }
+        },
+        "title": "rhino_capture_viewArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_capture_view",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Rhino info"
+      },
+      "description": "Active Rhino document: name, path, units, object and layer counts, Rhino version.",
+      "inputSchema": {
+        "properties": {},
+        "title": "rhino_infoArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_info",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Rhino layers"
+      },
+      "description": "List Rhino layers with full path, colour, visible/locked and object count.",
+      "inputSchema": {
+        "properties": {},
+        "title": "rhino_layersArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_layers",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "rhino_layersOutput",
+        "type": "object"
+      },
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Rhino open"
+      },
+      "description": "Open a file in Rhino (3dm) or import it into the current document (dwg, dxf, and others).",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "rhino_openArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_open",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Rhino run command"
+      },
+      "description": "Run a Rhino command line (macro), e.g. \"_-Layer _New Walls _Enter\". Returns the command history text.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "title": "rhino_run_commandArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_run_command",
+      "outputSchema": null,
+      "title": null
+    },
+    {
+      "annotations": {
+        "destructiveHint": null,
+        "idempotentHint": null,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Rhino run python"
+      },
+      "description": "Run Python inside Rhino. Available names: Rhino, rs (rhinoscriptsyntax), sc (scriptcontext),\ndoc, System, show. Assign the answer to a variable named `result`; print output is returned too.\nCall show() after each part you build so the user watches the model grow live\n(show(0.4) also pauses briefly). Write Python 2.7-compatible code (no f-strings).\nThe whole run is one Undo step.",
+      "inputSchema": {
+        "properties": {
+          "allow_delete": {
+            "default": false,
+            "title": "Allow Delete",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "default": 120,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "rhino_run_pythonArguments",
+        "type": "object"
+      },
+      "meta": null,
+      "name": "rhino_run_python",
+      "outputSchema": null,
+      "title": null
+    }
+  ]
+}

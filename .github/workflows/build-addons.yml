@@ -20,7 +20,9 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Build Rhino plugin
-        run: dotnet build addons-src/rhino/ArchApps.Rhino.csproj -c Release -o out/rhino
+        run: |
+          dotnet build addons-src/rhino/ArchApps.Rhino.csproj -c Release -f net48 -o out/rhino/net48
+          dotnet build addons-src/rhino/ArchApps.Rhino.csproj -c Release -f net7.0 -o out/rhino/net7.0
 
       - name: Build Revit add-in
         run: |
@@ -31,7 +33,11 @@ jobs:
         shell: pwsh
         run: |
           $dst = "server/src/arch_apps_mcp/addons"
-          Copy-Item out/rhino/ArchApps.rhp "$dst/rhino/ArchApps.rhp" -Force
+          # One plugin build per Rhino .NET: net48 (Rhino 7) and net7.0 (Rhino 8).
+          foreach ($fw in "net48", "net7.0") {
+            New-Item -ItemType Directory "$dst/rhino/$fw" -Force | Out-Null
+            Copy-Item "out/rhino/$fw/ArchApps.rhp" "$dst/rhino/$fw/ArchApps.rhp" -Force
+          }
 
           # Python standard library for the Revit add-in, shipped once as a zip.
           $json = Get-ChildItem -Recurse "$env:USERPROFILE/.nuget/packages/ironpython.stdlib" -Filter __init__.py |

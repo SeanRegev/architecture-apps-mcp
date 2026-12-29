@@ -1,7 +1,10 @@
 ;; >>> ArchApps for Claude (added automatically; it is replaced on updates, edit outside these lines)
-;; Type claude in AutoCAD to let Claude work in this drawing live. Press Esc (or any key) to stop.
+;; Claude connects by itself: it opens a tiny helper drawing, which closes at once and connects in
+;; the drawing the user was in (see aa-ring). Fallback: type claude. Press Esc (or any key) to stop.
 ;; Uses only AutoLISP that AutoCAD for Mac supports (no vla-/vlax-/vlr- functions).
 (setq *aa-dir* "{DIR}")
+;; Claude's own files are always named with their full folder: by name alone AutoCAD would first look next
+;; to the drawing, and run a file with the same name that came with somebody's project.
 
 (defun aa-write (name text / f)
   (if (setq f (open (strcat *aa-dir* name) "w"))
@@ -14,6 +17,14 @@
   (if (setq f (open (strcat *aa-dir* "live.log") "a"))
     (progn (princ (strcat (rtos (getvar "CDATE") 2 6) " " msg "\n") f) (close f))
   )
+)
+
+(defun aa-step (msg / f)
+  ;; How far connecting got. Unlike live.log it survives typing claude. Never drawing names or folders.
+  (if (setq f (open (strcat *aa-dir* "knock.log") "a"))
+    (progn (princ (strcat (rtos (getvar "CDATE") 2 6) " " msg "\n") f) (close f))
+  )
+  (princ)
 )
 
 (defun aa-first-line (path / f line)
@@ -70,6 +81,8 @@
       (vl-file-rename (strcat *aa-dir* "job-" id ".tmp") (strcat *aa-dir* "job-" id ".result.txt"))
     )
   )
+  ;; Whatever happened to Claude meanwhile, the step is over: the blue frame must not stay.
+  (vl-file-delete (strcat *aa-dir* "job-" id ".busy"))
 )
 
 ;; Live mode ends by itself after a short time without work from Claude (default 600 s;
@@ -94,7 +107,7 @@
   (aa-write "stopped.txt" why)
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (setq *aa-stopping* T)
-  (if (setq scr (findfile "archapps_stop.scr"))
+  (if (setq scr (findfile "{SUPPORT}archapps_stop.scr"))
     (command "_.SCRIPT" scr)
     (aa-stopped)
   )
@@ -123,7 +136,7 @@
 (defun aa-tick-work (/ id why)
   (aa-write "live.txt" (strcat "2 " (rtos (getvar "DATE") 2 8)))
   (setq id (aa-first-line (strcat *aa-dir* "pending.txt")))
-  (if (and id (/= id "") (/= id *aa-last*))
+  (if (and id (/= id "") (/= id *aa-last*) (findfile (strcat *aa-dir* "job-" id ".lsp")))
     (progn (setq *aa-last* id) (aa-run id) (setq *aa-last-work* (getvar "DATE")) (redraw))
   )
   (cond
@@ -148,7 +161,7 @@
   (vl-file-delete (strcat *aa-dir* "stop.txt"))
   (vl-file-delete (strcat *aa-dir* "stopped.txt"))
   (if (setq f (open (strcat *aa-dir* "live.log") "w")) (close f))
-  (if (setq scr (findfile "archapps_live.scr"))
+  (if (setq scr (findfile "{SUPPORT}archapps_live.scr"))
     (progn
       (aa-log (strcat "started in " (getvar "DWGNAME")))
       (setvar "CMDECHO" 0)
@@ -163,6 +176,62 @@
   (princ)
 )
 
-(princ "\nClaude is ready: type claude to let it work in this drawing.")
+;; Connecting without the user. Claude writes knock.txt and opens the helper drawing. AutoCAD loads
+;; this file with every drawing, so the helper starts archapps_knock.scr, which closes the helper and
+;; goes on in the user's drawing. Every step checks which drawing it is in: only the helper is ever closed.
+;; A drawing opened before an update still has the old code: archapps_knock.scr first loads today's there
+;; (archapps_claude.lsp, a copy of this part) when *aa-version*, the last thing set below, is another one.
+(defun aa-helper-p () (= (strcase (getvar "DWGNAME")) "CLAUDE IS CONNECTING.DWG"))
+
+(defun aa-knocked-p () (if (findfile (strcat *aa-dir* "knock.txt")) T))
+
+;; Also when Claude has stopped waiting: a helper left open could never be opened again.
+(defun aa-ring (/ scr)
+  (if (aa-helper-p)
+    (progn
+      (aa-step "helper opened")
+      (if (setq scr (findfile "{SUPPORT}archapps_knock.scr"))
+        (command "_.SCRIPT" scr)
+        (aa-step "part of the setup is missing")
+      )
+    )
+  )
+  (princ)
+)
+
+(defun aa-close-helper ()
+  (if (aa-helper-p)
+    (progn
+      (aa-step "closing helper")
+      ;; An unsaved change would bring up a question; the helper is ours, so save it.
+      (if (/= 0 (getvar "DBMOD")) (command "_.QSAVE"))
+      (command "_.CLOSE")
+    )
+  )
+  (princ)
+)
+
+(defun aa-connect ()
+  (cond
+    ((not (aa-knocked-p)) nil)
+    ((aa-helper-p) (aa-step "helper still open"))
+    (T
+      (vl-file-delete (strcat *aa-dir* "knock.txt"))
+      ;; Never type into a command the user is in the middle of (1 = command, 2 = transparent one).
+      (if (= 0 (logand 3 (getvar "CMDACTIVE")))
+        (progn (aa-step "connecting") (c:CLAUDE))
+        (progn (aa-step "user in a command") (aa-write "knock-busy.txt" "1"))
+      )
+    )
+  )
+  (princ)
+)
+
+;; Only the helper gets a startup action, so the user's own S::STARTUP is never touched.
+(if (aa-helper-p) (defun-q S::STARTUP () (aa-ring)))
+
+(setq *aa-version* "{VERSION}")
+
+(princ "\nClaude is ready to work with you in this drawing.")
 (princ)
 ;; <<< ArchApps for Claude
